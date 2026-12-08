@@ -9,16 +9,16 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 
 | Bereich | Was es kann |
 |---|---|
-| **Spielen** | 12 Computergegner von 250 bis 3200 Elo, Farbe wählbar, optional mit Uhr (3+2 bis 30 Min), Zurücknehmen, Remis anbieten, Aufgeben. Partien werden automatisch gespeichert und können fortgesetzt werden. |
+| **Spielen** | 12 Computergegner von 250 bis 3200 Elo plus der Gegner **„Mitwachsend“**, der sich deiner Wertung anpasst. Farbe wählbar, optional mit Uhr (3+2 bis 30 Min), Zurücknehmen, Remis, Aufgeben. **Gewertete Partien** (ohne Tipps/Zurücknehmen) ergeben deine eigene Elo. Partien werden automatisch gespeichert und können fortgesetzt werden. |
 | **🎓 Coach-Modus** | Wähle vor der Partie eine **Eröffnung** (z. B. Italienisch, Sizilianisch, Londoner System). Der Computer folgt der Linie, und der Coach zeigt dir jeden Buchzug mit **ausführlicher Erklärung, warum er richtig ist**. Nach der Eröffnung zeigt er den besten Zug laut Stockfish mit Pfeil, Begründung in Worten („entwickelt eine Figur“, „Gabel“, „deckt den bedrohten Läufer“ …) und dem Plan. Jeder deiner Züge wird sofort bewertet; bei Fehlern kannst du zurücknehmen. Er warnt auch vor bedrohten Figuren und erklärt die Züge des Gegners. |
-| **🔍 Partieanalyse** | Tiefe Analyse jedes Zuges: Genauigkeit in %, geschätzte Spielstärke, Bewertungsgraph, Klassifizierung (Brillant, Großartig, Bester Zug, Exzellent, Gut, Buchzug, Ungenauigkeit, Fehler, Verpasst, Patzer). Zu jedem Zug: Erklärung, besserer Zug, beste Variante zum Durchklicken, „Warum schlecht?“ (gegnerische Widerlegung) und **„Nochmal versuchen“**. |
-| **🎯 Fehler-Training** | Deine Fehler aus analysierten Partien landen automatisch hier und werden mit Wiederholung in wachsenden Abständen geübt (wie Karteikarten). |
-| **🧩 Puzzles** | Taktikaufgaben mit eigener Wertung (Elo), Themenfilter (Matt in 1/2/3, Gabel, Opfer, Endspiel …), Hinweise und Lösung. Die Aufgaben wurden mit Stockfish erzeugt und geprüft. |
+| **🔍 Partieanalyse** | Erst eine schnelle Übersicht in Sekunden, dann die genaue Analyse im Hintergrund. **Fazit in Worten**, Genauigkeit je Partiephase (Eröffnung/Mittelspiel/Endspiel), anklickbare **Schlüsselmomente**, Bewertungsgraph, Klassifizierung jedes Zuges (Brillant … Patzer) mit Erklärung, besserem Zug, bester Variante, „Warum schlecht?“ und **„Nochmal versuchen“**. |
+| **🎯 Fehler-Training** | Deine Fehler aus analysierten Partien landen automatisch hier und werden in wachsenden Abständen wiederholt. Jeder Fehler bekommt eine **Ursache** (Figur hängen gelassen, Matt übersehen, Gabel übersehen …) – die Statistik zeigt dein **Schwächenprofil** mit passenden Übungen. |
+| **🧩 Puzzles** | Über 300 Taktikaufgaben (Wertung 500–2000) mit eigener Puzzle-Wertung, Themenfilter mit Anzahl (Matt, Gabel, Opfer, Endspiel …), Hinweise und Lösung. Mit Stockfish erzeugt, geprüft und nach Schwierigkeit bewertet. |
 | **⚡ Puzzle-Rush** | 3 Minuten, so viele Puzzles wie möglich, immer schwerer, 3 Leben. |
-| **📖 Eröffnungstrainer** | 18 Eröffnungen mit Erklärung zu jedem Zug. Modus „Lernen“ (mit Pfeil) und „Üben“ (aus dem Gedächtnis), für Weiß oder Schwarz, mit Sternen für fehlerfreie Durchgänge. |
+| **📖 Eröffnungstrainer** | 18 Eröffnungen mit Erklärung zu jedem Zug. Modus „Lernen“ und „Üben“, für Weiß oder Schwarz. Geübte Linien werden in wachsenden Abständen zur Wiederholung fällig. **Dein Repertoire**: welche Eröffnungen du in deinen Partien spielst und wie erfolgreich. |
 | **♚ Endspiel-Training** | 12 Lehrstellungen (Damen-/Turmmatt, Opposition, Lucena, Philidor, Läufer+Springer …) gegen volle Engine-Stärke. |
-| **🔬 Analysebrett** | Freies Brett mit Live-Engine (3 Varianten), FEN/PGN-Import, Eröffnungserkennung. |
-| **📈 Statistik** | Bilanz, Genauigkeit pro Partie, Verlauf der Puzzle-Wertung, Verteilung deiner Zugqualität, Bilanz pro Gegner, Tages-Serie. |
+| **🔬 Analysebrett** | Freies Brett mit Live-Engine (3 Varianten) und **Variantenbaum** (Nebenvarianten anlegen, löschen, zur Hauptlinie machen), Engine-Linien per Tipp einfügen, FEN/PGN-Import, PGN mit Varianten teilen oder speichern. Der Arbeitsstand bleibt erhalten. |
+| **📈 Statistik** | Eigene Elo-Kurve, Bilanz, Genauigkeit pro Partie, Schwächenprofil, Verlauf der Puzzle-Wertung, Verteilung deiner Zugqualität, Bilanz pro Gegner, Tages-Serie. |
 | **Sonstiges** | Modernes Design mit Hell-/Dunkel-Modus, Tab-Leiste und flüssigen Übergängen, Vibration bei Zügen (Android), deutsche Notation (S, L, T, D, K), 5 Brettfarben, Töne, Backup-Export/-Import, alle Daten bleiben auf dem Gerät. |
 
 ## Installation
@@ -148,7 +148,7 @@ npm run serve
 
 - `npm run vendor` – kopiert chess.js, chessground und Stockfish aus `node_modules` in die App
 - `npm run puzzles -- 100 1` – erzeugt neue Puzzles (100 Selbstpartien, Worker 1), danach
-  `node tools/generate-puzzles.mjs merge`
+  `node tools/generate-puzzles.mjs merge` und `npm run rate-puzzles` (Schwierigkeit neu bewerten)
 - `npm run check-data` – prüft Eröffnungen, Endspiele und Puzzles auf legale Züge
 
 Nach Änderungen an Dateien die `VERSION` in `sw.js` erhöhen, damit installierte Apps das Update laden.
