@@ -5,6 +5,8 @@ import { store } from '../storage.js';
 import { getBot } from '../bots.js';
 import { dueMistakes } from './mistakes.js';
 import { dueOpenings } from './openings.js';
+import { nextLesson, lessonProgress } from './lessons.js';
+import { LESSONS } from '../lessons.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
 
 const tile = (href, ic, grad, title, sub, badge) => h('a', { class: 'tile', href },
@@ -43,6 +45,7 @@ export function renderHome(root) {
         h('div', { class: 'stat' }, icon('trophy', 20), h('b', {}, pr.games ? pr.r : '–'), h('span', {}, pr.games ? (pr.games < 10 ? 'Elo (vorläufig)' : 'Deine Elo') : 'Elo: gewertet spielen'))),
       h('div', { class: 'section-title' }, 'Trainieren'),
       h('div', { class: 'tiles' },
+        tile(nextLesson() ? `#/lesson/${nextLesson().id}` : '#/lessons', 'cap', 'g-teal', 'Lektionen', nextLesson() ? `Weiter: ${nextLesson().title}` : 'Alle Lektionen geschafft'),
         tile('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer, 250–3200 Elo, mit Coach'),
         tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Taktik mit eigener Wertung'),
         tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', 'Deine eigenen Fehler üben', due ? `${due}` : null),
@@ -62,6 +65,7 @@ export function renderTraining(root) {
   root.append(header('Training', { back: null }),
     h('main', { class: 'page' },
       h('div', { class: 'tiles' },
+        tile('#/lessons', 'cap', 'g-teal', 'Lektionen', `${Object.values(lessonProgress()).filter((p) => p.done).length}/${LESSONS.length} abgeschlossen`),
         tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', total ? `${total} Stellungen, ${due} fällig` : 'Füllt sich mit deinen analysierten Partien', due ? `${due}` : null),
         tile('#/openings', 'book', 'g-orange', 'Eröffnungen', dueOpenings().length ? `${dueOpenings().length} Linie(n) wiederholen` : '18 Linien, jeder Zug erklärt', dueOpenings().length ? `${dueOpenings().length}` : null),
         tile('#/endgames', 'crown', 'g-purple', 'Endspiele', '12 Lehrstellungen'),

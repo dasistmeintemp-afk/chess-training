@@ -7,6 +7,7 @@ import { renderMistakes, dueMistakes } from './views/mistakes.js';
 import { renderOpeningList, renderOpeningTrainer, dueOpenings } from './views/openings.js';
 import { renderEndgameList, renderEndgame } from './views/endgames.js';
 import { renderAnalysisBoard } from './views/analysisBoard.js';
+import { renderLessonList, renderLesson } from './views/lessons.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme } from './ui.js';
 import { initStorage } from './storage.js';
@@ -20,6 +21,8 @@ const routes = [
   [/^puzzles(?:\/(\w+))?$/, (r, t) => renderPuzzles(r, 'rated', t || 'all'), 'puzzles', true],
   [/^rush$/, (r) => renderPuzzles(r, 'rush'), 'puzzles', false],
   [/^train$/, renderTraining, 'train', true],
+  [/^lessons$/, renderLessonList, 'train', true],
+  [/^lesson\/(.+)$/, renderLesson, 'train', false],
   [/^mistakes(?:\/(\w+))?$/, (r, m) => renderMistakes(r, m || null), 'train', false],
   [/^openings$/, renderOpeningList, 'train', true],
   [/^opening\/(.+)$/, renderOpeningTrainer, 'train', false],

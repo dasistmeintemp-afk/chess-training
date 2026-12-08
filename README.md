@@ -9,11 +9,12 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 
 | Bereich | Was es kann |
 |---|---|
+| **🎓 Lektionen** | Ein Kurs mit 25 Lektionen in 5 Kapiteln (Grundlagen, Taktik, Mattbilder, Strategie, Endspiel): Erklärungen mit Pfeilen am Brett, Aufgaben zum Selberlösen (gleichwertige Züge erkennt die Engine an, falsche Züge werden erklärt) und Quizfragen. Fortschritt wird gespeichert. |
 | **Spielen** | 12 Computergegner von 250 bis 3200 Elo plus der Gegner **„Mitwachsend“**, der sich deiner Wertung anpasst. Farbe wählbar, optional mit Uhr (3+2 bis 30 Min), Zurücknehmen, Remis, Aufgeben. **Gewertete Partien** (ohne Tipps/Zurücknehmen) ergeben deine eigene Elo. Partien werden automatisch gespeichert und können fortgesetzt werden. |
 | **🎓 Coach-Modus** | Wähle vor der Partie eine **Eröffnung** (z. B. Italienisch, Sizilianisch, Londoner System). Der Computer folgt der Linie, und der Coach zeigt dir jeden Buchzug mit **ausführlicher Erklärung, warum er richtig ist**. Nach der Eröffnung zeigt er den besten Zug laut Stockfish mit Pfeil, Begründung in Worten („entwickelt eine Figur“, „Gabel“, „deckt den bedrohten Läufer“ …) und dem Plan. Jeder deiner Züge wird sofort bewertet; bei Fehlern kannst du zurücknehmen. Er warnt auch vor bedrohten Figuren und erklärt die Züge des Gegners. |
 | **🔍 Partieanalyse** | Erst eine schnelle Übersicht in Sekunden, dann die genaue Analyse im Hintergrund. **Fazit in Worten**, Genauigkeit je Partiephase (Eröffnung/Mittelspiel/Endspiel), anklickbare **Schlüsselmomente**, Bewertungsgraph, Klassifizierung jedes Zuges (Brillant … Patzer) mit Erklärung, besserem Zug, bester Variante, „Warum schlecht?“ und **„Nochmal versuchen“**. |
 | **🎯 Fehler-Training** | Deine Fehler aus analysierten Partien landen automatisch hier und werden in wachsenden Abständen wiederholt. Jeder Fehler bekommt eine **Ursache** (Figur hängen gelassen, Matt übersehen, Gabel übersehen …) – die Statistik zeigt dein **Schwächenprofil** mit passenden Übungen. |
-| **🧩 Puzzles** | Über 300 Taktikaufgaben (Wertung 500–2000) mit eigener Puzzle-Wertung, Themenfilter mit Anzahl (Matt, Gabel, Opfer, Endspiel …), Hinweise und Lösung. Mit Stockfish erzeugt, geprüft und nach Schwierigkeit bewertet. |
+| **🧩 Puzzles** | Über 300 Taktikaufgaben (Wertung 500–2000) mit eigener Puzzle-Wertung, Themenfilter mit Anzahl (Matt, Gabel, Opfer, Endspiel …), Hinweise und Lösung. Nach jedem Puzzle eine **Erklärung** (Fehler des Gegners, jeder Lösungszug, Ergebnis) und bei falschen Zügen die Widerlegung; ungewerteter **Lernmodus**. Mit Stockfish erzeugt, geprüft und nach Schwierigkeit bewertet. |
 | **⚡ Puzzle-Rush** | 3 Minuten, so viele Puzzles wie möglich, immer schwerer, 3 Leben. |
 | **📖 Eröffnungstrainer** | 18 Eröffnungen mit Erklärung zu jedem Zug. Modus „Lernen“ und „Üben“, für Weiß oder Schwarz. Geübte Linien werden in wachsenden Abständen zur Wiederholung fällig. **Dein Repertoire**: welche Eröffnungen du in deinen Partien spielst und wie erfolgreich. |
 | **♚ Endspiel-Training** | 12 Lehrstellungen (Damen-/Turmmatt, Opposition, Lucena, Philidor, Läufer+Springer …) gegen volle Engine-Stärke. |
@@ -150,6 +151,7 @@ npm run serve
 - `npm run puzzles -- 100 1` – erzeugt neue Puzzles (100 Selbstpartien, Worker 1), danach
   `node tools/generate-puzzles.mjs merge` und `npm run rate-puzzles` (Schwierigkeit neu bewerten)
 - `npm run check-data` – prüft Eröffnungen, Endspiele und Puzzles auf legale Züge
+- `node tools/check-lessons.mjs` – prüft alle Lektionen (Legalität, Lösungen mit Stockfish)
 
 Nach Änderungen an Dateien die `VERSION` in `sw.js` erhöhen, damit installierte Apps das Update laden.
 

@@ -426,3 +426,22 @@ body.no-tabs .toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .puzzle-expl p { margin: .3em 0 .6em; font-size: .95em; }
 .sol-steps { margin: 4px 0 8px; padding-left: 20px; }
 .sol-steps li { margin: 4px 0; font-size: .95em; }
+
+/* Lektionen */
+.lesson-overview { margin-bottom: 4px; }
+.lesson-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chip { display: inline-block; padding: 3px 10px; border-radius: 99px; color: #fff; font-size: .78em; font-weight: 700; }
+.lesson-card { min-height: 120px; }
+.lesson-anim { animation: fadeUp .3s var(--ease); }
+.lesson-text p, .lesson-text li { font-size: .98em; line-height: 1.55; }
+.lesson-text ul, .lesson-text ol { padding-left: 20px; margin: .4em 0 .8em; }
+.lesson-q { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 1.02em; }
+.lesson-q .ico { color: var(--accent); }
+.quiz-options { display: flex; flex-direction: column; gap: 8px; }
+.quiz-opt { text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; transition: transform .1s var(--ease), background .2s, border-color .2s; }
+.quiz-opt:active { transform: scale(.98); }
+.quiz-opt.right { background: var(--accent-soft); border-color: var(--accent); }
+.quiz-opt.wrong { background: var(--danger-soft); border-color: var(--danger); animation: shake .35s; }
+.quiz-fb, .task-expl { margin-top: 10px; animation: fadeUp .3s var(--ease); }
+.lesson-nav { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-bottom: 12px; }
+.lesson-nav .btn[disabled] { opacity: .45; }
