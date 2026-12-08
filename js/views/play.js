@@ -6,7 +6,7 @@ import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../compone
 import { BOTS, getBot, botMove, adaptiveBot } from '../bots.js';
 import { LINES, getLine, detectOpening, strip } from '../openings.js';
 import { store, uid } from '../storage.js';
-import { getEngine, formatScore } from '../engine.js';
+import { getEngine, formatScore, winPctFor } from '../engine.js';
 import { evalPosition, classifyMove, explainMove } from '../analysis.js';
 import { describeMove, sentence, pvToSan, uciToSan, isHanging } from '../explain.js';
 
@@ -124,6 +124,8 @@ export function renderGame(root) {
   let clockTimer = null;
   let lastTick = Date.now();
   let autoHint = true;
+  let showThreat = store.settings().coachThreats !== false;
+  let threatInfo = null; // { fen, uci, html }
   let lastFeedback = null; // { html, cls, canUndo }
   let botNote = null;
   let hintState = null; // { fen, ucis, html, shapes }
@@ -216,7 +218,7 @@ export function renderGame(root) {
   function redraw(shapes) {
     const c = chess();
     const last = game.moves.length ? [game.moves.at(-1).slice(0, 2), game.moves.at(-1).slice(2, 4)] : null;
-    board.set(c, { lastMove: last, interactive: game.result || thinking ? null : userColor, shapes: shapes || (hintState && hintState.fen === c.fen() && hintLevel > 0 ? hintState.shapes : []) });
+    board.set(c, { lastMove: last, interactive: game.result || thinking ? null : userColor, shapes: shapes || [...(hintState && hintState.fen === c.fen() && hintLevel > 0 ? hintState.shapes || [] : []), ...(showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? [arrow(threatInfo.uci, 'red')] : [])] });
     moveList.render(game.sans.map((s, i) => ({ san: s, cls: game.cls?.[i] })));
     renderCaptured(topBar.captured, c, botColor);
     renderCaptured(bottomBar.captured, c, userColor);
@@ -255,7 +257,9 @@ export function renderGame(root) {
     coachEl.innerHTML = '';
     const c = chess();
     coachEl.append(h('div', { class: 'coach-head' }, h('div', { class: 'title' }, icon('cap', 20), 'Coach'),
-      h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: autoHint, onchange: (e) => { autoHint = e.target.checked; hintLevel = autoHint ? 2 : 0; redraw(); if (autoHint) showHint(false); } }), ' Tipps automatisch')));
+      h('div', { class: 'coach-toggles' },
+        h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: autoHint, onchange: (e) => { autoHint = e.target.checked; hintLevel = autoHint ? 2 : 0; redraw(); if (autoHint) showHint(false); } }), ' Tipps'),
+        h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: showThreat, onchange: (e) => { showThreat = e.target.checked; store.saveSettings({ ...store.settings(), coachThreats: showThreat }); if (showThreat) detectThreat(); else redraw(); } }), ' Drohungen'))));
     if (lastFeedback) {
       const fb = h('div', { class: 'coach-msg fb' }, lastFeedback.cls ? clsBadge(lastFeedback.cls) : null, ' ',
         h('span', { html: lastFeedback.html }));
@@ -268,8 +272,10 @@ export function renderGame(root) {
       return;
     }
     if (c.turn() !== userColor || thinking) return;
+    if (showThreat && threatInfo && threatInfo.fen === c.fen()) coachEl.append(h('div', { class: 'coach-msg threat' + (threatInfo.uci ? ' danger' : ''), html: threatInfo.html }));
     if (hintState && hintState.fen === c.fen() && hintLevel > 0) {
-      coachEl.append(h('div', { class: 'coach-msg hint', html: hintLevel === 1 ? hintState.html1 : hintState.html }));
+      const defends = hintLevel === 2 && showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? '<br><span class="muted">Dieser Zug wehrt auch die Drohung ab.</span>' : '';
+      coachEl.append(h('div', { class: 'coach-msg hint', html: (hintLevel === 1 ? hintState.html1 : hintState.html) + defends }));
       if (hintLevel === 1) coachEl.append(h('button', { class: 'btn small', onclick: () => { hintLevel = 2; redraw(); } }, 'Ganzen Zug zeigen'));
     } else if (hintState?.loading) {
       coachEl.append(h('div', { class: 'coach-msg hint muted' }, 'Coach analysiert die Stellung …'));
@@ -284,6 +290,29 @@ export function renderGame(root) {
     const e = await evalPosition(fen, { depth, multipv, engine: coachEngine });
     if (e) evalCache.set(k, e);
     return e;
+  }
+
+  /** Was droht der Gegner? (Nullzug: Gegner dürfte noch einmal ziehen) */
+  async function detectThreat() {
+    const c = chess();
+    if (!game.help || !showThreat || game.result || c.turn() !== userColor) return;
+    const fen = c.fen();
+    if (c.inCheck()) { threatInfo = { fen, uci: null, html: '⚠️ <b>Du stehst im Schach!</b> Zuerst das Schach abwehren.' }; renderCoach(); return; }
+    const p = fen.split(' '); p[1] = p[1] === 'w' ? 'b' : 'w'; p[3] = '-';
+    const nfen = p.join(' ');
+    let nm;
+    try { nm = new Chess(nfen); } catch { return; }
+    if (nm.inCheck()) return;
+    const [cur, nul] = await Promise.all([cachedEval(fen), cachedEval(nfen, 11, 1)]);
+    if (destroyed || !cur || !nul || chess().fen() !== fen || !nul.best) return;
+    const opp = userColor === 'w' ? 'b' : 'w';
+    const gain = winPctFor(nul.score, opp) - winPctFor(cur.score, opp);
+    if (gain >= 15) {
+      const reasons = describeMove(nfen, nul.best);
+      const mate = nul.score.mate !== undefined && ((opp === 'w' && nul.score.mate > 0) || (opp === 'b' && nul.score.mate < 0));
+      threatInfo = { fen, uci: nul.best, html: `⚠️ <b>Drohung:</b> ${bot.name} will <b>${sanDe(uciToSan(nfen, nul.best))}</b> spielen${mate ? ' – mit Matt!' : reasons.length ? ' – ' + sentence(reasons, 2).replace(/^./, (x) => x.toLowerCase()) : '.'}` };
+    } else threatInfo = { fen, uci: null, html: '✓ Keine akute Drohung – du kannst deinen eigenen Plan verfolgen.' };
+    redraw();
   }
 
   async function showHint(manual) {
@@ -429,6 +458,7 @@ export function renderGame(root) {
     }
     if (checkEnd()) return;
     redraw();
+    detectThreat();
     if (game.help && autoHint) showHint(false);
   }
 
@@ -487,7 +517,7 @@ export function renderGame(root) {
     store.saveCurrentGame(game);
     redraw();
     if (chess().turn() !== userColor) botTurn();
-    else if (game.help && autoHint) showHint(false);
+    else { detectThreat(); if (game.help && autoHint) showHint(false); }
   }
 
   async function offerDraw() {
@@ -512,7 +542,7 @@ export function renderGame(root) {
   redraw();
   if (game.time && game.moves.length) startClock();
   if (chess().turn() === botColor) botTurn();
-  else if (game.help && autoHint) showHint(false);
+  else { detectThreat(); if (game.help && autoHint) showHint(false); }
 
   return () => { destroyed = true; clearInterval(clockTimer); stopEngines(); board.destroy(); };
 }

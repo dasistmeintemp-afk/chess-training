@@ -23,7 +23,7 @@ echo "==> Kopiere die App nach ${DIR}"
 mkdir -p "$DIR"
 rm -rf "${DIR:?}/"*
 for f in index.html manifest.webmanifest sw.js css js engine icons; do cp -r "$SRC/$f" "$DIR/"; done
-mkdir -p "$DIR/data" && cp "$SRC/data/puzzles.json" "$DIR/data/"
+mkdir -p "$DIR/data" && cp "$SRC/data/puzzles.json" "$SRC/data/threats.json" "$DIR/data/"
 cp "$SRC/deploy/nginx.conf" "$DIR/nginx.conf"
 rm -rf "$TMP"
 
