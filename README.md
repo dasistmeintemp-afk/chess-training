@@ -19,7 +19,7 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 | **♚ Endspiel-Training** | 12 Lehrstellungen (Damen-/Turmmatt, Opposition, Lucena, Philidor, Läufer+Springer …) gegen volle Engine-Stärke. |
 | **🔬 Analysebrett** | Freies Brett mit Live-Engine (3 Varianten), FEN/PGN-Import, Eröffnungserkennung. |
 | **📈 Statistik** | Bilanz, Genauigkeit pro Partie, Verlauf der Puzzle-Wertung, Verteilung deiner Zugqualität, Bilanz pro Gegner, Tages-Serie. |
-| **Sonstiges** | Modernes Design mit Hell-/Dunkel-Modus, Tab-Leiste und flüssigen Übergängen, Vibration bei Zügen (Android), deutsche Notation (S, L, T, D, K), 5 Brettfarben, Töne, Backup-Export/-Import, alle Daten bleiben auf dem Gerät. |
+| **Sonstiges** | Deutsche Notation (S, L, T, D, K), 4 Brettfarben, Töne, Backup-Export/-Import, alle Daten bleiben auf dem Gerät. |
 
 ## Installation
 
@@ -87,6 +87,52 @@ einstellen und den Code auf `main` bringen. Danach ist die App unter
 3. Fertig – die App startet im Vollbild und funktioniert offline.
 
 Tipp: In den Einstellungen gibt es „Backup exportieren“, um Partien und Fortschritt zu sichern.
+
+## Android-App (APK)
+
+Statt der PWA gibt es auch eine echte Android-App. Sie enthält die komplette Web-App
+samt Stockfish und läuft **ohne Server und ohne Internet** (sie hat nicht einmal die
+Internet-Berechtigung). Alle Partien und Fortschritte bleiben auf dem Handy.
+
+**Installieren:**
+
+1. Auf dem Handy die [neueste Release-Seite](https://github.com/dasistmeintemp-afk/chess-training/releases/latest)
+   öffnen und `schachtrainer.apk` herunterladen.
+2. Antippen und installieren (beim ersten Mal „Installation aus unbekannten Quellen“
+   für den Browser bzw. die Dateien-App erlauben).
+3. Updates genauso: neue APK drüber installieren – die Daten bleiben erhalten, weil jede
+   Version mit demselben Schlüssel signiert ist.
+
+Hinweis: Die APK hat ihren eigenen Speicher. Partien aus der Browser-/PWA-Version
+überträgst du mit „Backup exportieren“ und in der App „Backup importieren“.
+
+**So funktioniert es:** `android/` ist ein kleines Gradle-Projekt (Kotlin, minSdk 24). Beim
+Build kopiert der Gradle-Task `copyWebApp` die Web-Dateien (`index.html`,
+`manifest.webmanifest`, `css/`, `js/`, `engine/`, `icons/`, `data/puzzles.json`) in die
+APK-Assets – sie liegen also nur einmal im Repo. Eine WebView lädt sie über
+`WebViewAssetLoader` unter `https://appassets.androidplatform.net/`, damit `fetch`,
+Web Worker (Stockfish-WASM) und `localStorage` wie im Browser funktionieren. Stockfish
+ist die single-threaded Build, COOP/COEP-Header sind deshalb nicht nötig. Der Service
+Worker (`sw.js`) wird in der App absichtlich nicht geladen: Die Dateien liegen ohnehin
+lokal, und sein Cache würde nach einem App-Update alte Versionen ausliefern.
+
+**Automatischer Build:** Der Workflow `.github/workflows/android.yml` baut die APK bei
+jedem Push und Pull Request (Download unter *Actions → Artifacts*) und veröffentlicht sie
+bei jedem Push auf `main` als Release `apk-v1.0.<Nummer>` mit `schachtrainer.apk`.
+
+**Signierung:** Ohne weitere Einstellungen wird mit dem Schlüssel `android/schachtrainer.keystore`
+aus dem Repo signiert (öffentlich bekanntes Passwort – reicht für den Eigengebrauch). Für einen
+privaten Schlüssel unter *Settings → Secrets and variables → Actions* anlegen:
+`KEYSTORE_BASE64` (Keystore als Base64), `KEYSTORE_PASSWORD` und optional `KEYSTORE_ALIAS`.
+Achtung: Ein Schlüsselwechsel erfordert einmal Deinstallieren (vorher Backup exportieren!).
+
+**Lokal bauen** (Android Studio oder JDK 17 + Android SDK):
+
+```bash
+cd android && ./gradlew assembleRelease
+```
+
+Die APK liegt dann unter `android/app/build/outputs/apk/release/app-release.apk`.
 
 ## Entwicklung
 
