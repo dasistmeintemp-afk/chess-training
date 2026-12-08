@@ -3,29 +3,87 @@ import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
 import { header } from '../components.js';
-import { LINES, getLine } from '../openings.js';
+import { LINES, getLine, strip } from '../openings.js';
 import { store } from '../storage.js';
+
+const OP_INTERVALS = [1, 3, 7, 16, 35, 90];
+
+/** Eröffnungslinien, deren Wiederholung fällig ist. */
+export function dueOpenings() {
+  const prog = store.openingProgress();
+  return LINES.filter((l) => prog[l.id]?.due && prog[l.id].due <= Date.now());
+}
+
+/** Passende Trainingslinie zu einer Partie (längste gemeinsame Zugfolge, mind. 4 Halbzüge). */
+function lineFor(sans) {
+  let best = null; let bestLen = 3;
+  for (const l of LINES) {
+    let n = 0;
+    while (n < l.moves.length && n < sans.length && strip(l.moves[n][0]) === strip(sans[n])) n++;
+    if (n > bestLen) { best = l; bestLen = n; }
+  }
+  return best;
+}
+
+/** Repertoire aus den eigenen Partien: Eröffnung + Farbe -> Bilanz. */
+function repertoire() {
+  const rows = {};
+  for (const g of store.games()) {
+    if (g.imported || !g.result || !g.opening) continue;
+    const k = g.userColor + '|' + g.opening;
+    const r = rows[k] = rows[k] || { color: g.userColor, name: g.opening, w: 0, d: 0, l: 0, n: 0, line: null, sans: g.sans };
+    const won = (g.result === '1-0' && g.userColor === 'w') || (g.result === '0-1' && g.userColor === 'b');
+    if (g.result === '1/2-1/2') r.d++; else if (won) r.w++; else r.l++;
+    r.n++;
+    r.line = r.line || lineFor(g.sans);
+  }
+  return Object.values(rows).sort((a, b) => b.n - a.n);
+}
 
 export function renderOpeningList(root) {
   const prog = store.openingProgress();
+  const due = new Set(dueOpenings().map((l) => l.id));
+  const rep = repertoire();
+  const repCard = h('section', { class: 'card' }, h('h3', {}, icon('library', 18), 'Dein Repertoire'));
+  if (!rep.length) repCard.append(h('p', { class: 'muted small' }, 'Sobald du ein paar Partien gespielt hast, siehst du hier, welche Eröffnungen du spielst und wie erfolgreich.'));
+  else {
+    for (const c of ['w', 'b']) {
+      const mine = rep.filter((r) => r.color === c).slice(0, 5);
+      if (!mine.length) continue;
+      repCard.append(h('div', { class: 'section-title', style: { margin: '10px 0 6px' } }, c === 'w' ? 'Mit Weiß' : 'Mit Schwarz'));
+      for (const r of mine) {
+        const score = Math.round(((r.w + r.d / 2) / r.n) * 100);
+        repCard.append(h('div', { class: 'rep-row' },
+          h('div', { class: 'grow' }, h('b', {}, r.name), h('div', { class: 'muted small' }, `${r.n} Partie${r.n > 1 ? 'n' : ''} · +${r.w} =${r.d} −${r.l}`)),
+          h('b', { class: 'rep-score', style: { color: score >= 60 ? 'var(--accent)' : score >= 40 ? 'var(--gold)' : 'var(--danger)' } }, `${score} %`),
+          r.line ? h('a', { class: 'btn small', href: `#/opening/${r.line.id}?c=${r.color}` }, 'Üben') : null));
+      }
+    }
+  }
+  const lines = LINES.slice().sort((a, b) => (due.has(b.id) ? 1 : 0) - (due.has(a.id) ? 1 : 0));
   root.append(header('Eröffnungen', { back: '#/train' }),
     h('main', { class: 'page' },
-      h('p', { class: 'muted' }, 'Lerne die wichtigsten Eröffnungen Zug für Zug – jeder Zug wird erklärt. Im Modus „Üben“ spielst du die Linie aus dem Gedächtnis. Tipp: Im Spiel gegen den Computer kannst du eine Eröffnung vorgeben und der Coach begleitet dich.'),
-      h('div', { class: 'list' }, LINES.map((l) => {
+      h('p', { class: 'muted' }, 'Lerne die wichtigsten Eröffnungen Zug für Zug – jeder Zug wird erklärt. Im Modus „Üben“ spielst du die Linie aus dem Gedächtnis; gelernte Linien werden in wachsenden Abständen wiederholt.'),
+      repCard,
+      h('div', { class: 'section-title' }, due.size ? `Linien · ${due.size} zur Wiederholung fällig` : 'Linien'),
+      h('div', { class: 'list' }, lines.map((l) => {
         const p = prog[l.id] || {};
         const stars = Math.min(3, p.perfect || 0);
-        return h('a', { class: 'list-item', href: `#/opening/${l.id}` },
+        return h('a', { class: 'list-item', href: `#/opening/${l.id}${due.has(l.id) ? '?drill' : ''}` },
           h('div', { class: 'lead ' + (l.side === 'w' ? 'g-orange' : 'g-grey') }, h('span', { class: 'small' }, l.eco)),
-          h('div', { class: 'grow' }, h('b', {}, l.name), h('div', { class: 'muted small' }, `${l.eco} · ${l.moves.length} Halbzüge · meist ${COLOR_NAME[l.side]}`)),
+          h('div', { class: 'grow' }, h('b', {}, l.name), h('div', { class: 'muted small' }, `${l.moves.length} Halbzüge · meist ${COLOR_NAME[l.side]}`),
+            due.has(l.id) ? h('span', { class: 'due-chip' }, 'Wiederholen fällig') : p.due ? h('span', { class: 'muted small' }, `Nächste Wiederholung: ${new Date(p.due).toLocaleDateString('de-DE')}`) : null),
           h('div', { class: 'stars' }, '★'.repeat(stars) + '☆'.repeat(3 - stars)));
       }))));
 }
 
-export function renderOpeningTrainer(root, id) {
+export function renderOpeningTrainer(root, rawId) {
+  const [id, query = ''] = rawId.split('?');
+  const params = new URLSearchParams(query);
   const line = getLine(id);
   if (!line) { location.hash = '#/openings'; return () => {}; }
-  let color = line.side;
-  let mode = 'learn';
+  let color = params.get('c') === 'b' || params.get('c') === 'w' ? params.get('c') : line.side;
+  let mode = params.has('drill') ? 'drill' : 'learn';
   let idx = 0;
   let errors = 0;
   let timer = null;
@@ -96,11 +154,16 @@ export function renderOpeningTrainer(root, id) {
       const p = prog[line.id] || { done: 0, perfect: 0 };
       p.done++;
       if (mode === 'drill' && errors === 0) p.perfect++;
+      // Wiederholung in wachsenden Abständen (wie Karteikarten)
+      if (mode === 'drill') {
+        p.box = errors === 0 ? Math.min(OP_INTERVALS.length - 1, (p.box ?? -1) + 1) : 0;
+        p.due = Date.now() + OP_INTERVALS[p.box] * 86400000;
+      } else if (p.box == null) { p.box = 0; p.due = Date.now() + 86400000; }
       prog[line.id] = p;
       store.saveOpeningProgress(prog);
       store.logActivity('opening');
       info.append(h('h3', {}, mode === 'drill' ? (errors ? `Geschafft – mit ${errors} Fehler(n)` : 'Perfekt aus dem Gedächtnis!') : 'Linie gelernt!'),
-        h('p', {}, mode === 'learn' ? 'Jetzt im Modus „Üben“ ohne Hilfe wiederholen.' : 'Für 3 Sterne die Linie dreimal fehlerfrei spielen.'),
+        h('p', {}, mode === 'learn' ? 'Jetzt im Modus „Üben“ ohne Hilfe wiederholen.' : `Nächste Wiederholung: ${new Date(p.due).toLocaleDateString('de-DE')}. Für 3 Sterne die Linie dreimal fehlerfrei spielen.`),
         h('button', { class: 'btn primary', onclick: () => { if (mode === 'learn') mode = 'drill'; restart(); } }, mode === 'learn' ? 'Jetzt üben' : 'Nochmal'));
       return;
     }

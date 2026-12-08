@@ -4,7 +4,7 @@ import { renderSetup, renderGame } from './views/play.js';
 import { renderReview } from './views/review.js';
 import { renderPuzzles } from './views/puzzles.js';
 import { renderMistakes, dueMistakes } from './views/mistakes.js';
-import { renderOpeningList, renderOpeningTrainer } from './views/openings.js';
+import { renderOpeningList, renderOpeningTrainer, dueOpenings } from './views/openings.js';
 import { renderEndgameList, renderEndgame } from './views/endgames.js';
 import { renderAnalysisBoard } from './views/analysisBoard.js';
 import { getEngine } from './engine.js';
@@ -45,7 +45,7 @@ document.body.append(tabbar);
 let cleanup = null;
 
 function drawTabs(active) {
-  const due = dueMistakes().length;
+  const due = dueMistakes().length + dueOpenings().length;
   tabbar.replaceChildren(...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active ? ' active' : ''), href },
     icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : null)));
 }

@@ -4,6 +4,7 @@ import { header, accuracyRing, accColor } from '../components.js';
 import { store } from '../storage.js';
 import { getBot } from '../bots.js';
 import { dueMistakes } from './mistakes.js';
+import { dueOpenings } from './openings.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
 
 const tile = (href, ic, grad, title, sub, badge) => h('a', { class: 'tile', href },
@@ -62,7 +63,7 @@ export function renderTraining(root) {
     h('main', { class: 'page' },
       h('div', { class: 'tiles' },
         tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', total ? `${total} Stellungen, ${due} fällig` : 'Füllt sich mit deinen analysierten Partien', due ? `${due}` : null),
-        tile('#/openings', 'book', 'g-orange', 'Eröffnungen', '18 Linien, jeder Zug erklärt'),
+        tile('#/openings', 'book', 'g-orange', 'Eröffnungen', dueOpenings().length ? `${dueOpenings().length} Linie(n) wiederholen` : '18 Linien, jeder Zug erklärt', dueOpenings().length ? `${dueOpenings().length}` : null),
         tile('#/endgames', 'crown', 'g-purple', 'Endspiele', '12 Lehrstellungen'),
         tile('#/rush', 'zap', 'g-gold', 'Puzzle-Rush', 'Tempo-Taktik'),
         tile('#/analysis', 'flask', 'g-teal', 'Analysebrett', 'Freie Analyse mit Engine'),
