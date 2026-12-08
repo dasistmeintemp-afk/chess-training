@@ -19,6 +19,17 @@ const TIMES = {
   '30+0': { label: '30 Min', base: 1800, inc: 0 },
 };
 
+/** Hat `color` noch genug Material, um theoretisch mattzusetzen? */
+function canMate(chess, color) {
+  let minors = 0;
+  for (const row of chess.board()) for (const p of row) {
+    if (!p || p.color !== color || p.type === 'k') continue;
+    if (p.type === 'p' || p.type === 'r' || p.type === 'q') return true;
+    minors++;
+  }
+  return minors >= 2;
+}
+
 // ---------------- Spiel-Einstellungen ----------------
 export function renderSetup(root) {
   const s = store.settings();
@@ -178,7 +189,10 @@ export function renderGame(root) {
       lastTick = now;
       if (game.clocks[turn] <= 0) {
         game.clocks[turn] = 0;
-        finish(turn === userColor ? (botColor === 'w' ? '1-0' : '0-1') : (userColor === 'w' ? '1-0' : '0-1'), 'Zeit abgelaufen');
+        // Zeitüberschreitung: Remis, wenn die andere Seite gar nicht mehr mattsetzen kann
+        const other = turn === 'w' ? 'b' : 'w';
+        if (!canMate(chess(), other)) finish('1/2-1/2', 'Zeit abgelaufen, aber kein Mattmaterial');
+        else finish(other === 'w' ? '1-0' : '0-1', 'Zeit abgelaufen');
       }
       updateClocks();
     }, 200);

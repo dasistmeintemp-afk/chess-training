@@ -15,7 +15,7 @@ export async function loadPuzzles() {
 
 export const THEMES = {
   all: 'Alle Themen', mate: 'Matt', mateIn1: 'Matt in 1', mateIn2: 'Matt in 2', mateIn3: 'Matt in 3+', fork: 'Gabel',
-  sacrifice: 'Opfer', material: 'Materialgewinn', check: 'Mit Schach', endgame: 'Endspiel', middlegame: 'Mittelspiel', opening: 'Eröffnung', promotion: 'Umwandlung',
+  sacrifice: 'Opfer', material: 'Materialgewinn', check: 'Mit Schach', endgame: 'Endspiel', middlegame: 'Mittelspiel', opening: 'Frühe Partiephase', promotion: 'Umwandlung',
 };
 
 function hasTheme(p, t) {
@@ -111,6 +111,8 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   const ratingEl = h('div', { class: 'puzzle-rating' });
   const themeSel = h('select', { class: 'select', onchange: (e) => { theme = e.target.value; next(); } },
     Object.entries(THEMES).map(([k, v]) => h('option', { value: k, selected: k === theme }, v)));
+  // Anzahl je Thema nachtragen, sobald die Puzzles geladen sind
+  loadPuzzles().then((all) => { for (const o of themeSel.options) { const n = all.filter((x) => hasTheme(x, o.value)).length; o.textContent = `${THEMES[o.value]} (${n})`; o.disabled = !n; } });
   const rushBar = h('div', { class: 'rush-bar' });
 
   root.append(header(mode === 'rush' ? 'Puzzle-Rush' : 'Taktik-Puzzles', { back: mode === 'rush' ? '#/train' : null }),
@@ -154,7 +156,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     const msg = h('div', { class: 'puzzle-msg' });
     const userColor = new Chess(p.fen).turn() === 'w' ? 'b' : 'w';
     const solveLen = Math.ceil((p.moves.length - 1) / 2);
-    msg.innerHTML = `<span class="turn-dot ${userColor}"></span><b>${userColor === 'w' ? 'Weiß' : 'Schwarz'} am Zug</b> – finde den besten Zug!${p.themes.some((t) => t.startsWith('mateIn')) ? '' : ` <span class="muted">(${solveLen} ${solveLen > 1 ? 'Züge' : 'Zug'})</span>`}`;
+    msg.innerHTML = `<span class="turn-dot ${userColor}"></span><b>${userColor === 'w' ? 'Weiß' : 'Schwarz'} am Zug</b>${p.themes.some((t) => t.startsWith('mateIn')) ? ` – <b>Matt in ${solveLen}</b>!` : ` – finde den besten Zug! <span class="muted">(${solveLen} ${solveLen > 1 ? 'Züge' : 'Zug'})</span>`}`;
     const btns = h('div', { class: 'row-btns' });
     info.append(msg, mode === 'rated' ? h('div', { class: 'muted small' }, `Puzzle #${p.id} · Wertung ${p.rating}`) : null, btns);
     if (mode === 'rated') {
