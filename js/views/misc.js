@@ -7,13 +7,42 @@ import { dueMistakes } from './mistakes.js';
 import { dueOpenings } from './openings.js';
 import { nextLesson, lessonProgress } from './lessons.js';
 import { LESSONS } from '../lessons.js';
+import { achievementStatus, newAchievements } from '../achievements.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
 
 const tile = (href, ic, grad, title, sub, badge) => h('a', { class: 'tile', href },
   h('div', { class: 'tile-icon ' + grad }, icon(ic, 22)), h('div', { class: 'tile-title' }, title), h('div', { class: 'tile-sub' }, sub),
   badge ? h('span', { class: 'tile-badge' }, badge) : null);
 
+/** Persönlicher Tagesplan aus fälligen Aufgaben. */
+function dailyPlan() {
+  const today = store.activity()[new Date().toISOString().slice(0, 10)] || {};
+  const nl = nextLesson();
+  const dueM = dueMistakes().length;
+  const dueO = dueOpenings();
+  const items = [];
+  if (nl) items.push({ icon: 'cap', label: `Lektion: ${nl.title}`, href: `#/lesson/${nl.id}`, have: today.lesson || 0, need: 1 });
+  items.push({ icon: 'puzzle', label: '5 Puzzles lösen', href: '#/puzzles', have: today.puzzle || 0, need: 5 });
+  if (dueM || today.mistake) items.push({ icon: 'target', label: 'Eigene Fehler wiederholen', href: '#/mistakes', have: today.mistake || 0, need: Math.max(1, Math.min(5, dueM + (today.mistake || 0))) });
+  items.push({ icon: 'alert', label: '3× „Was droht?“', href: '#/threats', have: today.threat || 0, need: 3 });
+  if (dueO.length || today.opening) items.push({ icon: 'book', label: `Eröffnung wiederholen${dueO[0] ? ': ' + dueO[0].name : ''}`, href: dueO[0] ? `#/opening/${dueO[0].id}?drill` : '#/openings', have: today.opening || 0, need: 1 });
+  items.push({ icon: 'knight', label: 'Eine Partie spielen', href: '#/play', have: today.game || 0, need: 1 });
+  const done = items.filter((i) => i.have >= i.need).length;
+  const r = 20; const c = 2 * Math.PI * r;
+  const ring = h('div', { class: 'plan-ring', html: `<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="${r}" fill="none" stroke="var(--surface2)" stroke-width="5"/><circle cx="24" cy="24" r="${r}" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - done / items.length)}" transform="rotate(-90 24 24)"/></svg><span>${done}/${items.length}</span>` });
+  return h('section', { class: 'card plan' },
+    h('div', { class: 'plan-head' }, ring, h('div', {}, h('b', {}, done === items.length ? 'Tagesziel erreicht! 🔥' : 'Dein Tagesplan'), h('div', { class: 'muted small' }, done === items.length ? 'Stark – deine Serie wächst.' : 'Kurze, abwechslungsreiche Einheiten bringen am meisten.'))),
+    h('div', { class: 'plan-items' }, items.map((i) => {
+      const ok = i.have >= i.need;
+      return h('a', { class: 'plan-item' + (ok ? ' done' : ''), href: i.href },
+        h('span', { class: 'plan-check' }, ok ? icon('check', 14) : null), icon(i.icon, 18),
+        h('span', { class: 'grow' }, i.label), i.need > 1 ? h('span', { class: 'muted small' }, `${Math.min(i.have, i.need)}/${i.need}`) : null);
+    })));
+}
+
 export function renderHome(root) {
+  const fresh = newAchievements();
+  if (fresh.length) setTimeout(() => toast(fresh.length === 1 ? `🏅 Neuer Erfolg: ${fresh[0].title}` : `🏅 ${fresh.length} neue Erfolge freigeschaltet!`, 3500), 600);
   const cur = store.currentGame();
   const due = dueMistakes().length;
   const ps = store.puzzleState();
@@ -39,6 +68,7 @@ export function renderHome(root) {
       h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 22))),
     h('main', { class: 'page' },
       hero,
+      dailyPlan(),
       h('div', { class: 'stat-row' },
         h('div', { class: 'stat' }, icon('flame', 20), h('b', {}, streak), h('span', {}, 'Tage Serie')),
         h('div', { class: 'stat' }, icon('puzzle', 20), h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung')),
@@ -173,6 +203,14 @@ function weaknessCard(analysed) {
   return card;
 }
 
+function achievementsCard() {
+  const list = achievementStatus();
+  const n = list.filter((a) => a.done).length;
+  return h('section', { class: 'card' }, h('h3', {}, icon('trophy', 18), `Erfolge · ${n}/${list.length}`),
+    h('div', { class: 'ach-grid' }, list.map((a) => h('div', { class: 'ach' + (a.done ? ' done' : ''), title: a.desc },
+      h('div', { class: 'ach-ico' }, icon(a.icon, 20)), h('b', {}, a.title), h('span', { class: 'muted small' }, a.desc)))));
+}
+
 /** Einblicke: Farbe, Figur, Bedenkzeit, Verwertung, Gegnerstärke. */
 function insightsCard(analysed) {
   const card = h('section', { class: 'card' }, h('h3', {}, icon('sparkles', 18), 'Einblicke'));
@@ -277,6 +315,7 @@ export function renderStats(root) {
       h('section', { class: 'card' }, h('h3', {}, 'Puzzle-Wertung'), lineChart(ratingPts, { label: 'Verlauf der Puzzle-Wertung' })),
       weaknessCard(analysed),
       insightsCard(analysed),
+      achievementsCard(),
       h('section', { class: 'card' }, h('h3', {}, 'Deine Zugqualität'), bars),
       h('section', { class: 'card' }, h('h3', {}, 'Bilanz pro Gegner'),
         Object.keys(byBot).length ? h('table', { class: 'table' }, h('tr', {}, h('th', {}, 'Gegner'), h('th', {}, 'Siege'), h('th', {}, 'Remis'), h('th', {}, 'Niederl.')),

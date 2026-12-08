@@ -461,3 +461,25 @@ body.no-tabs .toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .ins-row { display: grid; grid-template-columns: 1fr 90px 44px; align-items: center; gap: 8px; font-size: .9em; padding: 4px 0; }
 .ins-row b { text-align: right; font-variant-numeric: tabular-nums; }
 .ins-row .ins-sub { grid-column: 1 / -1; margin-top: -4px; }
+
+/* Tagesplan */
+.plan-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.plan-ring { position: relative; width: 52px; height: 52px; flex-shrink: 0; }
+.plan-ring svg { width: 100%; height: 100%; }
+.plan-ring span { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: .85em; }
+.plan-ring circle { transition: stroke-dashoffset .8s var(--ease); }
+.plan-items { display: flex; flex-direction: column; gap: 4px; }
+.plan-item { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-radius: 12px; transition: background .15s; }
+.plan-item:hover { background: var(--surface2); }
+.plan-item .grow { flex: 1; font-weight: 600; font-size: .93em; }
+.plan-item.done .grow { text-decoration: line-through; color: var(--muted); }
+.plan-check { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--surface3); display: grid; place-items: center; flex-shrink: 0; color: #fff; }
+.plan-item.done .plan-check { background: var(--accent); border-color: var(--accent); }
+/* Erfolge */
+.ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.ach { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 14px; background: var(--surface2); opacity: .5; filter: grayscale(1); }
+.ach.done { opacity: 1; filter: none; background: linear-gradient(135deg, rgba(244,197,66,.14), rgba(122,199,79,.1)), var(--surface2); }
+.ach-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--surface3); color: var(--muted); margin-bottom: 4px; }
+.ach.done .ach-ico { background: linear-gradient(135deg, #ffd65a, #d39b12); color: #fff; }
+.ach b { font-size: .88em; }
+.ach .small { font-size: .74em; line-height: 1.3; }
