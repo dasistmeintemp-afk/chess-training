@@ -7,6 +7,7 @@ import { store, uid } from '../storage.js';
 import { evalPosition, MOTIFS } from '../analysis.js';
 import { getEngine, winPctFor, formatScore } from '../engine.js';
 import { pvToSan, uciToSan } from '../explain.js';
+import { playFromPosition } from './play.js';
 
 const DAY = 86400000;
 const INTERVALS = [0, 1, 3, 7, 16, 35, 90];
@@ -119,7 +120,7 @@ export function renderMistakes(root, motif = null) {
         h('p', {}, `${sanDe(mv.san)}${extra} – ${uci === cur.best ? 'genau der Engine-Zug' : 'ebenfalls stark'}.`),
         h('p', { html: `Beste Variante: ${pvToSan(cur.fen, cur.line, 8)}` }),
         h('p', { class: 'small', html: cur.explanation || '' }),
-        h('button', { class: 'btn primary', onclick: next }, 'Weiter', icon('next', 18)));
+        h('div', { class: 'row-btns' }, h('button', { class: 'btn primary', onclick: next }, 'Weiter', icon('next', 18)), h('button', { class: 'btn small', onclick: () => playFromPosition(cur.fen) }, icon('knight', 16), 'Stellung ausspielen')));
     } else {
       sound.bad();
       firstTry = false;
@@ -139,7 +140,7 @@ export function renderMistakes(root, motif = null) {
       h('p', { html: `Bester Zug: <b>${sanDe(uciToSan(cur.fen, cur.best))}</b> (grün). Du hattest <b>${sanDe(cur.playedSan)}</b> gespielt (rot).` }),
       h('p', { html: `Variante: ${pvToSan(cur.fen, cur.line, 8)}` }),
       h('p', { class: 'small', html: cur.explanation || '' }),
-      h('button', { class: 'btn primary', onclick: next }, 'Weiter', icon('next', 18)));
+      h('div', { class: 'row-btns' }, h('button', { class: 'btn primary', onclick: next }, 'Weiter', icon('next', 18)), h('button', { class: 'btn small', onclick: () => playFromPosition(cur.fen) }, icon('knight', 16), 'Stellung ausspielen')));
   }
 
   function grade(success) {

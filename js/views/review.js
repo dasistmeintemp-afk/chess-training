@@ -9,6 +9,7 @@ import { analyseGame, countClasses, evalPosition, unpackAnalysis, gameInsights, 
 import { pvToSan, uciToSan, uciToMove } from '../explain.js';
 import { getBot } from '../bots.js';
 import { addMistakesFromGame } from './mistakes.js';
+import { playFromPosition } from './play.js';
 
 export function renderReview(root, id) {
   const stored = store.game(id);
@@ -120,6 +121,7 @@ export function renderReview(root, id) {
         h('div', { class: 'card row-btns' },
           h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(toPgn(game)); toast('PGN kopiert'); } }, icon('copy', 16), 'PGN kopieren'),
           h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(currentFen())}`; } }, icon('flask', 16), 'Analysebrett'),
+          h('button', { class: 'btn small', onclick: () => playFromPosition(ply >= 0 && moves[ply] && ['mistake', 'blunder', 'miss', 'inaccuracy'].includes(moves[ply].cls) ? moves[ply].fenBefore : currentFen()) }, icon('knight', 16), 'Ab hier ausspielen'),
           h('button', { class: 'btn small', onclick: () => { getEngine('analysis').cancelAll(); deep = null; game.analysis = null; runAnalysis(); } }, icon('refresh', 16), 'Neu analysieren'))));
 
     document.onkeydown = (e) => {

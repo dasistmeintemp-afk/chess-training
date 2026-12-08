@@ -7,6 +7,7 @@ import { getEngine, formatScore } from '../engine.js';
 import { pvToSan, uciToSan, describeMove, sentence, uciToMove } from '../explain.js';
 import { detectOpening } from '../openings.js';
 import { store, uid } from '../storage.js';
+import { playFromPosition } from './play.js';
 
 const START = new Chess().fen();
 const SAVE_KEY = 'sct.board';
@@ -114,6 +115,7 @@ export function renderAnalysisBoard(root, fenParam) {
           h('button', { class: 'btn small', onclick: downloadPgn }, icon('download', 16), 'PGN speichern'),
           h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(cur.fen); toast('FEN kopiert'); } }, icon('copy', 16), 'FEN kopieren'),
           h('button', { class: 'btn small', onclick: saveForReview }, icon('search', 16), 'Hauptlinie analysieren'),
+          h('button', { class: 'btn small', onclick: () => playFromPosition(cur.fen) }, icon('knight', 16), 'Gegen Computer ausspielen'),
           h('button', { class: 'btn small danger', onclick: resetBoard }, icon('trash', 16), 'Neu beginnen')))));
 
   document.onkeydown = (e) => {

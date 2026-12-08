@@ -30,6 +30,32 @@ function canMate(chess, color) {
   return minors >= 2;
 }
 
+const START_FEN = new Chess().fen();
+
+/**
+ * Startet eine Partie gegen den Computer aus einer beliebigen Stellung.
+ * Fragt kurz nach der Gegnerstärke. Der Nutzer spielt die Seite am Zug.
+ */
+export async function playFromPosition(fen) {
+  let c;
+  try { c = new Chess(fen); } catch { toast('Ungültige Stellung'); return; }
+  if (c.isGameOver()) { toast('Die Stellung ist bereits beendet.'); return; }
+  const s = store.settings();
+  const last = getBot(s.lastBot === 'adaptive' ? 'b5' : s.lastBot);
+  const choice = await modal('Stellung ausspielen', `<p>Du spielst <b>${COLOR_NAME[c.turn()]}</b> (am Zug) gegen den Computer. Wie stark soll er sein?</p>`, [
+    { label: `${last.name} (${last.elo})`, value: last.id },
+    { label: `Mitwachsend (${store.playerRating().r})`, value: 'adaptive' },
+    { label: 'Volle Stärke', value: 'b12', class: 'primary' },
+  ]);
+  if (!choice) return;
+  const botId = choice === 'adaptive' ? adaptiveBot(store.playerRating().r).id : choice;
+  store.saveCurrentGame({
+    id: uid(), startFen: c.fen(), moves: [], sans: [], userColor: c.turn(), botId, rated: false,
+    time: null, clocks: null, help: true, openingId: null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null, fromPosition: true,
+  });
+  location.hash = '#/game';
+}
+
 // ---------------- Spiel-Einstellungen ----------------
 export function renderSetup(root) {
   const s = store.settings();
@@ -223,7 +249,7 @@ export function renderGame(root) {
     renderCaptured(topBar.captured, c, botColor);
     renderCaptured(bottomBar.captured, c, userColor);
     topBar.classList.toggle('thinking', thinking);
-    const name = detectOpening(game.sans);
+    const name = game.startFen === START_FEN ? detectOpening(game.sans) : null;
     openingEl.replaceChildren();
     if (name) openingEl.append(icon('book', 16), h('span', {}, name));
     if (line) openingEl.append(h('span', { class: 'muted small' }, inBook() ? ` · Linie „${line.name}“: Zug ${game.sans.length + 1}/${line.moves.length}` : game.sans.length >= line.moves.length ? ' · Eröffnungslinie abgeschlossen ✔' : ' · Linie verlassen'));
@@ -488,7 +514,7 @@ export function renderGame(root) {
       game.ratingChange = rc.delta; game.ratingAfter = rc.rating;
       ratingHtml = `<p class="center rating-change ${rc.delta >= 0 ? 'up' : 'down'}"><b>${rc.delta >= 0 ? '+' : ''}${rc.delta}</b> Elo · jetzt <b>${rc.rating}</b></p>`;
     }
-    store.saveGame({ ...game, opening: detectOpening(game.sans) });
+    store.saveGame({ ...game, opening: game.startFen === START_FEN ? detectOpening(game.sans) : 'Eigene Stellung' });
     store.clearCurrentGame();
     store.logActivity('game');
     sound.end();
