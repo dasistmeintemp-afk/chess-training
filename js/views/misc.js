@@ -173,6 +173,73 @@ function weaknessCard(analysed) {
   return card;
 }
 
+/** Einblicke: Farbe, Figur, Bedenkzeit, Verwertung, Gegnerstärke. */
+function insightsCard(analysed) {
+  const card = h('section', { class: 'card' }, h('h3', {}, icon('sparkles', 18), 'Einblicke'));
+  const games = analysed.slice(-50);
+  if (games.length < 3) { card.append(h('p', { class: 'muted' }, 'Ab drei analysierten Partien siehst du hier, wo du stark bist und wo du Punkte verlierst – nach Farbe, Figur, Bedenkzeit und Gegnerstärke.')); return card; }
+  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+  const row = (label, val, sub, pct) => {
+    const fill = h('div', { style: { width: '0%', background: accColor(pct ?? val) } });
+    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${Math.max(0, Math.min(100, pct ?? val ?? 0))}%`; }));
+    return h('div', { class: 'ins-row' }, h('span', {}, label), h('div', { class: 'cls-bar' }, fill), h('b', {}, val == null ? '–' : `${Math.round(val)} %`), sub ? h('span', { class: 'muted small ins-sub' }, sub) : null);
+  };
+  const section = (title) => h('div', { class: 'section-title', style: { margin: '14px 0 6px' } }, title);
+  const BAD = new Set(['mistake', 'blunder', 'miss']);
+  // pro Zug: Genauigkeit, Figur, Zeit
+  const mv = [];
+  for (const g of games) g.analysis.moves.forEach((m, i) => { if (m.color === g.userColor) mv.push({ acc: m.accuracy, cls: m.cls, san: g.sans?.[i] || '', t: g.times?.[i], g }); });
+  // Farbe
+  card.append(section('Nach Farbe'));
+  for (const c of ['w', 'b']) {
+    const gs = games.filter((g) => g.userColor === c);
+    const score = gs.length ? (gs.reduce((a, g) => a + (g.result === '1/2-1/2' ? 0.5 : (g.result === '1-0') === (c === 'w') ? 1 : 0), 0) / gs.length) * 100 : null;
+    card.append(row(c === 'w' ? 'Mit Weiß' : 'Mit Schwarz', mean(gs.map((g) => g.analysis.accuracy[c]).filter((x) => x != null)), gs.length ? `${gs.length} Partie${gs.length === 1 ? "" : "n"} · ${Math.round(score)} % Punkte` : ''));
+  }
+  // Figur
+  const PIECES = { K: 'König', Q: 'Dame', R: 'Turm', B: 'Läufer', N: 'Springer', P: 'Bauer' };
+  const pieceOf = (san) => (san.startsWith('O') ? 'K' : 'NBRQK'.includes(san[0]) ? san[0] : 'P');
+  const byPiece = Object.keys(PIECES).map((k) => { const ms = mv.filter((m) => m.san && pieceOf(m.san) === k); return { k, acc: mean(ms.map((m) => m.acc)), n: ms.length, bad: ms.filter((m) => BAD.has(m.cls)).length }; }).filter((x) => x.n >= 5);
+  if (byPiece.length) {
+    card.append(section('Nach Figur'));
+    const worst = byPiece.slice().sort((a, b) => a.acc - b.acc)[0];
+    for (const x of byPiece) card.append(row(PIECES[x.k], x.acc, `${x.n} Züge${x.bad ? ` · ${x.bad} Fehler` : ''}`));
+    card.append(h('p', { class: 'small muted' }, `Am ungenauesten spielst du mit: ${PIECES[worst.k]}.`));
+  }
+  // Bedenkzeit
+  const timed = mv.filter((m) => m.t != null);
+  if (timed.length >= 15) {
+    card.append(section('Nach Bedenkzeit'));
+    const buckets = [['Schnell (< 5 s)', (t) => t < 5000], ['Normal (5–20 s)', (t) => t >= 5000 && t < 20000], ['Lange (> 20 s)', (t) => t >= 20000]];
+    const stats = buckets.map(([label, f]) => { const ms = timed.filter((m) => f(m.t)); return { label, acc: mean(ms.map((m) => m.acc)), n: ms.length, bad: ms.filter((m) => BAD.has(m.cls)).length }; });
+    for (const x of stats) card.append(row(x.label, x.acc, x.n ? `${x.n} Züge · ${x.bad} Fehler` : 'keine Züge'));
+    const fast = stats[0]; const slow = stats[2].n ? stats[2] : stats[1];
+    const badFast = timed.filter((m) => BAD.has(m.cls) && m.t < 5000).length; const badAll = timed.filter((m) => BAD.has(m.cls)).length;
+    if (fast.n >= 5 && slow.n >= 5 && slow.acc - fast.acc >= 5) card.append(h('p', { class: 'small' }, `Wenn du schnell ziehst, sinkt deine Genauigkeit um ${Math.round(slow.acc - fast.acc)} Prozentpunkte${badAll ? ` – ${Math.round((badFast / badAll) * 100)} % deiner Fehler passierten in unter 5 Sekunden` : ''}. Nimm dir vor kritischen Zügen mehr Zeit.`));
+    card.append(h('p', { class: 'small muted' }, `Durchschnittliche Bedenkzeit: ${Math.round(mean(timed.map((m) => m.t)) / 1000)} s pro Zug.`));
+  }
+  // Verwertung / Verteidigung
+  const won = (g) => (g.result === '1-0' && g.userColor === 'w') || (g.result === '0-1' && g.userColor === 'b');
+  const winning = games.filter((g) => g.analysis.moves.some((m) => m.color === g.userColor && m.winBefore >= 85));
+  const losing = games.filter((g) => g.analysis.moves.some((m) => m.color === g.userColor && m.winBefore <= 15));
+  if (winning.length || losing.length) {
+    card.append(section('Verwertung und Verteidigung'));
+    if (winning.length) { const conv = winning.filter(won).length; card.append(row('Gewinnstellung verwertet', (conv / winning.length) * 100, `${conv} von ${winning.length} Partien`)); }
+    if (losing.length) { const saved = losing.filter((g) => won(g) || g.result === '1/2-1/2').length; card.append(row('Verlorene Stellung gerettet', (saved / losing.length) * 100, `${saved} von ${losing.length} Partien`)); }
+  }
+  // Gegnerstärke
+  const groups = [['Gegner unter 1000', (e) => e < 1000], ['Gegner 1000–1599', (e) => e >= 1000 && e < 1600], ['Gegner ab 1600', (e) => e >= 1600]];
+  const gRows = groups.map(([label, f]) => { const gs = games.filter((g) => f(getBot(g.botId).elo)); return { label, gs }; }).filter((x) => x.gs.length);
+  if (gRows.length) {
+    card.append(section('Nach Gegnerstärke'));
+    for (const { label, gs } of gRows) {
+      const score = (gs.reduce((a, g) => a + (won(g) ? 1 : g.result === '1/2-1/2' ? 0.5 : 0), 0) / gs.length) * 100;
+      card.append(row(label, score, `${gs.length} Partie${gs.length === 1 ? "" : "n"} · Ø Genauigkeit ${Math.round(mean(gs.map((g) => g.analysis.accuracy[g.userColor] ?? 0)))} %`));
+    }
+  }
+  return card;
+}
+
 export function renderStats(root) {
   ensureMotifs();
   const games = store.games().filter((g) => !g.imported && g.result);
@@ -209,6 +276,7 @@ export function renderStats(root) {
       h('section', { class: 'card' }, h('h3', {}, 'Genauigkeit pro Partie'), lineChart(accPts, { min: 0, max: 100, label: 'Genauigkeit je Partie' })),
       h('section', { class: 'card' }, h('h3', {}, 'Puzzle-Wertung'), lineChart(ratingPts, { label: 'Verlauf der Puzzle-Wertung' })),
       weaknessCard(analysed),
+      insightsCard(analysed),
       h('section', { class: 'card' }, h('h3', {}, 'Deine Zugqualität'), bars),
       h('section', { class: 'card' }, h('h3', {}, 'Bilanz pro Gegner'),
         Object.keys(byBot).length ? h('table', { class: 'table' }, h('tr', {}, h('th', {}, 'Gegner'), h('th', {}, 'Siege'), h('th', {}, 'Remis'), h('th', {}, 'Niederl.')),

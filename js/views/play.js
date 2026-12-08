@@ -150,6 +150,7 @@ export function renderGame(root) {
   let clockTimer = null;
   let lastTick = Date.now();
   let autoHint = true;
+  let turnStart = Date.now(); // für die Bedenkzeit pro Zug (Einblicke)
   let showThreat = store.settings().coachThreats !== false;
   let threatInfo = null; // { fen, uci, html }
   let lastFeedback = null; // { html, cls, canUndo }
@@ -401,6 +402,9 @@ export function renderGame(root) {
     const mover = m.color;
     game.moves.push(uci);
     game.sans.push(m.san);
+    game.times = game.times || [];
+    game.times[game.moves.length - 1] = Math.min(600000, Date.now() - turnStart);
+    turnStart = Date.now();
     if (game.time) game.clocks[mover] += game.time.inc;
     playMoveSound(m);
     store.saveCurrentGame(game);
@@ -537,6 +541,8 @@ export function renderGame(root) {
     else if (c.turn() !== userColor && game.moves.length >= 1) n = 1;
     if (!n) return;
     game.moves.splice(-n); game.sans.splice(-n);
+    if (game.times) game.times.length = Math.min(game.times.length, game.moves.length);
+    turnStart = Date.now();
     if (game.cls) game.cls.length = Math.min(game.cls.length, game.moves.length);
     game.takebacks++;
     lastFeedback = null; botNote = null; hintState = null;
