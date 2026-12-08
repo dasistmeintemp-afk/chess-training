@@ -64,14 +64,14 @@ docker run -d --name "$NAME" --restart unless-stopped \
   -l "net.unraid.docker.icon=${ICON}" \
   nginx:alpine >/dev/null
 
-IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')"
+IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' || true)"
 echo
 echo "✅ Fertig! Schachtrainer läuft unter:  http://${IP:-<unraid-ip>}:${PORT}"
 echo
 if command -v tailscale >/dev/null 2>&1; then
   echo "Tailscale gefunden. Für HTTPS (nötig zum Installieren/Offline-Nutzen auf dem Handy):"
   echo "   tailscale serve --bg ${PORT}"
-  echo "Danach ist die App unter https://$(tailscale status --json 2>/dev/null | sed -n 's/.*\"DNSName\": *\"\([^\"]*\)\.\".*/\1/p' | head -n1) erreichbar."
+  echo "Danach ist die App unter https://$(tailscale status --json 2>/dev/null | sed -n 's/.*\"DNSName\": *\"\([^\"]*\)\.\".*/\1/p' | head -n1 || true) erreichbar."
 else
   echo "Hinweis: Zum Installieren und Offline-Nutzen auf dem Handy braucht die App HTTPS,"
   echo "z. B. über das Tailscale-Plugin (dann: tailscale serve --bg ${PORT}) oder einen Reverse-Proxy."
