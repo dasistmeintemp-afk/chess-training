@@ -63,7 +63,10 @@ function unique(res) {
   if (w1 < 78) return false;
   if (!b) return true;
   const w2 = toS(b.score);
-  if (a.score.mate > 0 && b.score.mate > 0) return false; // mehrere Mattwege -> mehrdeutig
+  // Matt-Aufgaben: kurzes Matt ist das Ziel; eindeutig, wenn die Alternative kein
+  // Matt ist oder deutlich länger dauert (die App akzeptiert jeden Mattzug am Ende).
+  if (a.score.mate > 0 && a.score.mate <= 4) return !(b.score.mate > 0) || b.score.mate - a.score.mate >= 2;
+  if (a.score.mate > 0 && b.score.mate > 0) return false; // lange Mattwege -> mehrdeutig
   return (w2 < 60 && w1 - w2 >= 20) || w1 - w2 >= 30;
 }
 

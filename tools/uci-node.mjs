@@ -22,7 +22,7 @@ export function createEngine(flavor = 'lite-single') {
       // Achtung: Die Single-Thread-Engine antwortet synchron in processCommand,
       // daher immer zuerst lauschen, dann senden.
       async isready() { const w = api.waitFor((l) => l === 'readyok'); api.send('isready'); await w; },
-      async analyse(fen, { depth = 14, multipv = 1, movetime } = {}) {
+      async analyse(fen, { depth = 14, multipv = 1, movetime, nodes } = {}) {
         const lines = [];
         const f = (l) => {
           if (!l.startsWith('info') || !l.includes(' pv ')) return;
@@ -33,7 +33,7 @@ export function createEngine(flavor = 'lite-single') {
         api.send(`setoption name MultiPV value ${multipv}`);
         api.send(`position fen ${fen}`);
         const wbm = api.waitFor((l) => l.startsWith('bestmove'));
-        api.send(movetime ? `go movetime ${movetime}` : `go depth ${depth}`);
+        api.send(nodes ? `go nodes ${nodes}` : movetime ? `go movetime ${movetime}` : `go depth ${depth}`);
         const bm = await wbm;
         listeners = listeners.filter((x) => x !== f);
         return { bestmove: bm.split(' ')[1], lines: lines.filter(Boolean) };

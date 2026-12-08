@@ -5,7 +5,7 @@ import { h, modal, toast, sanDe, playMoveSound, sound, CLS, CLS_ORDER, clsBadge,
 import { header, MoveList, EvalBar, evalGraph, progressBar, accuracyRing, accColor } from '../components.js';
 import { store } from '../storage.js';
 import { getEngine, formatScore, winPctFor } from '../engine.js';
-import { analyseGame, countClasses, evalPosition, unpackAnalysis } from '../analysis.js';
+import { analyseGame, countClasses, evalPosition, unpackAnalysis, gameInsights, PHASE_NAME } from '../analysis.js';
 import { pvToSan, uciToSan, uciToMove } from '../explain.js';
 import { getBot } from '../bots.js';
 import { addMistakesFromGame } from './mistakes.js';
@@ -21,6 +21,7 @@ export function renderReview(root, id) {
   let variation = null; // { fen, pv, idx }
   let retry = null; // { index }
   const userColor = game.userColor || 'w';
+  let goTo = () => {};
 
   const main = h('main', { class: 'game-layout' });
   root.append(header('Partieanalyse', { back: '#/games' }), main);
@@ -59,6 +60,7 @@ export function renderReview(root, id) {
     const explainEl = h('div', { class: 'explain card' });
     const graphHost = h('div');
     const summary = summaryCard(A);
+    const insights = insightsCard(A);
 
     const nav = h('div', { class: 'controls' },
       btn('first', 'Anfang', () => go(-1)),
@@ -70,7 +72,7 @@ export function renderReview(root, id) {
 
     main.append(
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, evalBar.el, boardHost), nav, graphHost),
-      h('div', { class: 'side-col' }, summary, explainEl, h('div', { class: 'card' }, moveList.el),
+      h('div', { class: 'side-col' }, insights, summary, explainEl, h('div', { class: 'card' }, moveList.el),
         h('div', { class: 'card row-btns' },
           h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(toPgn(game)); toast('PGN kopiert'); } }, icon('copy', 16), 'PGN kopieren'),
           h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(currentFen())}`; } }, icon('flask', 16), 'Analysebrett'),
@@ -95,6 +97,7 @@ export function renderReview(root, id) {
       go(Math.max(-1, Math.min(moves.length - 1, ply + d)), true);
     }
 
+    goTo = (i) => { go(i); boardHost.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     function go(i, sound_ = false) {
       variation = null; retry = null;
       ply = i;
@@ -236,6 +239,24 @@ export function renderReview(root, id) {
 
     render();
     // Zum ersten eigenen Fehler springen? Startstellung reicht; Übersicht ist sichtbar.
+  }
+
+  function insightsCard(A) {
+    const ins = gameInsights(A, userColor);
+    const phaseEls = ['opening', 'middlegame', 'endgame'].map((k) => {
+      const p = ins.phases[k];
+      return h('div', { class: 'phase' + (p ? '' : ' empty') },
+        h('span', { class: 'muted small' }, PHASE_NAME[k]),
+        h('b', { style: { color: p ? accColor(p.acc) : 'var(--muted)' } }, p ? `${p.acc.toFixed(0)} %` : '–'),
+        h('div', { class: 'phase-bar' }, h('div', { style: { width: p ? `${p.acc}%` : '0', background: p ? accColor(p.acc) : 'transparent' } })));
+    });
+    return h('div', { class: 'card insights' },
+      h('h3', {}, icon('sparkles', 18), 'Zusammenfassung'),
+      h('div', { class: 'insight-text' }, ins.summary.map((t) => h('p', {}, t))),
+      h('div', { class: 'phases' }, phaseEls),
+      ins.keyMoments.length ? h('div', { class: 'key-moments' }, h('div', { class: 'section-title', style: { margin: '12px 0 6px' } }, 'Schlüsselmomente'),
+        ins.keyMoments.map((k) => h('button', { class: 'key-moment ' + k.kind, onclick: () => { goTo(k.ply); } },
+          icon(k.kind === 'bad' ? 'alert' : k.kind === 'good' ? 'sparkles' : 'target', 16), h('span', {}, k.text), icon('next', 16, 'chev')))) : null);
   }
 
   function summaryCard(A) {

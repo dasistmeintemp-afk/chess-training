@@ -243,3 +243,82 @@ export function unpackAnalysis(a, startFen, ucis) {
   });
   return { depth: a.depth, startEval: evals[0], moves, accuracy: a.accuracy, rating: a.rating };
 }
+
+// ---------- Zusammenfassung: Phasen, Schlüsselmomente, Fazit ----------
+
+/** Anzahl Leichtfiguren + Schwerfiguren (ohne Könige/Bauern) aus einer FEN. */
+function pieceCount(fen) {
+  return (fen.split(' ')[0].match(/[nbrqNBRQ]/g) || []).length;
+}
+
+/** Partiephase vor dem Zug: 'opening' | 'middlegame' | 'endgame'. */
+export function phaseOf(fen, ply) {
+  const n = pieceCount(fen);
+  if (n <= 6) return 'endgame';
+  if (ply < 20 && n > 10) return 'opening';
+  return 'middlegame';
+}
+
+export const PHASE_NAME = { opening: 'Eröffnung', middlegame: 'Mittelspiel', endgame: 'Endspiel' };
+const PHASE_IN = { opening: 'in der Eröffnung', middlegame: 'im Mittelspiel', endgame: 'im Endspiel' };
+
+const moveLabel = (m) => `${Math.floor(m.ply / 2) + 1}${m.color === 'w' ? '.' : '…'} ${sanDe(m.san)}`;
+
+/**
+ * Wertet eine (entpackte) Analyse aus Sicht des Spielers aus.
+ * @returns {{phases, keyMoments, summary: string[]}}
+ */
+export function gameInsights(A, userColor) {
+  const mine = A.moves.filter((m) => m.color === userColor);
+  const phases = {};
+  for (const m of mine) {
+    const ph = phaseOf(m.fenBefore, m.ply);
+    (phases[ph] = phases[ph] || { sum: 0, n: 0, errors: 0 });
+    phases[ph].sum += m.accuracy; phases[ph].n++;
+    if (['mistake', 'blunder', 'miss'].includes(m.cls)) phases[ph].errors++;
+  }
+  for (const p of Object.values(phases)) p.acc = p.sum / p.n;
+
+  // Schlüsselmomente: größte Einbrüche (eigene Fehler, verpasste Chancen) und Glanzpunkte
+  const key = [];
+  for (const m of A.moves) {
+    const myWinBefore = m.color === userColor ? m.winBefore : 100 - m.winBefore;
+    const myWinAfter = m.color === userColor ? m.winAfter : 100 - m.winAfter;
+    if (m.color === userColor && ['blunder', 'mistake', 'miss'].includes(m.cls)) {
+      key.push({ ply: m.ply, weight: m.loss, kind: 'bad', text: `${moveLabel(m)} – ${CLS_LABEL[m.cls]}: Gewinnchance ${Math.round(myWinBefore)} % → ${Math.round(myWinAfter)} %` });
+    } else if (m.color === userColor && ['brilliant', 'great'].includes(m.cls)) {
+      key.push({ ply: m.ply, weight: 15, kind: 'good', text: `${moveLabel(m)} – ${CLS_LABEL[m.cls]}! Der einzige starke Zug` });
+    } else if (m.color !== userColor && ['blunder', 'mistake'].includes(m.cls) && m.loss >= 15) {
+      key.push({ ply: m.ply, weight: m.loss * 0.6, kind: 'chance', text: `${moveLabel(m)} – Fehler des Gegners: deine Chance (${Math.round(myWinAfter)} %)` });
+    }
+  }
+  const keyMoments = key.sort((a, b) => b.weight - a.weight).slice(0, 4).sort((a, b) => a.ply - b.ply);
+
+  // Fazit in Worten
+  const summary = [];
+  const acc = A.accuracy[userColor];
+  const counts = countClasses(A.moves, userColor);
+  if (acc != null) {
+    const verdict = acc >= 90 ? 'Hervorragend gespielt' : acc >= 80 ? 'Starke Partie' : acc >= 70 ? 'Solide Partie' : acc >= 55 ? 'Durchwachsene Partie' : 'Schwierige Partie';
+    summary.push(`${verdict}: ${acc.toFixed(1)} % Genauigkeit${A.rating[userColor] ? ` (entspricht etwa ${A.rating[userColor]} Elo)` : ''}.`);
+  }
+  const ph = Object.entries(phases).filter(([, p]) => p.n >= 3);
+  if (ph.length >= 2) {
+    ph.sort((a, b) => b[1].acc - a[1].acc);
+    const [best, worst] = [ph[0], ph[ph.length - 1]];
+    if (best[1].acc - worst[1].acc >= 6) summary.push(`Am stärksten warst du ${PHASE_IN[best[0]]} (${best[1].acc.toFixed(0)} %), am schwächsten ${PHASE_IN[worst[0]]} (${worst[1].acc.toFixed(0)} %).`);
+    else summary.push('Deine Leistung war über alle Partiephasen gleichmäßig.');
+  }
+  // Wendepunkt: größter eigener Einbruch
+  const worstMove = mine.filter((m) => m.loss >= 10).sort((a, b) => b.loss - a.loss)[0];
+  if (worstMove) summary.push(`Wendepunkt war ${moveLabel(worstMove)}: Danach sank deine Gewinnchance von ${Math.round(worstMove.winBefore)} % auf ${Math.round(worstMove.winAfter)} %.`);
+  const bl = counts.blunder || 0; const mi = (counts.mistake || 0); const ms = counts.miss || 0; const ina = counts.inaccuracy || 0;
+  if (!bl && !mi && !ms) summary.push(ina ? `Keine groben Fehler, nur ${ina} Ungenauigkeit${ina > 1 ? 'en' : ''} – sehr sauber!` : 'Keine Fehler – makellos!');
+  else summary.push([bl && `${bl} Patzer`, mi && `${mi} Fehler`, ms && `${ms} verpasste Chance${ms > 1 ? 'n' : ''}`, ina && `${ina} Ungenauigkeit${ina > 1 ? 'en' : ''}`].filter(Boolean).join(', ') + '.');
+  const chances = A.moves.filter((m) => m.color !== userColor && ['blunder', 'mistake'].includes(m.cls) && m.loss >= 15);
+  const used = chances.filter((c) => { const next = A.moves[c.ply + 1]; return next && !['mistake', 'blunder', 'miss', 'inaccuracy'].includes(next.cls); }).length;
+  if (chances.length) summary.push(`Der Gegner hat ${chances.length}× deutlich danebengegriffen – ${used === chances.length ? 'du hast jede Chance genutzt' : `du hast ${used} davon genutzt`}.`);
+  return { phases, keyMoments, summary };
+}
+
+const CLS_LABEL = { brilliant: 'Brillant', great: 'Großartig', mistake: 'Fehler', blunder: 'Patzer', miss: 'Verpasst' };

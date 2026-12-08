@@ -8,6 +8,7 @@
     "vendor": "node tools/copy-vendor.mjs",
     "puzzles": "node tools/generate-puzzles.mjs",
     "check-data": "node tools/check-data.mjs",
+    "rate-puzzles": "node tools/rate-puzzles.mjs",
     "serve": "npx --yes http-server -p 8080 -c-1 ."
   },
   "license": "GPL-3.0-or-later",
