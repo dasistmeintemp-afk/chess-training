@@ -3,7 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, CLS, clsBadge, PIECE_ACC, COLOR_NAME, icon, avatar, userAvatar, haptic } from '../ui.js';
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
-import { BOTS, getBot, botMove, adaptiveBot } from '../bots.js';
+import { BOTS, getBot, botMove, adaptiveBot, STYLES } from '../bots.js';
 import { LINES, getLine, detectOpening, strip } from '../openings.js';
 import { store, uid } from '../storage.js';
 import { getEngine, formatScore, winPctFor } from '../engine.js';
@@ -59,7 +59,7 @@ export async function playFromPosition(fen) {
 // ---------------- Spiel-Einstellungen ----------------
 export function renderSetup(root) {
   const s = store.settings();
-  let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening; let rated = s.lastRated;
+  let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening; let rated = s.lastRated; let style = s.lastStyle || 'balanced';
   const myRating = store.playerRating();
   const adaptive = adaptiveBot(myRating.r);
 
@@ -93,12 +93,15 @@ export function renderSetup(root) {
 
   const cur = store.currentGame();
   let coachRow; let coachBox;
+  const styleDesc = h('p', { class: 'muted small' }, STYLES[style]?.desc || '');
   root.append(
     header('Neue Partie', { back: null }),
     h('main', { class: 'page' },
       cur && !cur.result ? h('a', { class: 'list-item', href: '#/game', style: { marginBottom: '12px' } }, avatar(getBot(cur.botId), true),
         h('div', { class: 'grow' }, h('b', {}, 'Laufende Partie fortsetzen'), h('div', { class: 'muted small' }, `gegen ${getBot(cur.botId).name} · ${Math.ceil(cur.moves.length / 2)} Züge`)), icon('next', 20, 'chev')) : null,
       h('section', { class: 'card' }, h('h3', {}, icon('user', 18), 'Gegner'), botGrid, botDesc),
+      h('section', { class: 'card' }, h('h3', {}, icon('zap', 18), 'Spielstil des Gegners'),
+        seg(Object.entries(STYLES).map(([k, v]) => [k, v.label]), () => style, (v) => { style = v; styleDesc.textContent = STYLES[v].desc; }), styleDesc),
       h('section', { class: 'card' }, h('h3', {}, 'Deine Farbe'),
         seg([['w', 'Weiß', h('span', { class: 'turn-dot w' })], ['r', 'Zufall', icon('dice', 16)], ['b', 'Schwarz', h('span', { class: 'turn-dot b' })]], () => color, (v) => { color = v; })),
       h('section', { class: 'card' }, h('h3', {}, icon('clock', 18), 'Bedenkzeit'),
@@ -115,11 +118,11 @@ export function renderSetup(root) {
       h('button', {
         class: 'btn primary big',
         onclick: () => {
-          store.saveSettings({ ...store.settings(), lastBot: bot === 'adaptive' || String(bot).startsWith('adaptive') ? 'adaptive' : bot, lastColor: color, lastTime: time, lastHelp: help, lastOpening: opening, lastRated: rated });
+          store.saveSettings({ ...store.settings(), lastBot: bot === 'adaptive' || String(bot).startsWith('adaptive') ? 'adaptive' : bot, lastColor: color, lastTime: time, lastHelp: help, lastOpening: opening, lastRated: rated, lastStyle: style });
           const userColor = color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
           const t = TIMES[time];
           const game = {
-            id: uid(), startFen: new Chess().fen(), moves: [], sans: [], userColor, botId: bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive.id : bot, rated,
+            id: uid(), startFen: new Chess().fen(), moves: [], sans: [], userColor, botId: bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive.id : bot, rated, style,
             time: t.base ? { base: t.base * 1000, inc: t.inc * 1000 } : null,
             clocks: t.base ? { w: t.base * 1000, b: t.base * 1000 } : null,
             help: help && !rated, openingId: opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
@@ -470,7 +473,7 @@ export function renderGame(root) {
       uci = bm.uci;
       await new Promise((r) => setTimeout(r, 500));
     } else {
-      uci = await botMove(bot, game.startFen, game.moves);
+      uci = await botMove(bot, game.startFen, game.moves, game.style);
       const minDelay = 350 + Math.random() * 400;
       if (Date.now() - t0 < minDelay) await new Promise((r) => setTimeout(r, minDelay - (Date.now() - t0)));
     }

@@ -37,28 +37,70 @@ export const getBot = (id) => {
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 /** Liefert den Zug des Bots (UCI). */
-export async function botMove(bot, startFen, ucis) {
+export const STYLES = {
+  balanced: { label: 'Ausgewogen', desc: 'Spielt einfach den besten Zug.' },
+  aggressive: { label: 'Angriffslustig', desc: 'Bevorzugt Schachs, Schlagzüge und Angriffe auf deinen König.' },
+  solid: { label: 'Solide', desc: 'Bevorzugt Abtausch, Rochade und sichere Züge.' },
+};
+const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+/** Wie gut passt ein Zug zum Spielstil? (nur zwischen fast gleich guten Zügen entscheidend) */
+function styleScore(ch, uci, style) {
+  const c = new Chess(ch.fen());
+  let m;
+  try { m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }); } catch { return 0; }
+  const me = m.color;
+  const rank = +m.to[1];
+  const fwd = me === 'w' ? rank : 9 - rank; // 1..8 aus eigener Sicht
+  let enemyKing = null;
+  for (const row of c.board()) for (const p of row) if (p && p.type === 'k' && p.color !== me) enemyKing = p.square;
+  const dist = enemyKing ? Math.max(Math.abs(enemyKing.charCodeAt(0) - m.to.charCodeAt(0)), Math.abs(+enemyKing[1] - rank)) : 8;
+  if (style === 'aggressive') {
+    return (c.inCheck() ? 3 : 0) + (m.captured ? 2 : 0) + (fwd >= 5 ? 1 : 0) + (dist <= 2 ? 2 : dist <= 3 ? 1 : 0);
+  }
+  if (style === 'solid') {
+    const trade = m.captured && VALUE[m.captured] === VALUE[m.piece] ? 2 : 0;
+    const castle = m.flags.includes('k') || m.flags.includes('q') ? 3 : 0;
+    return trade + castle + (fwd <= 4 ? 1 : 0) - (c.inCheck() ? 1 : 0) - (m.piece === 'p' && fwd >= 5 ? 1 : 0);
+  }
+  return 0;
+}
+
+/** Aus mehreren Kandidaten (Engine-Linien) den stilgerechtesten wählen, Toleranz in Centipawns. */
+function pickByStyle(ch, lines, style, tol = 40) {
+  const key = (sc) => (sc.mate !== undefined ? (sc.mate > 0 ? 100000 - sc.mate : -100000 - sc.mate) : sc.cp);
+  const best = key(lines[0].scoreStm);
+  const near = lines.filter((l) => best - key(l.scoreStm) <= tol);
+  let top = near[0]; let topS = -Infinity;
+  for (const l of near) { const sc = styleScore(ch, l.pv[0], style) + Math.random() * 0.5; if (sc > topS) { topS = sc; top = l; } }
+  return top.pv[0];
+}
+
+/** Liefert den Zug des Bots (UCI). style: 'balanced' | 'aggressive' | 'solid' */
+export async function botMove(bot, startFen, ucis, style = 'balanced') {
   const ch = new Chess(startFen);
   for (const u of ucis) ch.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
   const legal = ch.moves({ verbose: true });
   if (!legal.length) return null;
   const toUci = (m) => m.from + m.to + (m.promotion || '');
+  const styled = style && style !== 'balanced';
   // sofortiges Matt finden auch schwache Bots meistens
   if (bot.random && Math.random() < bot.random) {
     const mate = legal.find((m) => m.san.includes('#'));
     if (mate && Math.random() < 0.5) return toUci(mate);
-    // bevorzugt Schlagzüge, sonst zufällig
-    const caps = legal.filter((m) => m.captured);
-    return toUci(caps.length && Math.random() < 0.5 ? pick(caps) : pick(legal));
+    // bevorzugt Schlagzüge, sonst zufällig (angriffslustige Bots noch mehr)
+    const caps = legal.filter((m) => m.captured || (style === 'aggressive' && m.san.includes('+')));
+    return toUci(caps.length && Math.random() < (style === 'aggressive' ? 0.75 : 0.5) ? pick(caps) : pick(legal));
   }
   const eng = getEngine();
   if (bot.uciElo || bot.movetime && !bot.depth) {
     const options = bot.uciElo ? { UCI_LimitStrength: 'true', UCI_Elo: bot.uciElo } : {};
-    const r = await eng.analyse({ fen: startFen, moves: ucis, movetime: bot.movetime, options });
-    return r?.bestmove;
+    const r = await eng.analyse({ fen: startFen, moves: ucis, movetime: bot.movetime, options, multipv: styled ? 3 : 1 });
+    if (!r) return null;
+    return styled && r.lines.length > 1 ? pickByStyle(ch, r.lines, style) : r.bestmove;
   }
   const r = await eng.analyse({ fen: startFen, moves: ucis, depth: bot.depth, multipv: 4, options: { 'Skill Level': bot.skill } });
   if (!r) return null;
   if (r.lines.length > 1 && Math.random() < bot.err) return pick(r.lines.slice(1)).pv[0];
-  return r.bestmove;
+  return styled && r.lines.length > 1 ? pickByStyle(ch, r.lines, style, 60) : r.bestmove;
 }
