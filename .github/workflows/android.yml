@@ -1,0 +1,79 @@
+# Baut die Android-App (WebView mit der kompletten Web-App in den Assets, läuft offline)
+# und veröffentlicht sie auf main als GitHub-Release mit schachtrainer.apk.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "deploy/**"
+      - "Dockerfile"
+      - "docker-compose.yml"
+      - ".github/workflows/docker.yml"
+      - ".github/workflows/pages.yml"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Optional: eigener Signierschlüssel (Repository-Secrets KEYSTORE_BASE64,
+      # KEYSTORE_PASSWORD, KEYSTORE_ALIAS). Ohne sie wird der Schlüssel im Repo benutzt.
+      - name: Privater Signierschlüssel
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            {
+              echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.keystore"
+              echo "SIGNING_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "SIGNING_ALIAS=${KEYSTORE_ALIAS:-schachtrainer}"
+            } >> "$GITHUB_ENV"
+            echo "Signiere mit dem privaten Schlüssel."
+          fi
+
+      - name: APK bauen
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: APK einsammeln
+        run: cp android/app/build/outputs/apk/release/app-release.apk schachtrainer.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schachtrainer-apk
+          path: schachtrainer.apk
+
+      - name: Release veröffentlichen
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "apk-v$VERSION_NAME" schachtrainer.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Schachtrainer Android $VERSION_NAME" \
+            --latest \
+            --notes "Android-App: schachtrainer.apk auf dem Handy herunterladen und installieren. Läuft komplett offline (Stockfish 19 im Gerät), alle Daten bleiben auf dem Handy."
