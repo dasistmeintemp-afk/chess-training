@@ -9,6 +9,7 @@ import { renderEndgameList, renderEndgame } from './views/endgames.js';
 import { renderAnalysisBoard } from './views/analysisBoard.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme } from './ui.js';
+import { initStorage } from './storage.js';
 
 // [Muster, Renderer, Tab, Tab-Leiste sichtbar]
 const routes = [
@@ -76,6 +77,7 @@ function route() {
 
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+await initStorage();
 window.addEventListener('hashchange', route);
 render();
 // Engine früh im Hintergrund laden

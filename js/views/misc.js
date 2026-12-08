@@ -178,7 +178,7 @@ export function renderSettings(root) {
           h('button', { class: 'btn', onclick: importData }, icon('upload', 18), 'Backup importieren'),
           h('button', {
             class: 'btn danger',
-            onclick: async () => { if (await modal('Alles löschen?', 'Alle Partien, Puzzles und Fortschritte werden gelöscht.', [{ label: 'Löschen', value: true, class: 'danger' }, { label: 'Abbrechen', value: false }])) { store.resetAll(); toast('Gelöscht'); location.hash = '#/'; } },
+            onclick: async () => { if (await modal('Alles löschen?', 'Alle Partien, Puzzles und Fortschritte werden gelöscht.', [{ label: 'Löschen', value: true, class: 'danger' }, { label: 'Abbrechen', value: false }])) { await store.resetAll(); toast('Gelöscht'); location.hash = '#/'; } },
           }, icon('trash', 18), 'Zurücksetzen'))),
       h('section', { class: 'card small muted' },
         h('p', {}, 'Engine: Stockfish 19 (lite, WebAssembly) – GPLv3. Figuren: cburnett (CC BY-SA 3.0 / GPLv2+). Brett: chessground (GPLv3). Regeln: chess.js (BSD-2).'),
@@ -196,7 +196,7 @@ function importData() {
   input.onchange = async () => {
     const f = input.files[0];
     if (!f) return;
-    try { store.importAll(await f.text()); toast('Backup importiert'); location.hash = '#/'; location.reload(); }
+    try { await store.importAll(await f.text()); toast('Backup importiert'); location.hash = '#/'; location.reload(); }
     catch (e) { toast('Import fehlgeschlagen: ' + e.message); }
   };
   input.click();

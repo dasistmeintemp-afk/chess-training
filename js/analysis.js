@@ -210,3 +210,36 @@ export function countClasses(moves, color) {
 }
 
 export { PIECE_VAL };
+
+// ---------- Kompakte Speicherung ----------
+// Gespeichert wird jede Stellungsbewertung nur einmal (evals[i] = Stellung vor Zug i),
+// dazu pro Zug nur die Kennzahlen. FENs, SAN und Erklärungen werden beim Laden neu erzeugt.
+
+const r1 = (x) => Math.round(x * 10) / 10;
+const packEval = (e) => ({ s: e.score, b: e.best || null, l: (e.lines || []).slice(0, 2).map((l) => ({ s: l.score, p: l.pv.slice(0, 10) })) });
+const unpackEval = (e) => ({ score: e.s, best: e.b, lines: e.l.map((l) => ({ score: l.s, pv: l.p })) });
+
+/** Volle Analyse -> kompakte Form (idempotent). */
+export function packAnalysis(a) {
+  if (!a || a.v === 2) return a;
+  const evals = [packEval(a.startEval), ...a.moves.map((m) => packEval(m.after))];
+  return {
+    v: 2, depth: a.depth, evals, accuracy: a.accuracy, rating: a.rating,
+    moves: a.moves.map((m) => ({ cls: m.cls, color: m.color, accuracy: r1(m.accuracy), loss: r1(m.loss), winBefore: r1(m.winBefore), winAfter: r1(m.winAfter), isBest: m.isBest })),
+  };
+}
+
+/** Kompakte Form -> volle Analyse mit FENs, SAN und Erklärungen. */
+export function unpackAnalysis(a, startFen, ucis) {
+  if (!a || a.v !== 2) return a;
+  const ch = new Chess(startFen);
+  const evals = a.evals.map(unpackEval);
+  const moves = a.moves.map((m, i) => {
+    const fenBefore = ch.fen();
+    const mv = ch.move(uciToMove(ucis[i]));
+    const full = { ...m, ply: i, san: mv.san, uci: ucis[i], fenBefore, fenAfter: ch.fen(), before: evals[i], after: evals[i + 1] };
+    full.explanation = explainMove(full);
+    return full;
+  });
+  return { depth: a.depth, startEval: evals[0], moves, accuracy: a.accuracy, rating: a.rating };
+}

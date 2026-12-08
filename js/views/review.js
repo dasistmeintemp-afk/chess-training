@@ -5,13 +5,15 @@ import { h, modal, toast, sanDe, playMoveSound, sound, CLS, CLS_ORDER, clsBadge,
 import { header, MoveList, EvalBar, evalGraph, progressBar, accuracyRing, accColor } from '../components.js';
 import { store } from '../storage.js';
 import { getEngine, formatScore, winPctFor } from '../engine.js';
-import { analyseGame, countClasses, evalPosition } from '../analysis.js';
+import { analyseGame, countClasses, evalPosition, unpackAnalysis } from '../analysis.js';
 import { pvToSan, uciToSan, uciToMove } from '../explain.js';
 import { getBot } from '../bots.js';
 import { addMistakesFromGame } from './mistakes.js';
 
 export function renderReview(root, id) {
-  const game = store.game(id);
+  const stored = store.game(id);
+  // Kopie mit entpackter Analyse (FENs, Erklärungen werden neu erzeugt)
+  const game = stored && { ...stored, analysis: stored.analysis ? unpackAnalysis(stored.analysis, stored.startFen, stored.moves) : null };
   if (!game) { root.append(header('Analyse'), h('main', { class: 'page' }, h('p', {}, 'Partie nicht gefunden.'))); return () => {}; }
   const engine = getEngine();
   let destroyed = false;

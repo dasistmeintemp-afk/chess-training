@@ -1,5 +1,68 @@
 // Lokale Datenhaltung (alles bleibt auf dem Gerät).
+// Kleine Daten (Einstellungen, Fortschritt) liegen im localStorage,
+// Partien samt Analysen in IndexedDB (deutlich mehr Platz).
+import { packAnalysis } from './analysis.js';
+
 const PREFIX = 'sct.';
+const DB_NAME = 'schachtrainer';
+const MAX_GAMES = 2000;
+let db = null;          // IDBDatabase oder null (Fallback localStorage)
+let gamesCache = [];    // neueste zuerst
+
+function idb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('games', mode);
+    const req = fn(tx.objectStore('games'));
+    tx.oncomplete = () => resolve(req && req.result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in self)) { reject(new Error('kein IndexedDB')); return; }
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('games', { keyPath: 'id' }); };
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+const byDate = (a, b) => (b.startedAt || 0) - (a.startedAt || 0);
+/** Analyse vor dem Speichern verdichten (ohne das Original zu verändern). */
+const packGame = (g) => (g.analysis ? { ...g, analysis: packAnalysis(g.analysis) } : g);
+
+/** Muss vor dem ersten Rendern abgewartet werden. */
+export async function initStorage() {
+  try {
+    db = await openDb();
+    gamesCache = (await idb('readonly', (st) => st.getAll())) || [];
+    // Einmalige Übernahme der alten Partien aus dem localStorage
+    const legacy = localStorage.getItem(PREFIX + 'games');
+    if (legacy) {
+      const old = JSON.parse(legacy).map(packGame);
+      await idb('readwrite', (st) => { for (const g of old) st.put(g); });
+      const have = new Set(gamesCache.map((g) => g.id));
+      gamesCache.push(...old.filter((g) => !have.has(g.id)));
+      localStorage.removeItem(PREFIX + 'games');
+    }
+    gamesCache.sort(byDate);
+    // Browser bitten, die Daten nicht automatisch zu löschen
+    navigator.storage?.persist?.().catch(() => {});
+  } catch (e) {
+    console.warn('IndexedDB nicht verfügbar, nutze localStorage', e);
+    db = null;
+    gamesCache = load('games', []);
+  }
+}
+
+function persistGames(changed, removedId) {
+  if (db) {
+    idb('readwrite', (st) => { if (changed) st.put(changed); if (removedId) st.delete(removedId); })
+      .catch((e) => { console.error(e); alert('Speichern fehlgeschlagen: ' + e.message); });
+  } else save('games', gamesCache.slice(0, 150));
+}
 
 function load(key, fallback) {
   try {
@@ -33,15 +96,16 @@ export const store = {
   settings() { return { ...DEFAULT_SETTINGS, ...load('settings', {}) }; },
   saveSettings(s) { save('settings', s); },
 
-  games() { return load('games', []); },
-  game(id) { return this.games().find((g) => g.id === id); },
+  games() { return gamesCache.slice(); },
+  game(id) { return gamesCache.find((g) => g.id === id); },
   saveGame(g) {
-    const all = this.games();
-    const i = all.findIndex((x) => x.id === g.id);
-    if (i >= 0) all[i] = g; else all.unshift(g);
-    save('games', all.slice(0, 300));
+    const packed = packGame(g);
+    const i = gamesCache.findIndex((x) => x.id === g.id);
+    if (i >= 0) gamesCache[i] = packed; else { gamesCache.unshift(packed); gamesCache.sort(byDate); }
+    if (gamesCache.length > MAX_GAMES) { const gone = gamesCache.pop(); persistGames(null, gone.id); }
+    persistGames(packed);
   },
-  deleteGame(id) { save('games', this.games().filter((g) => g.id !== id)); },
+  deleteGame(id) { gamesCache = gamesCache.filter((g) => g.id !== id); persistGames(null, id); },
 
   // Puzzles: Wertung + gelöste IDs
   puzzleState() { return load('puzzles', { rating: 800, rd: 300, history: [], done: {}, streak: 0, best: 0 }); },
@@ -79,23 +143,38 @@ export const store = {
   saveCurrentGame(g) { save('current', g); },
   clearCurrentGame() { localStorage.removeItem(PREFIX + 'current'); },
 
+  /** Backup als JSON-Text (inkl. aller Partien). */
   exportAll() {
     const out = {};
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k.startsWith(PREFIX)) out[k] = localStorage.getItem(k);
+      if (k.startsWith(PREFIX) && k !== PREFIX + 'games') out[k] = localStorage.getItem(k);
     }
-    return JSON.stringify({ app: 'schachtrainer', version: 1, data: out });
+    return JSON.stringify({ app: 'schachtrainer', version: 2, data: out, games: gamesCache });
   },
-  importAll(json) {
+  /** Backup einspielen (Version 1 und 2). */
+  async importAll(json) {
     const obj = JSON.parse(json);
     if (obj.app !== 'schachtrainer') throw new Error('Keine gültige Sicherungsdatei');
-    for (const [k, v] of Object.entries(obj.data)) if (k.startsWith(PREFIX)) localStorage.setItem(k, v);
+    let games = obj.games || [];
+    for (const [k, v] of Object.entries(obj.data || {})) {
+      if (!k.startsWith(PREFIX)) continue;
+      if (k === PREFIX + 'games') { games = games.concat(JSON.parse(v)); continue; }
+      localStorage.setItem(k, v);
+    }
+    games = games.map(packGame);
+    const have = new Map(gamesCache.map((g) => [g.id, g]));
+    for (const g of games) have.set(g.id, g);
+    gamesCache = [...have.values()].sort(byDate);
+    if (db) await idb('readwrite', (st) => { for (const g of games) st.put(g); });
+    else save('games', gamesCache.slice(0, 150));
   },
-  resetAll() {
+  async resetAll() {
     const keys = [];
     for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(PREFIX)) keys.push(k); }
     keys.forEach((k) => localStorage.removeItem(k));
+    gamesCache = [];
+    if (db) await idb('readwrite', (st) => st.clear());
   },
 };
 
