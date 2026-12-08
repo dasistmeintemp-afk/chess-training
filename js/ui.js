@@ -1,5 +1,8 @@
 // Kleine UI-Helfer, Notation, Klassifizierungs-Metadaten, Sounds.
 import { store } from './storage.js';
+import { icon } from './icons.js';
+
+export { icon };
 
 export function h(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -29,13 +32,43 @@ export function toast(msg, ms = 2200) {
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, ms);
 }
 
+/** Button mit Icon. */
+export function btn(iconName, label, onclick, cls = '') {
+  return h('button', { class: 'btn ' + cls, onclick }, iconName ? icon(iconName, 18) : null, label ? h('span', {}, label) : null);
+}
+
+/** Kurzes Vibrieren (Android), falls erlaubt. */
+export function haptic(pattern = 8) {
+  try { if (store.settings().haptics !== false && navigator.vibrate && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate(pattern); } catch { /* egal */ }
+}
+
+/** Avatar eines Gegners (Farbverlauf + Emoji). */
+const AV_GRAD = ['g-green', 'g-blue', 'g-purple', 'g-orange', 'g-teal', 'g-red', 'g-gold', 'g-grey'];
+export function avatar(bot, small = false) {
+  if (!bot) return h('div', { class: 'avatar g-grey' + (small ? ' sm' : '') }, '?');
+  const i = Math.max(0, parseInt(String(bot.id).replace(/\D/g, ''), 10) - 1) % AV_GRAD.length;
+  return h('div', { class: `avatar ${AV_GRAD[i]}` + (small ? ' sm' : '') }, bot.emoji);
+}
+export function userAvatar(small = false) {
+  return h('div', { class: 'avatar g-blue' + (small ? ' sm' : '') }, icon('user', small ? 18 : 22));
+}
+
+/** Farbschema anwenden (dunkel / hell / System). */
+export function applyTheme() {
+  const pref = store.settings().appearance || 'dark';
+  const dark = pref === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : pref === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#15171a' : '#f3f4f6');
+}
+
 /** Modaler Dialog. buttons: [{label, value, class}] -> Promise<value> */
 export function modal(title, body, buttons = [{ label: 'OK', value: true, class: 'primary' }], opts = {}) {
   return new Promise((resolve) => {
     const close = (v) => { wrap.remove(); resolve(v); };
     const wrap = h('div', { class: 'modal-wrap', onclick: (e) => { if (e.target === wrap && opts.dismissable !== false) close(null); } },
       h('div', { class: 'modal' },
-        title ? h('h2', {}, title) : null,
+        opts.icon ? h('div', { class: 'result-ico ' + (opts.iconClass || 'g-green') }, icon(opts.icon, 32)) : null,
+        title ? h('h2', { class: opts.icon ? 'center' : '' }, title) : null,
         typeof body === 'string' ? h('div', { class: 'modal-body', html: body }) : h('div', { class: 'modal-body' }, body),
         h('div', { class: 'modal-buttons' }, buttons.map((b) => h('button', { class: 'btn ' + (b.class || ''), onclick: () => close(b.value) }, b.label))),
       ));
@@ -106,12 +139,13 @@ export const sound = {
   move: () => tone(420, 0.07, 'triangle', 0.2),
   capture: () => { tone(260, 0.09, 'square', 0.08); tone(180, 0.1, 'triangle', 0.15, 0.03); },
   check: () => { tone(660, 0.1, 'triangle', 0.15); tone(880, 0.12, 'triangle', 0.12, 0.08); },
-  good: () => { tone(523, 0.1); tone(659, 0.1, 'sine', 0.15, 0.09); tone(784, 0.18, 'sine', 0.15, 0.18); },
-  bad: () => { tone(300, 0.15, 'sawtooth', 0.06); tone(220, 0.25, 'sawtooth', 0.06, 0.12); },
+  good: () => { haptic([12, 40, 12]); tone(523, 0.1); tone(659, 0.1, 'sine', 0.15, 0.09); tone(784, 0.18, 'sine', 0.15, 0.18); },
+  bad: () => { haptic([40, 60, 40]); tone(300, 0.15, 'sawtooth', 0.06); tone(220, 0.25, 'sawtooth', 0.06, 0.12); },
   end: () => { tone(392, 0.2); tone(523, 0.3, 'sine', 0.15, 0.18); },
 };
 export function playMoveSound(move) {
   if (!move) return;
+  haptic(move.captured ? 14 : 8);
   if (move.san.includes('+') || move.san.includes('#')) sound.check();
   else if (move.captured) sound.capture();
   else sound.move();

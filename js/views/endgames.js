@@ -1,7 +1,7 @@
 // Endspiel-Training gegen volle Engine-Stärke.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, toast, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
+import { h, icon, toast, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
 import { header, MoveList } from '../components.js';
 import { ENDGAMES } from '../endgames.js';
 import { store } from '../storage.js';
@@ -10,12 +10,13 @@ import { pvToSan, uciToSan, describeMove, sentence } from '../explain.js';
 
 export function renderEndgameList(root) {
   const prog = store.endgameProgress();
-  root.append(header('♚ Endspiel-Training'),
+  root.append(header('Endspiele', { back: '#/train' }),
     h('main', { class: 'page' },
       h('p', { class: 'muted' }, 'Spiele wichtige Endspiele gegen Stockfish in voller Stärke. Ziel: gewinnen (Matt setzen) oder das Remis halten.'),
       h('div', { class: 'list' }, ENDGAMES.map((e) => h('a', { class: 'list-item', href: `#/endgame/${e.id}` },
-        h('div', {}, h('b', {}, e.name), h('div', { class: 'muted small' }, `${e.goal === 'win' ? 'Ziel: Gewinnen' : 'Ziel: Remis halten'} · Schwierigkeit ${'●'.repeat(e.level)}${'○'.repeat(5 - e.level)}`)),
-        h('div', {}, prog[e.id]?.solved ? '✅' : ''))))));
+        h('div', { class: 'lead ' + (e.goal === 'win' ? 'g-purple' : 'g-teal') }, icon(e.goal === 'win' ? 'crown' : 'target', 18)),
+        h('div', { class: 'grow' }, h('b', {}, e.name), h('div', { class: 'muted small' }, `${e.goal === 'win' ? 'Ziel: Gewinnen' : 'Ziel: Remis halten'} · Stufe ${e.level}/5`)),
+        prog[e.id]?.solved ? h('div', { class: 'lead g-green' }, icon('check', 18)) : icon('next', 20, 'chev'))))));
 }
 
 export function renderEndgame(root, id) {
@@ -34,11 +35,11 @@ export function renderEndgame(root, id) {
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, boardHost),
         h('div', { class: 'controls' },
-          h('button', { class: 'btn', onclick: hint }, '💡 Tipp'),
-          h('button', { class: 'btn', onclick: undo }, '↶ Zurück'),
-          h('button', { class: 'btn', onclick: () => { moves = []; over = false; update(); maybeEngine(); } }, '⟲ Neustart'))),
+          h('button', { class: 'btn', onclick: hint }, icon('bulb', 20), h('span', {}, 'Tipp')),
+          h('button', { class: 'btn', onclick: undo }, icon('undo', 20), h('span', {}, 'Zurück')),
+          h('button', { class: 'btn', onclick: () => { moves = []; over = false; update(); maybeEngine(); } }, icon('refresh', 20), h('span', {}, 'Neustart')))),
       h('div', { class: 'side-col' },
-        h('div', { class: 'card' }, h('b', {}, eg.goal === 'win' ? `🎯 Ziel: Mit ${COLOR_NAME[userColor]} gewinnen` : `🛡️ Ziel: Mit ${COLOR_NAME[userColor]} Remis halten`), h('p', { class: 'small' }, eg.tip)),
+        h('div', { class: 'card' }, h('b', {}, eg.goal === 'win' ? `Ziel: Mit ${COLOR_NAME[userColor]} gewinnen` : `Ziel: Mit ${COLOR_NAME[userColor]} Remis halten`), h('p', { class: 'small' }, eg.tip)),
         info, h('div', { class: 'card' }, ml.el))));
 
   const chess = () => { const c = new Chess(eg.fen); for (const u of moves) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return c; };
@@ -86,7 +87,7 @@ export function renderEndgame(root, id) {
       const p = store.endgameProgress(); p[eg.id] = { solved: true, best: Math.min(p[eg.id]?.best || 999, moves.length) }; store.saveEndgameProgress(p);
       store.logActivity('endgame');
     } else sound.bad();
-    info.append(h('h3', {}, success ? '🏆 Geschafft!' : '❌ Nicht geschafft'), h('p', {}, text),
+    info.append(h('div', { class: 'result-ico ' + (success ? 'g-gold' : 'g-red') }, icon(success ? 'trophy' : 'x', 32)), h('h3', { class: 'center' }, success ? 'Geschafft!' : 'Nicht geschafft'), h('p', {}, text),
       h('button', { class: 'btn primary', onclick: () => { moves = []; over = false; info.innerHTML = ''; update(); maybeEngine(); } }, 'Nochmal'));
   }
 
@@ -116,7 +117,7 @@ export function renderEndgame(root, id) {
     const best = r.lines[0];
     const reasons = describeMove(c.fen(), best.pv[0]);
     info.innerHTML = '';
-    info.append(h('p', { html: `💡 <b>${sanDe(uciToSan(c.fen(), best.pv[0]))}</b> (${formatScore(best.score)}) ${reasons.length ? '– ' + sentence(reasons) : ''}` }),
+    info.append(h('p', { html: `<b>${sanDe(uciToSan(c.fen(), best.pv[0]))}</b> (${formatScore(best.score)}) ${reasons.length ? '– ' + sentence(reasons) : ''}` }),
       h('p', { class: 'muted small' }, pvToSan(c.fen(), best.pv, 8)));
     update([arrow(best.pv[0], 'green')]);
   }

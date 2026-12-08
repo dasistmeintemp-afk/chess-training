@@ -1,54 +1,83 @@
-// Einstieg: Hash-Router und Service-Worker-Registrierung.
-import { renderHome, renderGames, renderStats, renderSettings } from './views/misc.js';
+// Einstieg: Hash-Router mit Seitenübergängen, Tab-Leiste, Service Worker.
+import { renderHome, renderGames, renderStats, renderSettings, renderTraining } from './views/misc.js';
 import { renderSetup, renderGame } from './views/play.js';
 import { renderReview } from './views/review.js';
 import { renderPuzzles } from './views/puzzles.js';
-import { renderMistakes } from './views/mistakes.js';
+import { renderMistakes, dueMistakes } from './views/mistakes.js';
 import { renderOpeningList, renderOpeningTrainer } from './views/openings.js';
 import { renderEndgameList, renderEndgame } from './views/endgames.js';
 import { renderAnalysisBoard } from './views/analysisBoard.js';
 import { getEngine } from './engine.js';
+import { h, icon, applyTheme } from './ui.js';
 
+// [Muster, Renderer, Tab, Tab-Leiste sichtbar]
 const routes = [
-  [/^$/, renderHome],
-  [/^play$/, renderSetup],
-  [/^game$/, renderGame],
-  [/^review\/(.+)$/, renderReview],
-  [/^puzzles$/, (r) => renderPuzzles(r, 'rated')],
-  [/^rush$/, (r) => renderPuzzles(r, 'rush')],
-  [/^mistakes$/, renderMistakes],
-  [/^openings$/, renderOpeningList],
-  [/^opening\/(.+)$/, renderOpeningTrainer],
-  [/^endgames$/, renderEndgameList],
-  [/^endgame\/(.+)$/, renderEndgame],
-  [/^analysis(?:\/(.+))?$/, (r, fen) => renderAnalysisBoard(r, fen ? decodeURIComponent(fen) : null)],
-  [/^games$/, renderGames],
-  [/^stats$/, renderStats],
-  [/^settings$/, renderSettings],
+  [/^$/, renderHome, 'home', true],
+  [/^play$/, renderSetup, 'play', true],
+  [/^game$/, renderGame, 'play', false],
+  [/^review\/(.+)$/, renderReview, 'train', false],
+  [/^puzzles$/, (r) => renderPuzzles(r, 'rated'), 'puzzles', true],
+  [/^rush$/, (r) => renderPuzzles(r, 'rush'), 'puzzles', false],
+  [/^train$/, renderTraining, 'train', true],
+  [/^mistakes$/, renderMistakes, 'train', false],
+  [/^openings$/, renderOpeningList, 'train', true],
+  [/^opening\/(.+)$/, renderOpeningTrainer, 'train', false],
+  [/^endgames$/, renderEndgameList, 'train', true],
+  [/^endgame\/(.+)$/, renderEndgame, 'train', false],
+  [/^analysis(?:\/(.+))?$/, (r, fen) => renderAnalysisBoard(r, fen ? decodeURIComponent(fen) : null), 'train', false],
+  [/^games$/, renderGames, 'train', true],
+  [/^stats$/, renderStats, 'stats', true],
+  [/^settings$/, renderSettings, 'home', true],
+];
+
+const TABS = [
+  ['home', '#/', 'home', 'Start'],
+  ['play', '#/play', 'knight', 'Spielen'],
+  ['puzzles', '#/puzzles', 'puzzle', 'Puzzles'],
+  ['train', '#/train', 'dumbbell', 'Training'],
+  ['stats', '#/stats', 'chart', 'Statistik'],
 ];
 
 const root = document.getElementById('app');
+const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Navigation' });
+document.body.append(tabbar);
 let cleanup = null;
 
-function route() {
+function drawTabs(active) {
+  const due = dueMistakes().length;
+  tabbar.replaceChildren(...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active ? ' active' : ''), href },
+    icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : null)));
+}
+
+function render() {
   const path = location.hash.replace(/^#\/?/, '');
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   document.onkeydown = null;
-  root.innerHTML = '';
-  for (const [re, fn] of routes) {
+  for (const [re, fn, tab, showTabs] of routes) {
     const m = path.match(re);
-    if (m) {
-      const c = fn(root, ...m.slice(1));
-      cleanup = typeof c === 'function' ? c : null;
-      window.scrollTo(0, 0);
-      return;
-    }
+    if (!m) continue;
+    root.replaceChildren();
+    root.classList.remove('view-enter');
+    document.body.classList.toggle('no-tabs', !showTabs);
+    drawTabs(tab);
+    const c = fn(root, ...m.slice(1));
+    cleanup = typeof c === 'function' ? c : null;
+    window.scrollTo(0, 0);
+    if (!document.startViewTransition) { void root.offsetWidth; root.classList.add('view-enter'); }
+    return;
   }
   location.hash = '#/';
 }
 
+function route() {
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(render);
+  else render();
+}
+
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 window.addEventListener('hashchange', route);
-route();
+render();
 // Engine früh im Hintergrund laden
 setTimeout(() => getEngine(), 300);
 

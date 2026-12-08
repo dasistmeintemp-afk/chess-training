@@ -1,21 +1,22 @@
 // Eröffnungstrainer: Lernen (mit Pfeil + Erklärung) und Üben (aus dem Gedächtnis).
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
+import { h, icon, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
 import { header } from '../components.js';
 import { LINES, getLine } from '../openings.js';
 import { store } from '../storage.js';
 
 export function renderOpeningList(root) {
   const prog = store.openingProgress();
-  root.append(header('📖 Eröffnungstrainer'),
+  root.append(header('Eröffnungen', { back: '#/train' }),
     h('main', { class: 'page' },
       h('p', { class: 'muted' }, 'Lerne die wichtigsten Eröffnungen Zug für Zug – jeder Zug wird erklärt. Im Modus „Üben“ spielst du die Linie aus dem Gedächtnis. Tipp: Im Spiel gegen den Computer kannst du eine Eröffnung vorgeben und der Coach begleitet dich.'),
       h('div', { class: 'list' }, LINES.map((l) => {
         const p = prog[l.id] || {};
         const stars = Math.min(3, p.perfect || 0);
         return h('a', { class: 'list-item', href: `#/opening/${l.id}` },
-          h('div', {}, h('b', {}, l.name), h('div', { class: 'muted small' }, `${l.eco} · ${l.moves.length} Halbzüge · meist ${COLOR_NAME[l.side]}`)),
+          h('div', { class: 'lead ' + (l.side === 'w' ? 'g-orange' : 'g-grey') }, h('span', { class: 'small' }, l.eco)),
+          h('div', { class: 'grow' }, h('b', {}, l.name), h('div', { class: 'muted small' }, `${l.eco} · ${l.moves.length} Halbzüge · meist ${COLOR_NAME[l.side]}`)),
           h('div', { class: 'stars' }, '★'.repeat(stars) + '☆'.repeat(3 - stars)));
       }))));
 }
@@ -43,9 +44,9 @@ export function renderOpeningTrainer(root, id) {
     ctrl.innerHTML = '';
     const seg = (opts, cur, set) => h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { class: v === cur ? 'active' : '', onclick: () => { set(v); restart(); } }, l)));
     ctrl.append(h('p', { class: 'small' }, line.summary),
-      seg([['learn', '🎓 Lernen'], ['drill', '🧠 Üben']], mode, (v) => { mode = v; }),
-      seg([['w', '⚪ Als Weiß'], ['b', '⚫ Als Schwarz']], color, (v) => { color = v; board.setOrientation(v); }),
-      h('a', { class: 'btn small', href: '#/play', onclick: () => { store.saveSettings({ ...store.settings(), lastOpening: line.id, lastColor: color, lastHelp: true }); } }, '▶ Gegen Computer mit dieser Eröffnung spielen'));
+      seg([['learn', 'Lernen'], ['drill', 'Üben']], mode, (v) => { mode = v; }),
+      seg([['w', 'Als Weiß'], ['b', 'Als Schwarz']], color, (v) => { color = v; board.setOrientation(v); }),
+      h('a', { class: 'btn small', href: '#/play', onclick: () => { store.saveSettings({ ...store.settings(), lastOpening: line.id, lastColor: color, lastHelp: true }); } }, icon('knight', 16), 'Mit dieser Eröffnung gegen den Computer'));
   }
 
   function chessAt(n) {
@@ -98,9 +99,9 @@ export function renderOpeningTrainer(root, id) {
       prog[line.id] = p;
       store.saveOpeningProgress(prog);
       store.logActivity('opening');
-      info.append(h('h3', {}, mode === 'drill' ? (errors ? `Geschafft – mit ${errors} Fehler(n)` : '🏆 Perfekt aus dem Gedächtnis!') : '✅ Linie gelernt!'),
+      info.append(h('h3', {}, mode === 'drill' ? (errors ? `Geschafft – mit ${errors} Fehler(n)` : 'Perfekt aus dem Gedächtnis!') : 'Linie gelernt!'),
         h('p', {}, mode === 'learn' ? 'Jetzt im Modus „Üben“ ohne Hilfe wiederholen.' : 'Für 3 Sterne die Linie dreimal fehlerfrei spielen.'),
-        h('button', { class: 'btn primary', onclick: () => { if (mode === 'learn') mode = 'drill'; restart(); } }, mode === 'learn' ? '🧠 Jetzt üben' : 'Nochmal'));
+        h('button', { class: 'btn primary', onclick: () => { if (mode === 'learn') mode = 'drill'; restart(); } }, mode === 'learn' ? 'Jetzt üben' : 'Nochmal'));
       return;
     }
     const mover = c.turn();
@@ -131,13 +132,13 @@ export function renderOpeningTrainer(root, id) {
       playMoveSound(m);
       idx++;
       step();
-      if (mode === 'drill') info.prepend(h('p', { class: 'ok-note', html: `✅ <b>${sanDe(m.san)}</b> – ${line.moves[idx - 1][1]}` }));
+      if (mode === 'drill') info.prepend(h('p', { class: 'ok-note', html: `<b>${sanDe(m.san)}</b> – ${line.moves[idx - 1][1]}` }));
     } else {
       errors++;
       sound.bad();
       board.set(c, { lastMove: [from, to] });
       info.innerHTML = '';
-      info.append(h('p', { html: `❌ <b>${sanDe(m.san)}</b> gehört nicht zur Linie. Richtig ist <b>${sanDe(expected.san)}</b>: ${line.moves[idx][1]}` }));
+      info.append(h('p', { class: 'opp-note', html: `<b style="color:var(--danger)">${sanDe(m.san)}</b> gehört nicht zur Linie. Richtig ist <b>${sanDe(expected.san)}</b>: ${line.moves[idx][1]}` }));
       timer = setTimeout(() => {
         const c2 = chessAt(idx);
         board.set(c2, { interactive: color, shapes: [arrow(expected.uci, 'green')] });

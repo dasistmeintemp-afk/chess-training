@@ -1,7 +1,7 @@
 // Freies Analysebrett mit Live-Engine (3 Varianten), FEN/PGN-Import.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, toast, modal, sanDe, playMoveSound } from '../ui.js';
+import { h, icon, toast, modal, sanDe, playMoveSound } from '../ui.js';
 import { header, MoveList, EvalBar } from '../components.js';
 import { getEngine, formatScore } from '../engine.js';
 import { pvToSan, uciToSan, describeMove, sentence } from '../explain.js';
@@ -23,21 +23,21 @@ export function renderAnalysisBoard(root, fenParam) {
   const ml = new MoveList({ onSelect: (i) => { cursor = i + 1; update(); } });
   const openingEl = h('div', { class: 'opening-name' });
 
-  root.append(header('🔬 Analysebrett'),
+  root.append(header('Analysebrett', { back: '#/train' }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, evalBar.el, boardHost),
         h('div', { class: 'controls' },
-          h('button', { class: 'btn', onclick: () => { cursor = 0; update(); } }, '⏮'),
-          h('button', { class: 'btn', onclick: () => { cursor = Math.max(0, cursor - 1); update(); } }, '◀'),
-          h('button', { class: 'btn', onclick: () => { cursor = Math.min(moves.length, cursor + 1); update(); } }, '▶'),
-          h('button', { class: 'btn', onclick: () => { board.flip(); evalBar.setOrientation(board.orientation); } }, '⇅'),
-          h('button', { class: 'btn', onclick: () => { engineOn = !engineOn; update(); } }, '⚙️ Engine an/aus'))),
+          h('button', { class: 'btn', onclick: () => { cursor = 0; update(); } }, icon('first', 20), h('span', {}, 'Anfang')),
+          h('button', { class: 'btn', onclick: () => { cursor = Math.max(0, cursor - 1); update(); } }, icon('back', 20), h('span', {}, 'Zurück')),
+          h('button', { class: 'btn', onclick: () => { cursor = Math.min(moves.length, cursor + 1); update(); } }, icon('next', 20), h('span', {}, 'Weiter')),
+          h('button', { class: 'btn', onclick: () => { board.flip(); evalBar.setOrientation(board.orientation); } }, icon('flip', 20), h('span', {}, 'Drehen')),
+          h('button', { class: 'btn', onclick: () => { engineOn = !engineOn; update(); } }, icon('zap', 20), h('span', {}, 'Engine')))),
       h('div', { class: 'side-col' }, openingEl, linesEl, h('div', { class: 'card' }, ml.el),
         h('div', { class: 'card row-btns' },
-          h('button', { class: 'btn small', onclick: importDialog }, '📥 FEN / PGN laden'),
-          h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(fen()); toast('FEN kopiert'); } }, '📋 FEN kopieren'),
-          h('button', { class: 'btn small', onclick: () => { startFen = new Chess().fen(); moves = []; sans = []; cursor = 0; update(); } }, '⟲ Grundstellung'),
-          h('button', { class: 'btn small', onclick: saveForReview }, '🔍 Als Partie analysieren')))));
+          h('button', { class: 'btn small', onclick: importDialog }, icon('upload', 16), 'FEN / PGN laden'),
+          h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(fen()); toast('FEN kopiert'); } }, icon('copy', 16), 'FEN kopieren'),
+          h('button', { class: 'btn small', onclick: () => { startFen = new Chess().fen(); moves = []; sans = []; cursor = 0; update(); } }, icon('refresh', 16), 'Grundstellung'),
+          h('button', { class: 'btn small', onclick: saveForReview }, icon('search', 16), 'Als Partie analysieren')))));
 
   const chessAt = (n) => { const c = new Chess(startFen); for (const u of moves.slice(0, n)) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return c; };
   const fen = () => chessAt(cursor).fen();
@@ -59,7 +59,7 @@ export function renderAnalysisBoard(root, fenParam) {
     board.set(c, { lastMove: last ? [last.slice(0, 2), last.slice(2, 4)] : undefined, interactive: c.turn() });
     ml.render(sans.map((s) => ({ san: s })), cursor - 1);
     const name = startFen === new Chess().fen() ? detectOpening(sans.slice(0, cursor)) : null;
-    openingEl.textContent = name ? '📖 ' + name : '';
+    openingEl.replaceChildren(...(name ? [icon('book', 16), name] : []));
     runEngine();
   }
 

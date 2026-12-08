@@ -1,7 +1,7 @@
 // Taktik-Puzzles (offline, mit Stockfish erzeugt) inkl. Wertung und Puzzle-Rush.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, toast, sanDe, playMoveSound, sound, fmtTime } from '../ui.js';
+import { h, icon, toast, sanDe, playMoveSound, sound, fmtTime } from '../ui.js';
 import { header } from '../components.js';
 import { store } from '../storage.js';
 import { uciToMove, pvToSan } from '../explain.js';
@@ -106,13 +106,14 @@ export function renderPuzzles(root, mode = 'rated') {
   const state = store.puzzleState();
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, {});
+  const flash = (good) => { board.wrap.classList.remove('flash-good', 'flash-bad'); void board.wrap.offsetWidth; board.wrap.classList.add(good ? 'flash-good' : 'flash-bad'); setTimeout(() => board.wrap.classList.remove('flash-good', 'flash-bad'), 700); };
   const info = h('div', { class: 'card' });
   const ratingEl = h('div', { class: 'puzzle-rating' });
   const themeSel = h('select', { class: 'select', onchange: (e) => { theme = e.target.value; next(); } },
     Object.entries(THEMES).map(([k, v]) => h('option', { value: k }, v)));
   const rushBar = h('div', { class: 'rush-bar' });
 
-  root.append(header(mode === 'rush' ? '⚡ Puzzle-Rush' : '🧩 Taktik-Puzzles'),
+  root.append(header(mode === 'rush' ? 'Puzzle-Rush' : 'Taktik-Puzzles', { back: mode === 'rush' ? '#/train' : null }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, mode === 'rush' ? rushBar : null, h('div', { class: 'board-row' }, boardHost)),
       h('div', { class: 'side-col' }, mode === 'rated' ? h('div', { class: 'card' }, ratingEl, themeSel) : null, info)));
@@ -140,7 +141,7 @@ export function renderPuzzles(root, mode = 'rated') {
       }
       if (!pool.length) pool = all.filter((p) => hasTheme(p, theme));
     }
-    if (!pool.length) { info.innerHTML = '<p>Alle Puzzles in dieser Kategorie gelöst! 🎉</p>'; return; }
+    if (!pool.length) { info.innerHTML = '<p>Alle Puzzles in dieser Kategorie gelöst!</p>'; return; }
     current = pool[Math.floor(Math.random() * pool.length)];
     rush?.seen.add(current.id);
     attemptCounted = false;
@@ -153,19 +154,19 @@ export function renderPuzzles(root, mode = 'rated') {
     const msg = h('div', { class: 'puzzle-msg' });
     const userColor = new Chess(p.fen).turn() === 'w' ? 'b' : 'w';
     const solveLen = Math.ceil((p.moves.length - 1) / 2);
-    msg.innerHTML = `<b>${userColor === 'w' ? '⚪ Weiß' : '⚫ Schwarz'} am Zug</b> – finde den besten Zug!${p.themes.some((t) => t.startsWith('mateIn')) ? '' : ` <span class="muted">(${solveLen} ${solveLen > 1 ? 'Züge' : 'Zug'})</span>`}`;
+    msg.innerHTML = `<span class="turn-dot ${userColor}"></span><b>${userColor === 'w' ? 'Weiß' : 'Schwarz'} am Zug</b> – finde den besten Zug!${p.themes.some((t) => t.startsWith('mateIn')) ? '' : ` <span class="muted">(${solveLen} ${solveLen > 1 ? 'Züge' : 'Zug'})</span>`}`;
     const btns = h('div', { class: 'row-btns' });
     info.append(msg, mode === 'rated' ? h('div', { class: 'muted small' }, `Puzzle #${p.id} · Wertung ${p.rating}`) : null, btns);
     if (mode === 'rated') {
       btns.append(
-        h('button', { class: 'btn small', onclick: () => { countAttempt(false); solver.hint(); } }, '💡 Hinweis'),
+        h('button', { class: 'btn small', onclick: () => { countAttempt(false); solver.hint(); } }, icon('bulb', 16), 'Hinweis'),
         h('button', { class: 'btn small', onclick: () => { countAttempt(false); const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); } }, 'Lösung zeigen'),
         h('button', { class: 'btn small', onclick: next }, 'Überspringen'));
     }
     const showNext = () => {
       btns.innerHTML = '';
-      btns.append(h('button', { class: 'btn primary', onclick: next }, 'Nächstes Puzzle ▶'),
-        h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(p.fen)}`; } }, '🔬 Analysieren'));
+      btns.append(h('button', { class: 'btn primary', onclick: next }, 'Nächstes Puzzle', icon('next', 18)),
+        h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(p.fen)}`; } }, icon('flask', 16), 'Analysieren'));
     };
     solver = solveSequence({
       board, fen: p.fen, moves: p.moves,
@@ -176,12 +177,13 @@ export function renderPuzzles(root, mode = 'rated') {
         if (clean) { state.streak++; state.best = Math.max(state.best, state.streak); }
         store.savePuzzleState(state);
         drawRating();
-        msg.innerHTML = clean ? `✅ <b>Gelöst!</b> ${d != null ? `(${d >= 0 ? '+' : ''}${d})` : ''}` : '✅ Gelöst (mit Hilfe).';
+        flash(true);
+        msg.innerHTML = clean ? `<b style="color:var(--accent)">Gelöst!</b> ${d != null ? `(${d >= 0 ? '+' : ''}${d})` : ''}` : '<b style="color:var(--accent)">Gelöst</b> (mit Hilfe).';
         showNext();
       },
       onFail: (m) => {
         if (mode === 'rush') {
-          rush.errors++; drawRush();
+          flash(false); rush.errors++; drawRush();
           if (rush.errors >= 3) { endRush(); return; }
           setTimeout(next, 700);
           return;
@@ -190,7 +192,8 @@ export function renderPuzzles(root, mode = 'rated') {
         state.streak = 0;
         store.savePuzzleState(state);
         drawRating();
-        msg.innerHTML = `❌ <b>${sanDe(m.san)}</b> ist nicht die Lösung. ${d != null ? `(${d})` : ''}`;
+        flash(false);
+        msg.innerHTML = `<b style="color:var(--danger)">${sanDe(m.san)}</b> ist nicht die Lösung. ${d != null ? `(${d})` : ''}`;
         btns.innerHTML = '';
         btns.append(h('button', { class: 'btn primary', onclick: () => { solver.retryFromCurrent(); msg.textContent = 'Versuch es nochmal!'; } }, 'Nochmal versuchen'),
           h('button', { class: 'btn small', onclick: () => { const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); } }, 'Lösung zeigen'),
@@ -214,7 +217,7 @@ export function renderPuzzles(root, mode = 'rated') {
   let rushTimer = null;
   function drawRush() {
     rushBar.innerHTML = '';
-    rushBar.append(h('span', { class: 'big-num' }, `✔ ${rush.solved}`), h('span', {}, '❌'.repeat(rush.errors) + '◯'.repeat(3 - rush.errors)),
+    rushBar.append(h('span', { class: 'big-num' }, `${rush.solved} gelöst`), h('span', { class: 'lives' }, [0, 1, 2].map((i) => h('span', { class: i < rush.errors ? 'lost' : '' }))),
       h('span', { class: 'clock running' }, fmtTime(rush.left)));
   }
   function endRush() {
@@ -225,7 +228,7 @@ export function renderPuzzles(root, mode = 'rated') {
     store.savePuzzleState(s);
     board.set(new Chess(current.fen), {});
     info.innerHTML = '';
-    info.append(h('h2', {}, `⚡ ${rush.solved} gelöst`), h('p', {}, rush.solved > best ? '🏆 Neuer Rekord!' : `Rekord: ${best}`),
+    info.append(h('div', { class: 'result-ico g-gold' }, icon('trophy', 32)), h('h2', { class: 'center' }, `${rush.solved} gelöst`), h('p', { class: 'center' }, rush.solved > best ? 'Neuer Rekord!' : `Rekord: ${best}`),
       h('button', { class: 'btn primary', onclick: startRush }, 'Nochmal'));
   }
   function startRush() {
@@ -242,7 +245,7 @@ export function renderPuzzles(root, mode = 'rated') {
   }
 
   if (mode === 'rush') {
-    info.append(h('h2', {}, '⚡ Puzzle-Rush'), h('p', {}, 'Löse in 3 Minuten so viele Puzzles wie möglich. Sie werden immer schwerer. Nach 3 Fehlern ist Schluss.'),
+    info.append(h('div', { class: 'result-ico g-gold' }, icon('zap', 32)), h('h2', { class: 'center' }, 'Puzzle-Rush'), h('p', {}, 'Löse in 3 Minuten so viele Puzzles wie möglich. Sie werden immer schwerer. Nach 3 Fehlern ist Schluss.'),
       h('p', { class: 'muted' }, `Rekord: ${state.rushBest || 0}`),
       h('button', { class: 'btn primary big', onclick: startRush }, 'Start'));
   } else { drawRating(); next(); }

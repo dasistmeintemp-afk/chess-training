@@ -1,10 +1,14 @@
-// Startseite, Partienarchiv, Statistik, Einstellungen.
-import { h, modal, toast, fmtDate, CLS, CLS_ORDER, clsBadge, COLOR_NAME } from '../ui.js';
-import { header } from '../components.js';
-import { store, DEFAULT_SETTINGS } from '../storage.js';
+// Startseite, Trainings-Übersicht, Partienarchiv, Statistik, Einstellungen.
+import { h, modal, toast, fmtDate, CLS, CLS_ORDER, clsBadge, COLOR_NAME, icon, avatar, applyTheme } from '../ui.js';
+import { header, accuracyRing, accColor } from '../components.js';
+import { store } from '../storage.js';
 import { getBot } from '../bots.js';
 import { dueMistakes } from './mistakes.js';
 import { countClasses } from '../analysis.js';
+
+const tile = (href, ic, grad, title, sub, badge) => h('a', { class: 'tile', href },
+  h('div', { class: 'tile-icon ' + grad }, icon(ic, 22)), h('div', { class: 'tile-title' }, title), h('div', { class: 'tile-sub' }, sub),
+  badge ? h('span', { class: 'tile-badge' }, badge) : null);
 
 export function renderHome(root) {
   const cur = store.currentGame();
@@ -12,77 +16,110 @@ export function renderHome(root) {
   const ps = store.puzzleState();
   const streak = store.streak();
   const games = store.games().filter((g) => !g.imported);
-  const tile = (href, icon, title, sub, badge) => h('a', { class: 'tile', href },
-    h('div', { class: 'tile-icon' }, icon), h('div', { class: 'tile-title' }, title), h('div', { class: 'tile-sub' }, sub),
-    badge ? h('span', { class: 'tile-badge' }, badge) : null);
+  const hour = new Date().getHours();
+  const greet = hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Hallo' : 'Guten Abend';
+  let hero;
+  if (cur && !cur.result) {
+    const bot = getBot(cur.botId);
+    hero = h('div', { class: 'hero' }, h('h2', {}, 'Partie läuft'), h('p', {}, `Gegen ${bot.name} (${bot.elo}) · ${Math.ceil(cur.moves.length / 2)} Züge gespielt`),
+      h('a', { class: 'btn', href: '#/game' }, icon('play', 18), 'Weiterspielen'));
+  } else if (due) {
+    hero = h('div', { class: 'hero' }, h('h2', {}, `${due} Fehler zum Wiederholen`), h('p', {}, 'Übe die Stellungen, in denen du zuletzt danebengegriffen hast.'),
+      h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: '#/mistakes' }, icon('target', 18), 'Jetzt üben'), h('a', { class: 'btn glass', href: '#/play' }, 'Neue Partie')));
+  } else {
+    hero = h('div', { class: 'hero' }, h('h2', {}, `${greet}!`), h('p', {}, games.length ? 'Bereit für die nächste Partie? Der Coach ist dabei.' : 'Starte deine erste Partie – mit Coach, der jeden Zug erklärt.'),
+      h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: '#/play' }, icon('knight', 18), 'Partie starten'), h('a', { class: 'btn glass', href: '#/puzzles' }, 'Puzzle lösen')));
+  }
   root.append(
-    h('header', { class: 'topbar home' }, h('h1', {}, '♞ Schachtrainer'), h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Einstellungen' }, '⚙️')),
+    h('header', { class: 'topbar home' }, h('h1', {}, h('span', { class: 'logo' }, icon('knight', 18)), 'Schachtrainer'),
+      h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 22))),
     h('main', { class: 'page' },
+      hero,
       h('div', { class: 'stat-row' },
-        h('div', { class: 'stat' }, h('b', {}, `🔥 ${streak}`), h('span', {}, 'Tage Serie')),
-        h('div', { class: 'stat' }, h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung')),
-        h('div', { class: 'stat' }, h('b', {}, games.length), h('span', {}, 'Partien'))),
-      cur && !cur.result ? h('a', { class: 'btn primary big resume', href: '#/game' }, `▶ Partie gegen ${getBot(cur.botId).name} fortsetzen`) : null,
+        h('div', { class: 'stat' }, icon('flame', 20), h('b', {}, streak), h('span', {}, 'Tage Serie')),
+        h('div', { class: 'stat' }, icon('puzzle', 20), h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung')),
+        h('div', { class: 'stat' }, icon('knight', 20), h('b', {}, games.length), h('span', {}, 'Partien'))),
+      h('div', { class: 'section-title' }, 'Trainieren'),
       h('div', { class: 'tiles' },
-        tile('#/play', '♟️', 'Spielen', 'Gegen Computer, 250–3200 Elo, mit Coach'),
-        tile('#/puzzles', '🧩', 'Puzzles', 'Taktik mit Wertung'),
-        tile('#/mistakes', '🎯', 'Fehler-Training', 'Deine eigenen Fehler üben', due ? `${due}` : null),
-        tile('#/openings', '📖', 'Eröffnungen', 'Linien lernen mit Erklärungen'),
-        tile('#/endgames', '♚', 'Endspiele', 'Technik gegen die Engine'),
-        tile('#/rush', '⚡', 'Puzzle-Rush', '3 Minuten, so viele wie möglich'),
-        tile('#/analysis', '🔬', 'Analysebrett', 'Stellungen & PGN untersuchen'),
-        tile('#/games', '📚', 'Meine Partien', 'Archiv & Analysen'),
-        tile('#/stats', '📈', 'Statistik', 'Fortschritt im Blick')),
-      h('p', { class: 'muted small center' }, 'Läuft komplett offline · Stockfish 19 im Gerät')));
+        tile('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer, 250–3200 Elo, mit Coach'),
+        tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Taktik mit eigener Wertung'),
+        tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', 'Deine eigenen Fehler üben', due ? `${due}` : null),
+        tile('#/openings', 'book', 'g-orange', 'Eröffnungen', 'Linien lernen mit Erklärungen'),
+        tile('#/endgames', 'crown', 'g-purple', 'Endspiele', 'Technik gegen die Engine'),
+        tile('#/rush', 'zap', 'g-gold', 'Puzzle-Rush', '3 Minuten, so viele wie möglich')),
+      h('div', { class: 'section-title' }, 'Werkzeuge'),
+      h('div', { class: 'tiles' },
+        tile('#/analysis', 'flask', 'g-teal', 'Analysebrett', 'Stellungen & PGN untersuchen'),
+        tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Analysen')),
+      h('p', { class: 'muted small center', style: { marginTop: '18px' } }, 'Läuft komplett offline · Stockfish 19 im Gerät')));
+}
+
+export function renderTraining(root) {
+  const due = dueMistakes().length;
+  const total = store.mistakes().length;
+  root.append(header('Training', { back: null }),
+    h('main', { class: 'page' },
+      h('div', { class: 'tiles' },
+        tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', total ? `${total} Stellungen, ${due} fällig` : 'Füllt sich mit deinen analysierten Partien', due ? `${due}` : null),
+        tile('#/openings', 'book', 'g-orange', 'Eröffnungen', '18 Linien, jeder Zug erklärt'),
+        tile('#/endgames', 'crown', 'g-purple', 'Endspiele', '12 Lehrstellungen'),
+        tile('#/rush', 'zap', 'g-gold', 'Puzzle-Rush', 'Tempo-Taktik'),
+        tile('#/analysis', 'flask', 'g-teal', 'Analysebrett', 'Freie Analyse mit Engine'),
+        tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Partieanalysen'))));
 }
 
 export function renderGames(root) {
   const list = h('div', { class: 'list' });
   const draw = () => {
-    list.innerHTML = '';
+    list.replaceChildren();
     const games = store.games();
-    if (!games.length) list.append(h('p', { class: 'muted' }, 'Noch keine Partien. Spiel eine Partie oder lade eine PGN im Analysebrett.'));
+    if (!games.length) list.append(h('div', { class: 'card center' }, h('p', { class: 'muted' }, 'Noch keine Partien.'), h('a', { class: 'btn primary', href: '#/play' }, 'Partie spielen')));
     for (const g of games) {
       const bot = getBot(g.botId);
       const won = (g.result === '1-0' && g.userColor === 'w') || (g.result === '0-1' && g.userColor === 'b');
-      const icon = g.imported ? '📥' : g.result === '1/2-1/2' ? '½' : won ? '✅' : '❌';
+      const draw_ = g.result === '1/2-1/2';
+      const lead = g.imported ? h('div', { class: 'lead g-grey' }, icon('upload', 18))
+        : h('div', { class: 'lead ' + (draw_ ? 'g-grey' : won ? 'g-green' : 'g-red') }, draw_ ? '½' : won ? icon('check', 20) : icon('x', 20));
       const acc = g.analysis?.accuracy?.[g.userColor];
-      list.append(h('div', { class: 'list-item' },
+      list.append(h('div', { class: 'list-item' }, lead,
         h('a', { href: `#/review/${g.id}`, class: 'grow' },
-          h('div', {}, h('b', {}, `${icon} ${g.imported ? 'Importierte Partie' : `vs. ${bot.name} (${bot.elo})`}`), g.help ? ' 🎓' : ''),
-          h('div', { class: 'muted small' }, `${fmtDate(g.startedAt)} · ${COLOR_NAME[g.userColor]} · ${Math.ceil(g.moves.length / 2)} Züge · ${g.reason || ''}`),
-          h('div', { class: 'muted small' }, `${g.opening || ''}${acc != null ? ` · Genauigkeit ${acc.toFixed(1)}` : ' · noch nicht analysiert'}`)),
+          h('div', {}, h('b', {}, g.imported ? 'Importierte Partie' : `vs. ${bot.name} (${bot.elo})`), g.help ? h('span', { class: 'muted small' }, ' · Coach') : ''),
+          h('div', { class: 'muted small' }, `${fmtDate(g.startedAt)} · ${COLOR_NAME[g.userColor]} · ${Math.ceil(g.moves.length / 2)} Züge${g.reason ? ' · ' + g.reason : ''}`),
+          h('div', { class: 'muted small' }, g.opening || '')),
+        acc != null ? h('b', { style: { color: accColor(acc) } }, acc.toFixed(0) + '%') : h('span', { class: 'muted small' }, 'neu'),
         h('button', {
           class: 'icon-btn', 'aria-label': 'Löschen',
           onclick: async () => { if (await modal('Partie löschen?', '', [{ label: 'Löschen', value: true, class: 'danger' }, { label: 'Abbrechen', value: false }])) { store.deleteGame(g.id); draw(); } },
-        }, '🗑')));
+        }, icon('trash', 18))));
     }
   };
   draw();
-  root.append(header('📚 Meine Partien'), h('main', { class: 'page' }, list));
+  root.append(header('Meine Partien', { back: '#/train' }), h('main', { class: 'page' }, list));
 }
 
 /** Einfaches Liniendiagramm (eine Reihe) mit Tooltip pro Punkt. */
 function lineChart(points, { min, max, fmt = (v) => v, label }) {
   if (points.length < 2) return h('p', { class: 'muted small' }, 'Noch zu wenige Daten für ein Diagramm.');
-  const W = 600; const H = 160; const P = 28;
-  const lo = min ?? Math.min(...points.map((p) => p.v)); const hi = max ?? Math.max(...points.map((p) => p.v));
+  const W = 600; const H = 160; const P = 30;
+  const lo = min ?? Math.min(...points.map((p) => p.v)) - 20; const hi = max ?? Math.max(...points.map((p) => p.v)) + 20;
   const span = hi - lo || 1;
-  const x = (i) => P + (i / (points.length - 1)) * (W - P - 8);
-  const y = (v) => 8 + (1 - (v - lo) / span) * (H - 28);
+  const x = (i) => P + (i / (points.length - 1)) * (W - P - 10);
+  const y = (v) => 10 + (1 - (v - lo) / span) * (H - 30);
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-  const grid = [lo, (lo + hi) / 2, hi].map((v) => `<line x1="${P}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${P - 4}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmt(Math.round(v))}</text>`).join('');
-  const dots = points.map((p, i) => `<g><circle cx="${x(i)}" cy="${y(p.v)}" r="10" fill="transparent"/><circle cx="${x(i)}" cy="${y(p.v)}" r="4" fill="var(--accent)" stroke="var(--card)" stroke-width="2"/><title>${p.label}: ${fmt(Math.round(p.v * 10) / 10)}</title></g>`).join('');
-  return h('div', { class: 'chart', role: 'img', 'aria-label': label, html: `<svg viewBox="0 0 ${W} ${H}">${grid}<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>` });
+  const grid = [lo, (lo + hi) / 2, hi].map((v) => `<line x1="${P}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${P - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmt(Math.round(v))}</text>`).join('');
+  const dots = points.map((p, i) => `<g><circle cx="${x(i)}" cy="${y(p.v)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(p.v)}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/><title>${p.label}: ${fmt(Math.round(p.v * 10) / 10)}</title></g>`).join('');
+  return h('div', { class: 'chart', role: 'img', 'aria-label': label, html: `<svg viewBox="0 0 ${W} ${H}">${grid}<path d="${d} L ${x(points.length - 1)} ${H - 20} L ${x(0)} ${H - 20} Z" fill="var(--accent-soft)"/><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>${dots}</svg>` });
 }
 
 export function renderStats(root) {
   const games = store.games().filter((g) => !g.imported && g.result);
   const ps = store.puzzleState();
   let w = 0, d = 0, l = 0;
+  const byBot = {};
   for (const g of games) {
     const won = (g.result === '1-0' && g.userColor === 'w') || (g.result === '0-1' && g.userColor === 'b');
-    if (g.result === '1/2-1/2') d++; else if (won) w++; else l++;
+    const b = byBot[g.botId] = byBot[g.botId] || { w: 0, d: 0, l: 0 };
+    if (g.result === '1/2-1/2') { d++; b.d++; } else if (won) { w++; b.w++; } else { l++; b.l++; }
   }
   const analysed = games.filter((g) => g.analysis).reverse();
   const accPts = analysed.map((g) => ({ v: g.analysis.accuracy[g.userColor] ?? 0, label: `${fmtDate(g.startedAt)} vs. ${getBot(g.botId).name}` }));
@@ -91,28 +128,23 @@ export function renderStats(root) {
   const cls = {};
   for (const g of analysed) for (const [k, v] of Object.entries(countClasses(g.analysis.moves, g.userColor))) cls[k] = (cls[k] || 0) + v;
   const totalMoves = Object.values(cls).reduce((a, b) => a + b, 0) || 1;
-  // Bilanz pro Gegner
-  const byBot = {};
-  for (const g of games) {
-    const b = byBot[g.botId] = byBot[g.botId] || { w: 0, d: 0, l: 0 };
-    const won = (g.result === '1-0' && g.userColor === 'w') || (g.result === '0-1' && g.userColor === 'b');
-    if (g.result === '1/2-1/2') b.d++; else if (won) b.w++; else b.l++;
-  }
-  root.append(header('📈 Statistik'),
+  const bars = h('div', { class: 'cls-bars' }, CLS_ORDER.map((k) => {
+    const fill = h('div', { style: { width: '0%', background: CLS[k].color } });
+    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${((cls[k] || 0) / totalMoves) * 100}%`; }));
+    return h('div', { class: 'cls-bar-row' }, clsBadge(k), h('span', {}, CLS[k].label), h('div', { class: 'cls-bar' }, fill), h('b', {}, cls[k] || 0));
+  }));
+  root.append(header('Statistik', { back: null }),
     h('main', { class: 'page' },
       h('div', { class: 'stat-row' },
-        h('div', { class: 'stat' }, h('b', {}, `${w} / ${d} / ${l}`), h('span', {}, 'Siege / Remis / Niederlagen')),
-        h('div', { class: 'stat' }, h('b', {}, avgAcc != null ? avgAcc.toFixed(1) : '–'), h('span', {}, 'Ø Genauigkeit')),
-        h('div', { class: 'stat' }, h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung'))),
-      h('section', { class: 'card' }, h('h3', {}, 'Genauigkeit pro Partie'), lineChart(accPts, { min: 0, max: 100, label: 'Genauigkeit je Partie' })),
+        h('div', { class: 'stat' }, icon('trophy', 20), h('b', {}, `${w}/${d}/${l}`), h('span', {}, 'S / R / N')),
+        h('div', { class: 'stat' }, icon('target', 20), h('b', {}, avgAcc != null ? avgAcc.toFixed(1) : '–'), h('span', {}, 'Ø Genauigkeit')),
+        h('div', { class: 'stat' }, icon('puzzle', 20), h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung'))),
+      h('section', { class: 'card', style: { marginTop: '12px' } }, h('h3', {}, 'Genauigkeit pro Partie'), lineChart(accPts, { min: 0, max: 100, label: 'Genauigkeit je Partie' })),
       h('section', { class: 'card' }, h('h3', {}, 'Puzzle-Wertung'), lineChart(ratingPts, { label: 'Verlauf der Puzzle-Wertung' })),
-      h('section', { class: 'card' }, h('h3', {}, 'Deine Züge (alle analysierten Partien)'),
-        h('div', { class: 'cls-bars' }, CLS_ORDER.map((k) => h('div', { class: 'cls-bar-row' }, clsBadge(k), h('span', { class: 'cls-bar-label' }, CLS[k].label),
-          h('div', { class: 'cls-bar' }, h('div', { style: { width: `${((cls[k] || 0) / totalMoves) * 100}%`, background: CLS[k].color } })),
-          h('b', {}, cls[k] || 0))))),
+      h('section', { class: 'card' }, h('h3', {}, 'Deine Zugqualität'), bars),
       h('section', { class: 'card' }, h('h3', {}, 'Bilanz pro Gegner'),
-        Object.keys(byBot).length ? h('table', { class: 'table' }, h('tr', {}, h('th', {}, 'Gegner'), h('th', {}, '+'), h('th', {}, '='), h('th', {}, '−')),
-          Object.entries(byBot).map(([id, b]) => h('tr', {}, h('td', {}, `${getBot(id).name} (${getBot(id).elo})`), h('td', {}, b.w), h('td', {}, b.d), h('td', {}, b.l))))
+        Object.keys(byBot).length ? h('table', { class: 'table' }, h('tr', {}, h('th', {}, 'Gegner'), h('th', {}, 'Siege'), h('th', {}, 'Remis'), h('th', {}, 'Niederl.')),
+          Object.entries(byBot).map(([id, b]) => h('tr', {}, h('td', {}, h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, avatar(getBot(id), true), `${getBot(id).name} (${getBot(id).elo})`)), h('td', {}, b.w), h('td', {}, b.d), h('td', {}, b.l))))
           : h('p', { class: 'muted' }, 'Noch keine Partien.'))));
 }
 
@@ -120,30 +152,37 @@ export function renderSettings(root) {
   const s = store.settings();
   const set = (k, v) => { s[k] = v; store.saveSettings(s); };
   const row = (label, input, sub) => h('label', { class: 'switch-row' }, h('div', {}, h('b', {}, label), sub ? h('div', { class: 'muted small' }, sub) : null), input);
-  const check = (k) => h('input', { type: 'checkbox', checked: s[k], onchange: (e) => set(k, e.target.checked) });
-  const select = (k, opts, num = false) => h('select', { class: 'select', onchange: (e) => set(k, num ? +e.target.value : e.target.value) },
+  const check = (k, def = true) => h('input', { type: 'checkbox', checked: s[k] ?? def, onchange: (e) => set(k, e.target.checked) });
+  const select = (k, opts, num = false, after) => h('select', { class: 'select', onchange: (e) => { set(k, num ? +e.target.value : e.target.value); after?.(); } },
     opts.map(([v, l]) => h('option', { value: v, selected: s[k] === v }, l)));
-  root.append(header('⚙️ Einstellungen'),
+  root.append(header('Einstellungen'),
     h('main', { class: 'page' },
+      h('div', { class: 'section-title' }, 'Darstellung'),
+      h('section', { class: 'card' },
+        row('Farbschema', select('appearance', [['dark', 'Dunkel'], ['light', 'Hell'], ['system', 'Wie System']], false, applyTheme)),
+        row('Brett-Farben', select('theme', [['green', 'Grün'], ['brown', 'Holz'], ['blue', 'Blau'], ['purple', 'Lila'], ['grey', 'Grau']])),
+        row('Animationen', select('animation', [[0, 'Aus'], [150, 'Schnell'], [250, 'Normal'], [400, 'Langsam']], true)),
+        row('Koordinaten anzeigen', check('coords')),
+        row('Legale Züge anzeigen', check('showLegal'))),
+      h('div', { class: 'section-title' }, 'Spiel'),
       h('section', { class: 'card' },
         row('Töne', check('sound')),
-        row('Koordinaten anzeigen', check('coords')),
-        row('Legale Züge anzeigen', check('showLegal')),
-        row('Automatisch zur Dame umwandeln', check('autoQueen')),
-        row('Brett-Farben', select('theme', [['green', 'Grün'], ['brown', 'Holz'], ['blue', 'Blau'], ['grey', 'Grau']])),
-        row('Analysetiefe', select('analysisDepth', [[12, 'Schnell (12)'], [15, 'Normal (15)'], [18, 'Tief (18)'], [21, 'Sehr tief (21) – langsam']], true), 'Gilt für die Partieanalyse. Tiefer = genauer, aber langsamer.')),
-      h('section', { class: 'card' }, h('h3', {}, 'Daten'),
-        h('p', { class: 'muted small' }, 'Alle Daten liegen nur auf diesem Gerät. Mit einem Backup kannst du sie sichern oder auf ein anderes Gerät übertragen.'),
+        row('Vibration', check('haptics'), 'Kurzes Feedback bei Zügen und Fehlern (Android)'),
+        row('Automatisch zur Dame umwandeln', check('autoQueen', false)),
+        row('Analysetiefe', select('analysisDepth', [[12, 'Schnell (12)'], [15, 'Normal (15)'], [18, 'Tief (18)'], [21, 'Sehr tief (21)']], true), 'Für die Partieanalyse. Tiefer = genauer, aber langsamer.')),
+      h('div', { class: 'section-title' }, 'Daten'),
+      h('section', { class: 'card' },
+        h('p', { class: 'muted small' }, 'Alle Daten liegen nur auf diesem Gerät. Mit einem Backup kannst du sie sichern oder übertragen.'),
         h('div', { class: 'row-btns' },
-          h('button', { class: 'btn', onclick: exportData }, '💾 Backup exportieren'),
-          h('button', { class: 'btn', onclick: importData }, '📂 Backup importieren'),
+          h('button', { class: 'btn', onclick: exportData }, icon('download', 18), 'Backup exportieren'),
+          h('button', { class: 'btn', onclick: importData }, icon('upload', 18), 'Backup importieren'),
           h('button', {
             class: 'btn danger',
             onclick: async () => { if (await modal('Alles löschen?', 'Alle Partien, Puzzles und Fortschritte werden gelöscht.', [{ label: 'Löschen', value: true, class: 'danger' }, { label: 'Abbrechen', value: false }])) { store.resetAll(); toast('Gelöscht'); location.hash = '#/'; } },
-          }, '🗑 Alles zurücksetzen'))),
+          }, icon('trash', 18), 'Zurücksetzen'))),
       h('section', { class: 'card small muted' },
         h('p', {}, 'Engine: Stockfish 19 (lite, WebAssembly) – GPLv3. Figuren: cburnett (CC BY-SA 3.0 / GPLv2+). Brett: chessground (GPLv3). Regeln: chess.js (BSD-2).'),
-        h('p', {}, 'Die App funktioniert vollständig offline. Installiere sie über das Browser-Menü („Zum Startbildschirm hinzufügen“).'))));
+        h('p', {}, 'Die App funktioniert vollständig offline.'))));
 }
 
 function exportData() {
@@ -162,5 +201,3 @@ function importData() {
   };
   input.click();
 }
-
-export { DEFAULT_SETTINGS };

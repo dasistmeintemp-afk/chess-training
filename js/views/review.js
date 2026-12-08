@@ -1,8 +1,8 @@
 // Partie-Analyse (Review): Genauigkeit, Klassifizierung jedes Zuges, bessere Züge, Nochmal-versuchen-Modus.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, modal, toast, sanDe, playMoveSound, sound, CLS, CLS_ORDER, clsBadge, clsSvg, COLOR_NAME } from '../ui.js';
-import { header, MoveList, EvalBar, evalGraph, progressBar } from '../components.js';
+import { h, modal, toast, sanDe, playMoveSound, sound, CLS, CLS_ORDER, clsBadge, clsSvg, COLOR_NAME, icon, btn } from '../ui.js';
+import { header, MoveList, EvalBar, evalGraph, progressBar, accuracyRing, accColor } from '../components.js';
 import { store } from '../storage.js';
 import { getEngine, formatScore, winPctFor } from '../engine.js';
 import { analyseGame, countClasses, evalPosition } from '../analysis.js';
@@ -29,8 +29,8 @@ export function renderReview(root, id) {
   async function runAnalysis() {
     const prog = progressBar();
     const label = h('p', { class: 'muted' }, 'Stockfish analysiert jeden Zug …');
-    main.innerHTML = '';
-    main.append(h('div', { class: 'page center' }, h('h2', {}, '🔍 Analyse läuft'), label, prog.el,
+    main.replaceChildren();
+    main.append(h('div', { class: 'page analysing' }, h('div', { class: 'big-ico g-blue' }, icon('search', 34)), h('h2', {}, 'Analyse läuft'), label, prog.el,
       h('p', { class: 'muted small' }, 'Tipp: Die Analysetiefe kannst du in den Einstellungen ändern.')));
     const depth = store.settings().analysisDepth || 15;
     const res = await analyseGame(game.startFen, game.moves, {
@@ -59,20 +59,20 @@ export function renderReview(root, id) {
     const summary = summaryCard(A);
 
     const nav = h('div', { class: 'controls' },
-      h('button', { class: 'btn', onclick: () => go(-1) }, '⏮'),
-      h('button', { class: 'btn', onclick: () => step(-1) }, '◀'),
-      h('button', { class: 'btn', onclick: () => step(1) }, '▶'),
-      h('button', { class: 'btn', onclick: () => go(moves.length - 1) }, '⏭'),
-      h('button', { class: 'btn', onclick: () => { board.flip(); evalBar.setOrientation(board.orientation); } }, '⇅'),
-      h('button', { class: 'btn', onclick: nextMistake }, '⚠️ Nächster Fehler'));
+      btn('first', 'Anfang', () => go(-1)),
+      btn('back', 'Zurück', () => step(-1)),
+      btn('next', 'Weiter', () => step(1)),
+      btn('last', 'Ende', () => go(moves.length - 1)),
+      btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }),
+      btn('alert', 'Fehler', nextMistake));
 
     main.append(
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, evalBar.el, boardHost), nav, graphHost),
       h('div', { class: 'side-col' }, summary, explainEl, h('div', { class: 'card' }, moveList.el),
         h('div', { class: 'card row-btns' },
-          h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(toPgn(game)); toast('PGN kopiert'); } }, '📋 PGN kopieren'),
-          h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(currentFen())}`; } }, '🔬 Im Analysebrett öffnen'),
-          h('button', { class: 'btn small', onclick: () => { game.analysis = null; runAnalysis(); } }, '🔄 Neu analysieren'))));
+          h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(toPgn(game)); toast('PGN kopiert'); } }, icon('copy', 16), 'PGN kopieren'),
+          h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(currentFen())}`; } }, icon('flask', 16), 'Analysebrett'),
+          h('button', { class: 'btn small', onclick: () => { game.analysis = null; runAnalysis(); } }, icon('refresh', 16), 'Neu analysieren'))));
 
     document.onkeydown = (e) => {
       if (e.key === 'ArrowLeft') step(-1);
@@ -132,7 +132,7 @@ export function renderReview(root, id) {
     function renderExplain() {
       explainEl.innerHTML = '';
       if (ply < 0) {
-        explainEl.append(h('p', {}, 'Startstellung. Tippe auf einen Zug oder nutze ▶, um die Partie Zug für Zug durchzugehen.'));
+        explainEl.append(h('p', {}, 'Startstellung. Tippe auf einen Zug oder nutze „Weiter“, um die Partie Zug für Zug durchzugehen.'));
         const next = moves[0];
         if (next) explainEl.append(h('p', { class: 'muted small' }, `Erster Zug: ${sanDe(next.san)}`));
         return;
@@ -148,13 +148,13 @@ export function renderReview(root, id) {
         h('p', { html: mv.explanation }));
       const btns = h('div', { class: 'row-btns' });
       if (mv.before.lines[0]) {
-        btns.append(h('button', { class: 'btn small', onclick: () => showLine(mv.fenBefore, mv.before.lines[0].pv) }, '▶ Beste Variante abspielen'));
+        btns.append(h('button', { class: 'btn small', onclick: () => showLine(mv.fenBefore, mv.before.lines[0].pv) }, icon('play', 16), 'Beste Variante'));
       }
       if (mv.after.lines[0] && ['mistake', 'blunder', 'miss', 'inaccuracy'].includes(mv.cls)) {
-        btns.append(h('button', { class: 'btn small', onclick: () => showLine(mv.fenAfter, mv.after.lines[0].pv) }, '👀 Warum schlecht? (Gegnerische Antwort)'));
+        btns.append(h('button', { class: 'btn small', onclick: () => showLine(mv.fenAfter, mv.after.lines[0].pv) }, icon('eye', 16), 'Warum schlecht?'));
       }
       if (['mistake', 'blunder', 'miss', 'inaccuracy'].includes(mv.cls) && mv.color === userColor) {
-        btns.append(h('button', { class: 'btn small primary', onclick: () => startRetry(ply) }, '🔁 Nochmal versuchen'));
+        btns.append(h('button', { class: 'btn small primary', onclick: () => startRetry(ply) }, icon('refresh', 16), 'Nochmal versuchen'));
       }
       explainEl.append(btns);
     }
@@ -174,11 +174,11 @@ export function renderReview(root, id) {
       board.set(c, { lastMove: lm, shapes: v.idx < v.ucis.length ? [arrow(v.ucis[v.idx], 'paleBlue')] : [] });
       explainEl.innerHTML = '';
       explainEl.append(h('p', {}, h('b', {}, 'Variante: '), pvToSan(v.start, v.ucis, 12)),
-        h('p', { class: 'muted small' }, `Halbzug ${v.idx} von ${v.ucis.length}. Mit ◀ ▶ blättern.`),
+        h('p', { class: 'muted small' }, `Halbzug ${v.idx} von ${v.ucis.length}. Mit den Pfeilen blättern.`),
         h('div', { class: 'row-btns' },
-          h('button', { class: 'btn small', onclick: () => { v.idx = Math.max(0, v.idx - 1); renderVariation(); } }, '◀'),
-          h('button', { class: 'btn small', onclick: () => { v.idx = Math.min(v.ucis.length, v.idx + 1); renderVariation(); } }, '▶'),
-          h('button', { class: 'btn small', onclick: () => go(ply) }, '✕ Zurück zur Partie')));
+          h('button', { class: 'btn small', onclick: () => { v.idx = Math.max(0, v.idx - 1); renderVariation(); } }, icon('back', 16)),
+          h('button', { class: 'btn small', onclick: () => { v.idx = Math.min(v.ucis.length, v.idx + 1); renderVariation(); } }, icon('next', 16)),
+          h('button', { class: 'btn small', onclick: () => go(ply) }, icon('x', 16), 'Zurück zur Partie')));
     }
 
     function startRetry(i) {
@@ -190,9 +190,9 @@ export function renderReview(root, id) {
       board.set(c, { interactive: c.turn(), shapes: [] });
       evalBar.set(moves[i].before.score);
       explainEl.innerHTML = '';
-      explainEl.append(h('p', {}, h('b', {}, '🔁 Nochmal versuchen: '), `Finde einen besseren Zug als ${sanDe(moves[i].san)}.`),
+      explainEl.append(h('p', {}, h('b', {}, 'Nochmal versuchen: '), `Finde einen besseren Zug als ${sanDe(moves[i].san)}.`),
         h('div', { class: 'row-btns' },
-          h('button', { class: 'btn small', onclick: () => { board.setShapes([{ orig: moves[i].before.best.slice(0, 2), brush: 'yellow' }]); } }, '💡 Hinweis'),
+          h('button', { class: 'btn small', onclick: () => { board.setShapes([{ orig: moves[i].before.best.slice(0, 2), brush: 'yellow' }]); } }, icon('bulb', 16), 'Hinweis'),
           h('button', { class: 'btn small', onclick: () => go(i) }, 'Lösung zeigen')));
     }
 
@@ -219,13 +219,13 @@ export function renderReview(root, id) {
       if (ok) {
         sound.good();
         store.logActivity('retry');
-        explainEl.append(h('p', {}, h('b', {}, '✅ Sehr gut! '), `${sanDe(m.san)} ist ${uci === mv.before.best ? 'der beste Zug' : 'ebenfalls ein starker Zug'}${scoreTxt}.`),
+        explainEl.append(h('p', {}, h('b', { style: { color: 'var(--accent)' } }, 'Sehr gut! '), `${sanDe(m.san)} ist ${uci === mv.before.best ? 'der beste Zug' : 'ebenfalls ein starker Zug'}${scoreTxt}.`),
           h('p', { html: `Engine-Variante: ${pvToSan(mv.fenBefore, mv.before.lines[0]?.pv || [], 8)}` }),
           h('button', { class: 'btn small', onclick: () => go(i) }, 'Weiter'));
       } else {
         sound.bad();
         retry.tries++;
-        explainEl.append(h('p', {}, h('b', {}, '❌ Nicht ganz. '), `${sanDe(m.san)}${scoreTxt} ist nicht besser. Versuch es noch einmal!`),
+        explainEl.append(h('p', {}, h('b', { style: { color: 'var(--danger)' } }, 'Nicht ganz. '), `${sanDe(m.san)}${scoreTxt} ist nicht besser. Versuch es noch einmal!`),
           h('div', { class: 'row-btns' },
             h('button', { class: 'btn small primary', onclick: () => startRetry(i) }, 'Nochmal'),
             h('button', { class: 'btn small', onclick: () => go(i) }, 'Lösung zeigen')));
@@ -242,11 +242,11 @@ export function renderReview(root, id) {
     const col = (c) => {
       const counts = countClasses(A.moves, c);
       return h('div', { class: 'sum-col' },
-        h('div', { class: 'sum-name' }, `${c === 'w' ? '⚪' : '⚫'} ${names[c]}`),
-        h('div', { class: 'acc' }, A.accuracy[c] != null ? A.accuracy[c].toFixed(1) : '–'),
+        h('div', { class: 'sum-name' }, h('span', { class: 'turn-dot ' + c }), names[c]),
+        accuracyRing(A.accuracy[c], accColor(A.accuracy[c])),
         h('div', { class: 'muted small' }, 'Genauigkeit'),
         A.rating[c] ? h('div', { class: 'muted small' }, `≈ ${A.rating[c]} Elo (Partie)`) : null,
-        h('div', { class: 'cls-table' }, CLS_ORDER.map((k) => h('div', { class: 'cls-row' }, clsBadge(k), h('span', {}, CLS[k].label), h('b', {}, counts[k] || 0)))));
+        h('div', { class: 'cls-table' }, CLS_ORDER.map((k) => h('div', { class: 'cls-row' + (counts[k] ? '' : ' zero') }, clsBadge(k), h('span', {}, CLS[k].label), h('b', {}, counts[k] || 0)))));
     };
     const res = game.result ? `${game.result} · ${game.reason}` : '';
     return h('div', { class: 'card summary' },

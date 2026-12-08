@@ -1,7 +1,7 @@
 // Fehler-Training: Deine eigenen Fehler aus analysierten Partien – mit Wiederholung in Intervallen.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, toast, sanDe, playMoveSound, sound, CLS, clsBadge } from '../ui.js';
+import { h, icon, toast, sanDe, playMoveSound, sound, CLS, clsBadge } from '../ui.js';
 import { header } from '../components.js';
 import { store, uid } from '../storage.js';
 import { evalPosition } from '../analysis.js';
@@ -44,7 +44,7 @@ export function renderMistakes(root) {
   let cur = null;
   let firstTry = true;
 
-  root.append(header('🎯 Fehler-Training'),
+  root.append(header('Fehler-Training', { back: '#/train' }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, boardHost)),
       h('div', { class: 'side-col' }, info)));
@@ -63,7 +63,7 @@ export function renderMistakes(root) {
     if (!due.length) {
       board.set(new Chess(), {});
       const nextDue = Math.min(...all.map((m) => m.due));
-      info.append(h('h3', {}, '✅ Alles erledigt für heute!'),
+      info.append(h('div', { class: 'result-ico g-green' }, icon('check', 32)), h('h3', { class: 'center' }, 'Alles erledigt für heute!'),
         h('p', {}, `${all.length} Stellungen im Training. Nächste Wiederholung: ${new Date(nextDue).toLocaleDateString('de-DE')}.`),
         h('button', { class: 'btn', onclick: () => practiceAll() }, 'Trotzdem alle üben'));
       boxStats();
@@ -85,9 +85,9 @@ export function renderMistakes(root) {
     board.set(c, { interactive: c.turn() });
     info.innerHTML = '';
     info.append(h('div', { class: 'muted small' }, free ? 'Freies Üben' : `${remaining} fällig · Stufe ${m.box + 1}/${INTERVALS.length}`),
-      h('p', {}, h('b', {}, `${c.turn() === 'w' ? '⚪ Weiß' : '⚫ Schwarz'} am Zug. `), `In dieser Stellung hast du `, h('b', {}, sanDe(m.playedSan)), ' gespielt (', clsBadge(m.cls), ` ${CLS[m.cls]?.label}). Finde den besseren Zug!`),
+      h('p', {}, h('span', { class: 'turn-dot ' + c.turn() }), ' ', h('b', {}, `${c.turn() === 'w' ? 'Weiß' : 'Schwarz'} am Zug. `), `In dieser Stellung hast du `, h('b', {}, sanDe(m.playedSan)), ' gespielt (', clsBadge(m.cls), ` ${CLS[m.cls]?.label}). Finde den besseren Zug!`),
       h('div', { class: 'row-btns' },
-        h('button', { class: 'btn small', onclick: () => { firstTry = false; board.setShapes([{ orig: m.best.slice(0, 2), brush: 'yellow' }]); } }, '💡 Hinweis'),
+        h('button', { class: 'btn small', onclick: () => { firstTry = false; board.setShapes([{ orig: m.best.slice(0, 2), brush: 'yellow' }]); } }, icon('bulb', 16), 'Hinweis'),
         h('button', { class: 'btn small', onclick: () => reveal(false) }, 'Lösung zeigen'),
         m.gameId ? h('a', { class: 'btn small', href: `#/review/${m.gameId}` }, 'Zur Partie') : null));
   }
@@ -114,16 +114,16 @@ export function renderMistakes(root) {
       sound.good();
       grade(firstTry);
       info.innerHTML = '';
-      info.append(h('h3', {}, firstTry ? '✅ Richtig!' : '✅ Richtig (mit Hilfe)'),
+      info.append(h('h3', { style: { color: 'var(--accent)' } }, firstTry ? 'Richtig!' : 'Richtig (mit Hilfe)'),
         h('p', {}, `${sanDe(mv.san)}${extra} – ${uci === cur.best ? 'genau der Engine-Zug' : 'ebenfalls stark'}.`),
         h('p', { html: `Beste Variante: ${pvToSan(cur.fen, cur.line, 8)}` }),
         h('p', { class: 'small', html: cur.explanation || '' }),
-        h('button', { class: 'btn primary', onclick: next }, 'Weiter ▶'));
+        h('button', { class: 'btn primary', onclick: next }, 'Weiter', icon('next', 18)));
     } else {
       sound.bad();
       firstTry = false;
       info.querySelector('.muted:last-child')?.remove();
-      info.append(h('p', {}, `❌ ${sanDe(mv.san)}${extra} ist nicht besser. Nochmal!`));
+      info.append(h('p', {}, h('b', { style: { color: 'var(--danger)' } }, sanDe(mv.san)), `${extra} ist nicht besser. Nochmal!`));
       setTimeout(() => { if (!destroyed) board.set(new Chess(cur.fen), { interactive: new Chess(cur.fen).turn() }); }, 700);
     }
   }
@@ -138,7 +138,7 @@ export function renderMistakes(root) {
       h('p', { html: `Bester Zug: <b>${sanDe(uciToSan(cur.fen, cur.best))}</b> (grün). Du hattest <b>${sanDe(cur.playedSan)}</b> gespielt (rot).` }),
       h('p', { html: `Variante: ${pvToSan(cur.fen, cur.line, 8)}` }),
       h('p', { class: 'small', html: cur.explanation || '' }),
-      h('button', { class: 'btn primary', onclick: next }, 'Weiter ▶'));
+      h('button', { class: 'btn primary', onclick: next }, 'Weiter', icon('next', 18)));
   }
 
   function grade(success) {
