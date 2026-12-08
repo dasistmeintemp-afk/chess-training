@@ -1,0 +1,179 @@
+// Stockfish-Anbindung im Web Worker (UCI-Protokoll) mit Job-Warteschlange.
+import { Chess } from './vendor/chess.js';
+
+export function parseInfo(line) {
+  const t = line.split(' ');
+  const r = { multipv: 1, depth: 0, score: null, pv: [], nodes: 0 };
+  for (let i = 1; i < t.length; i++) {
+    const k = t[i];
+    if (k === 'depth') r.depth = +t[++i];
+    else if (k === 'multipv') r.multipv = +t[++i];
+    else if (k === 'nodes') r.nodes = +t[++i];
+    else if (k === 'score') {
+      const type = t[++i];
+      const v = +t[++i];
+      r.score = type === 'mate' ? { mate: v } : { cp: v };
+      if (t[i + 1] === 'lowerbound' || t[i + 1] === 'upperbound') return null;
+    } else if (k === 'pv') { r.pv = t.slice(i + 1); break; }
+  }
+  return r.score && r.pv.length ? r : null;
+}
+
+/** Score von "Seite am Zug" in Weiß-Sicht umrechnen. */
+export function toWhite(score, turn) {
+  if (!score) return null;
+  if (turn === 'w') return { ...score };
+  if (score.mate !== undefined) return { mate: -score.mate };
+  return { cp: -score.cp };
+}
+
+export class Engine {
+  constructor(url = 'engine/stockfish.js') {
+    this.url = url;
+    this.listeners = new Set();
+    this.queue = Promise.resolve();
+    this.current = null;
+    this.options = {};
+    this.generation = 0;
+    this.ready = this._start();
+  }
+
+  _start() {
+    this.worker = new Worker(this.url);
+    this.worker.onmessage = (e) => {
+      const line = typeof e.data === 'string' ? e.data : String(e.data);
+      for (const l of [...this.listeners]) l(line);
+    };
+    this.worker.onerror = (e) => console.error('Engine-Fehler', e);
+    return (async () => {
+      this.send('uci');
+      await this.waitFor((l) => l === 'uciok');
+      this.send('setoption name Hash value 32');
+      await this.isready();
+    })();
+  }
+
+  send(cmd) { this.worker.postMessage(cmd); }
+
+  waitFor(pred) {
+    return new Promise((res) => {
+      const f = (l) => { if (pred(l)) { this.listeners.delete(f); res(l); } };
+      this.listeners.add(f);
+    });
+  }
+
+  async isready() { this.send('isready'); await this.waitFor((l) => l === 'readyok'); }
+
+  setOption(name, value) {
+    if (this.options[name] === value) return;
+    this.options[name] = value;
+    this.send(`setoption name ${name} value ${value}`);
+  }
+
+  /** Bricht laufende und wartende Suchen ab. */
+  cancelAll() {
+    this.generation++;
+    if (this.current) this.send('stop');
+  }
+
+  stop() { if (this.current) this.send('stop'); }
+
+  /**
+   * Analysiert eine Stellung.
+   * opts: fen, moves (UCI, optional), depth | movetime | infinite, multipv,
+   *       options (UCI-Optionen), onInfo(lines, depth)
+   * Rückgabe: { bestmove, lines:[{multipv, depth, score (Weiß-Sicht), scoreStm, pv}] } oder null bei Abbruch
+   */
+  analyse(opts) {
+    const gen = this.generation;
+    const job = async () => {
+      await this.ready;
+      if (gen !== this.generation) return null;
+      const { fen, moves = [], depth, movetime, infinite, multipv = 1, options = {}, onInfo } = opts;
+      // Seite am Zug in der Zielstellung bestimmen
+      let turn = fen.split(' ')[1];
+      if (moves.length) {
+        const c = new Chess(fen);
+        for (const m of moves) c.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] });
+        turn = c.turn();
+      }
+      // Standardwerte wiederherstellen, falls ein Bot sie verändert hat
+      const defaults = { 'Skill Level': 20, UCI_LimitStrength: 'false' };
+      for (const [k, v] of Object.entries({ ...defaults, ...options })) this.setOption(k, v);
+      this.setOption('MultiPV', multipv);
+      await this.isready();
+      if (gen !== this.generation) return null;
+      const lines = [];
+      let lastEmit = 0;
+      const onLine = (l) => {
+        if (!l.startsWith('info') || !l.includes(' pv ')) return;
+        const info = parseInfo(l);
+        if (!info) return;
+        info.scoreStm = info.score;
+        info.score = toWhite(info.score, turn);
+        lines[info.multipv - 1] = info;
+        if (onInfo && gen === this.generation) {
+          const now = performance.now();
+          if (now - lastEmit > 120 || info.multipv === multipv) {
+            lastEmit = now;
+            onInfo(lines.filter(Boolean), info.depth);
+          }
+        }
+      };
+      this.listeners.add(onLine);
+      this.current = job;
+      this.send(moves.length ? `position fen ${fen} moves ${moves.join(' ')}` : `position fen ${fen}`);
+      if (infinite) this.send('go infinite');
+      else if (movetime && depth) this.send(`go depth ${depth} movetime ${movetime}`);
+      else if (movetime) this.send(`go movetime ${movetime}`);
+      else this.send(`go depth ${depth || 14}`);
+      const bm = await this.waitFor((l) => l.startsWith('bestmove'));
+      this.listeners.delete(onLine);
+      this.current = null;
+      const result = { bestmove: bm.split(' ')[1], lines: lines.filter(Boolean), turn };
+      if (gen !== this.generation) return null;
+      return result;
+    };
+    const p = this.queue.then(job, job);
+    this.queue = p.catch(() => {});
+    return p;
+  }
+}
+
+let shared = null;
+export function getEngine() {
+  if (!shared) shared = new Engine();
+  return shared;
+}
+
+// ---------- Bewertungs-Hilfen ----------
+
+/** Gewinnwahrscheinlichkeit für Weiß in % (Lichess-Formel). */
+export function winPctWhite(score) {
+  if (!score) return 50;
+  if (score.mate !== undefined) {
+    if (score.mate === 0) return 50;
+    return score.mate > 0 ? 100 : 0;
+  }
+  const cp = Math.max(-1500, Math.min(1500, score.cp));
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+}
+
+export function winPctFor(score, color) {
+  const w = winPctWhite(score);
+  return color === 'w' ? w : 100 - w;
+}
+
+/** Score als Text in Weiß-Sicht, z.B. "+1.25" oder "#3" / "#-2". */
+export function formatScore(score) {
+  if (!score) return '–';
+  if (score.mate !== undefined) return score.mate === 0 ? '#' : (score.mate > 0 ? '#' : '#-') + Math.abs(score.mate);
+  const v = score.cp / 100;
+  return (v > 0 ? '+' : '') + v.toFixed(2);
+}
+
+/** Score für den Bewertungsbalken in Bauerneinheiten (gekappt). */
+export function scoreToBar(score) {
+  if (!score) return 50;
+  return winPctWhite(score);
+}

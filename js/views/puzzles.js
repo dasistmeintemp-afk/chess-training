@@ -1,0 +1,253 @@
+// Taktik-Puzzles (offline, mit Stockfish erzeugt) inkl. Wertung und Puzzle-Rush.
+import { Chess } from '../vendor/chess.js';
+import { Board, arrow } from '../board.js';
+import { h, toast, sanDe, playMoveSound, sound, fmtTime } from '../ui.js';
+import { header } from '../components.js';
+import { store } from '../storage.js';
+import { uciToMove, pvToSan } from '../explain.js';
+
+let PUZZLES = null;
+export async function loadPuzzles() {
+  if (PUZZLES) return PUZZLES;
+  try { PUZZLES = await (await fetch('data/puzzles.json')).json(); } catch { PUZZLES = []; }
+  return PUZZLES;
+}
+
+export const THEMES = {
+  all: 'Alle Themen', mate: 'Matt', mateIn1: 'Matt in 1', mateIn2: 'Matt in 2', mateIn3: 'Matt in 3+', fork: 'Gabel',
+  sacrifice: 'Opfer', material: 'Materialgewinn', check: 'Mit Schach', endgame: 'Endspiel', middlegame: 'Mittelspiel', opening: 'Eröffnung', promotion: 'Umwandlung',
+};
+
+function hasTheme(p, t) {
+  if (t === 'all') return true;
+  if (t === 'mate') return p.themes.some((x) => x.startsWith('mateIn'));
+  if (t === 'mateIn3') return p.themes.some((x) => /^mateIn[345]$/.test(x));
+  return p.themes.includes(t);
+}
+
+/**
+ * Generischer Löser für Zugfolgen.
+ * opts: { board, fen, moves (UCI; moves[0] = Gegnerzug, danach abwechselnd Lösung/Antwort),
+ *         onSolved(), onFail(move), onProgress(text) }
+ */
+export function solveSequence({ board, fen, moves, onSolved, onFail, onStep }) {
+  const ch = new Chess(fen);
+  let idx = 0;
+  let failed = false;
+  const userColor = ch.turn() === 'w' ? 'b' : 'w';
+  board.setOrientation(userColor);
+  board.set(ch, {});
+  const playOpp = () => {
+    const m = ch.move(uciToMove(moves[idx]));
+    idx++;
+    playMoveSound(m);
+    board.set(ch, { lastMove: [m.from, m.to], interactive: userColor });
+  };
+  setTimeout(playOpp, 600);
+  board.opts.onMove = ({ from, to, promotion }) => {
+    const expected = moves[idx];
+    let m;
+    const test = new Chess(ch.fen());
+    try { m = test.move({ from, to, promotion }); } catch { board.set(ch, { interactive: userColor }); return; }
+    const uci = m.from + m.to + (m.promotion || '');
+    const correct = uci === expected || test.isCheckmate();
+    if (!correct) {
+      failed = true;
+      sound.bad();
+      board.set(test, { lastMove: [from, to] });
+      board.setShapes([{ orig: to, brush: 'red' }]);
+      onFail(m);
+      return;
+    }
+    ch.move(uciToMove(uci));
+    idx++;
+    playMoveSound(m);
+    board.set(ch, { lastMove: [m.from, m.to] });
+    if (idx >= moves.length || ch.isGameOver()) { sound.good(); onSolved(!failed); return; }
+    onStep?.(idx);
+    setTimeout(playOpp, 450);
+  };
+  return {
+    retryFromCurrent: () => { board.set(ch, { interactive: userColor, lastMove: undefined }); },
+    showSolution: () => {
+      const rest = moves.slice(idx);
+      const c2 = new Chess(ch.fen());
+      let i = 0;
+      const tick = () => {
+        if (i >= rest.length) return;
+        const m = c2.move(uciToMove(rest[i]));
+        playMoveSound(m);
+        board.set(c2, { lastMove: [m.from, m.to], shapes: [] });
+        i++;
+        setTimeout(tick, 700);
+      };
+      tick();
+      return pvToSan(ch.fen(), rest, 12);
+    },
+    hint: () => { board.setShapes([{ orig: moves[idx].slice(0, 2), brush: 'yellow' }]); },
+    get userColor() { return userColor; },
+  };
+}
+
+function updateRating(state, puzzleRating, win) {
+  const k = state.rd > 150 ? 40 : 24;
+  const exp = 1 / (1 + Math.pow(10, (puzzleRating - state.rating) / 400));
+  const delta = Math.round(k * ((win ? 1 : 0) - exp));
+  state.rating = Math.max(100, state.rating + delta);
+  state.rd = Math.max(60, state.rd - 8);
+  return delta;
+}
+
+export function renderPuzzles(root, mode = 'rated') {
+  let destroyed = false;
+  let theme = 'all';
+  let current = null; let solver = null; let attemptCounted = false;
+  let rush = null;
+  const state = store.puzzleState();
+  const boardHost = h('div', { class: 'board-host' });
+  const board = new Board(boardHost, {});
+  const info = h('div', { class: 'card' });
+  const ratingEl = h('div', { class: 'puzzle-rating' });
+  const themeSel = h('select', { class: 'select', onchange: (e) => { theme = e.target.value; next(); } },
+    Object.entries(THEMES).map(([k, v]) => h('option', { value: k }, v)));
+  const rushBar = h('div', { class: 'rush-bar' });
+
+  root.append(header(mode === 'rush' ? '⚡ Puzzle-Rush' : '🧩 Taktik-Puzzles'),
+    h('main', { class: 'game-layout' },
+      h('div', { class: 'board-col' }, mode === 'rush' ? rushBar : null, h('div', { class: 'board-row' }, boardHost)),
+      h('div', { class: 'side-col' }, mode === 'rated' ? h('div', { class: 'card' }, ratingEl, themeSel) : null, info)));
+
+  function drawRating() {
+    ratingEl.innerHTML = '';
+    ratingEl.append(h('div', {}, 'Deine Puzzle-Wertung: ', h('b', { class: 'big-num' }, state.rating)),
+      h('div', { class: 'muted small' }, `Gelöst: ${Object.values(state.done).filter((x) => x === 1).length} · Serie: ${state.streak} (Rekord ${state.best})`));
+  }
+
+  async function next() {
+    const all = await loadPuzzles();
+    if (destroyed) return;
+    if (!all.length) { info.innerHTML = '<p>Keine Puzzles gefunden.</p>'; return; }
+    let pool;
+    if (mode === 'rush') {
+      const target = 500 + rush.solved * 70;
+      pool = all.filter((p) => Math.abs(p.rating - target) < 150 && !rush.seen.has(p.id));
+      if (pool.length < 3) pool = all.filter((p) => !rush.seen.has(p.id) && p.rating >= target - 300);
+    } else {
+      const cand = all.filter((p) => hasTheme(p, theme) && state.done[p.id] !== 1);
+      for (const w of [120, 250, 450, 9999]) {
+        pool = cand.filter((p) => Math.abs(p.rating - state.rating) <= w);
+        if (pool.length >= 3) break;
+      }
+      if (!pool.length) pool = all.filter((p) => hasTheme(p, theme));
+    }
+    if (!pool.length) { info.innerHTML = '<p>Alle Puzzles in dieser Kategorie gelöst! 🎉</p>'; return; }
+    current = pool[Math.floor(Math.random() * pool.length)];
+    rush?.seen.add(current.id);
+    attemptCounted = false;
+    start();
+  }
+
+  function start() {
+    const p = current;
+    info.innerHTML = '';
+    const msg = h('div', { class: 'puzzle-msg' });
+    const userColor = new Chess(p.fen).turn() === 'w' ? 'b' : 'w';
+    const solveLen = Math.ceil((p.moves.length - 1) / 2);
+    msg.innerHTML = `<b>${userColor === 'w' ? '⚪ Weiß' : '⚫ Schwarz'} am Zug</b> – finde den besten Zug!${p.themes.some((t) => t.startsWith('mateIn')) ? '' : ` <span class="muted">(${solveLen} ${solveLen > 1 ? 'Züge' : 'Zug'})</span>`}`;
+    const btns = h('div', { class: 'row-btns' });
+    info.append(msg, mode === 'rated' ? h('div', { class: 'muted small' }, `Puzzle #${p.id} · Wertung ${p.rating}`) : null, btns);
+    if (mode === 'rated') {
+      btns.append(
+        h('button', { class: 'btn small', onclick: () => { countAttempt(false); solver.hint(); } }, '💡 Hinweis'),
+        h('button', { class: 'btn small', onclick: () => { countAttempt(false); const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); } }, 'Lösung zeigen'),
+        h('button', { class: 'btn small', onclick: next }, 'Überspringen'));
+    }
+    const showNext = () => {
+      btns.innerHTML = '';
+      btns.append(h('button', { class: 'btn primary', onclick: next }, 'Nächstes Puzzle ▶'),
+        h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(p.fen)}`; } }, '🔬 Analysieren'));
+    };
+    solver = solveSequence({
+      board, fen: p.fen, moves: p.moves,
+      onSolved: (clean) => {
+        store.logActivity('puzzle');
+        if (mode === 'rush') { rush.solved++; drawRush(); setTimeout(next, 400); return; }
+        const d = countAttempt(clean);
+        if (clean) { state.streak++; state.best = Math.max(state.best, state.streak); }
+        store.savePuzzleState(state);
+        drawRating();
+        msg.innerHTML = clean ? `✅ <b>Gelöst!</b> ${d != null ? `(${d >= 0 ? '+' : ''}${d})` : ''}` : '✅ Gelöst (mit Hilfe).';
+        showNext();
+      },
+      onFail: (m) => {
+        if (mode === 'rush') {
+          rush.errors++; drawRush();
+          if (rush.errors >= 3) { endRush(); return; }
+          setTimeout(next, 700);
+          return;
+        }
+        const d = countAttempt(false);
+        state.streak = 0;
+        store.savePuzzleState(state);
+        drawRating();
+        msg.innerHTML = `❌ <b>${sanDe(m.san)}</b> ist nicht die Lösung. ${d != null ? `(${d})` : ''}`;
+        btns.innerHTML = '';
+        btns.append(h('button', { class: 'btn primary', onclick: () => { solver.retryFromCurrent(); msg.textContent = 'Versuch es nochmal!'; } }, 'Nochmal versuchen'),
+          h('button', { class: 'btn small', onclick: () => { const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); } }, 'Lösung zeigen'),
+          h('button', { class: 'btn small', onclick: next }, 'Nächstes'));
+      },
+    });
+  }
+
+  function countAttempt(win) {
+    if (attemptCounted || mode !== 'rated') return null;
+    attemptCounted = true;
+    const d = updateRating(state, current.rating, win);
+    state.done[current.id] = win ? 1 : 0;
+    state.history.push({ t: Date.now(), r: state.rating });
+    state.history = state.history.slice(-500);
+    store.savePuzzleState(state);
+    return d;
+  }
+
+  // ----- Rush -----
+  let rushTimer = null;
+  function drawRush() {
+    rushBar.innerHTML = '';
+    rushBar.append(h('span', { class: 'big-num' }, `✔ ${rush.solved}`), h('span', {}, '❌'.repeat(rush.errors) + '◯'.repeat(3 - rush.errors)),
+      h('span', { class: 'clock running' }, fmtTime(rush.left)));
+  }
+  function endRush() {
+    clearInterval(rushTimer);
+    const best = store.puzzleState().rushBest || 0;
+    const s = store.puzzleState();
+    s.rushBest = Math.max(best, rush.solved);
+    store.savePuzzleState(s);
+    board.set(new Chess(current.fen), {});
+    info.innerHTML = '';
+    info.append(h('h2', {}, `⚡ ${rush.solved} gelöst`), h('p', {}, rush.solved > best ? '🏆 Neuer Rekord!' : `Rekord: ${best}`),
+      h('button', { class: 'btn primary', onclick: startRush }, 'Nochmal'));
+  }
+  function startRush() {
+    rush = { solved: 0, errors: 0, left: 180000, seen: new Set() };
+    clearInterval(rushTimer);
+    let last = Date.now();
+    rushTimer = setInterval(() => {
+      const now = Date.now(); rush.left -= now - last; last = now;
+      if (rush.left <= 0) { rush.left = 0; drawRush(); endRush(); return; }
+      drawRush();
+    }, 250);
+    drawRush();
+    next();
+  }
+
+  if (mode === 'rush') {
+    info.append(h('h2', {}, '⚡ Puzzle-Rush'), h('p', {}, 'Löse in 3 Minuten so viele Puzzles wie möglich. Sie werden immer schwerer. Nach 3 Fehlern ist Schluss.'),
+      h('p', { class: 'muted' }, `Rekord: ${state.rushBest || 0}`),
+      h('button', { class: 'btn primary big', onclick: startRush }, 'Start'));
+  } else { drawRating(); next(); }
+
+  return () => { destroyed = true; clearInterval(rushTimer); board.destroy(); };
+}
+
+export { arrow };

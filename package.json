@@ -1,0 +1,19 @@
+{
+  "name": "chess-training",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline-Schachtrainer als Progressive Web App (Stockfish 19 WASM)",
+  "type": "module",
+  "scripts": {
+    "vendor": "node tools/copy-vendor.mjs",
+    "puzzles": "node tools/generate-puzzles.mjs",
+    "check-data": "node tools/check-data.mjs",
+    "serve": "npx --yes http-server -p 8080 -c-1 ."
+  },
+  "license": "GPL-3.0-or-later",
+  "devDependencies": {
+    "chess.js": "^1.4.0",
+    "chessground": "^9.2.1",
+    "stockfish": "^19.0.1"
+  }
+}

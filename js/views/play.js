@@ -1,0 +1,467 @@
+// Spiel gegen den Computer – mit optionalem Coach (Eröffnungswahl, Tipps, Erklärungen).
+import { Chess } from '../vendor/chess.js';
+import { Board, arrow } from '../board.js';
+import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, CLS, clsBadge, PIECE_ACC, COLOR_NAME } from '../ui.js';
+import { header, MoveList, playerBar, EvalBar } from '../components.js';
+import { BOTS, getBot, botMove } from '../bots.js';
+import { LINES, getLine, detectOpening, strip } from '../openings.js';
+import { store, uid } from '../storage.js';
+import { getEngine, formatScore } from '../engine.js';
+import { evalPosition, classifyMove, explainMove } from '../analysis.js';
+import { describeMove, sentence, pvToSan, uciToSan, isHanging } from '../explain.js';
+
+const TIMES = {
+  none: { label: 'Ohne Uhr', base: 0, inc: 0 },
+  '3+2': { label: '3 + 2', base: 180, inc: 2 },
+  '5+0': { label: '5 Min', base: 300, inc: 0 },
+  '10+0': { label: '10 Min', base: 600, inc: 0 },
+  '15+10': { label: '15 + 10', base: 900, inc: 10 },
+  '30+0': { label: '30 Min', base: 1800, inc: 0 },
+};
+
+// ---------------- Spiel-Einstellungen ----------------
+export function renderSetup(root) {
+  const s = store.settings();
+  let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening;
+
+  const botGrid = h('div', { class: 'bot-grid' });
+  const drawBots = () => {
+    botGrid.innerHTML = '';
+    for (const b of BOTS) {
+      botGrid.append(h('button', { class: 'bot-card' + (b.id === bot ? ' active' : ''), onclick: () => { bot = b.id; drawBots(); } },
+        h('div', { class: 'bot-emoji' }, b.emoji), h('div', { class: 'bot-name' }, b.name), h('div', { class: 'bot-elo' }, b.elo)));
+    }
+    const b = getBot(bot);
+    botDesc.textContent = `${b.name} (${b.elo}): ${b.desc}`;
+  };
+  const botDesc = h('p', { class: 'muted' });
+
+  const seg = (opts, get, set) => {
+    const el = h('div', { class: 'seg' });
+    const draw = () => {
+      el.innerHTML = '';
+      for (const [v, label] of opts) el.append(h('button', { class: get() === v ? 'active' : '', onclick: () => { set(v); draw(); } }, label));
+    };
+    draw();
+    return el;
+  };
+
+  const openingSel = h('select', { class: 'select', onchange: (e) => { opening = e.target.value; drawOpeningInfo(); } },
+    h('option', { value: '' }, '— Freie Partie (keine Vorgabe) —'),
+    LINES.map((l) => h('option', { value: l.id, selected: l.id === opening }, `${l.name} (${l.eco})`)));
+  const openingInfo = h('p', { class: 'muted small' });
+  const drawOpeningInfo = () => {
+    const l = getLine(opening);
+    openingInfo.textContent = l ? `${l.summary} Typisch gespielt von: ${COLOR_NAME[l.side]}. Der Computer folgt dieser Eröffnung, solange du im Buch bleibst.` : 'Der Computer wählt seine Züge frei.';
+  };
+
+  root.append(
+    header('Neue Partie'),
+    h('main', { class: 'page' },
+      h('section', { class: 'card' }, h('h3', {}, 'Gegner'), botGrid, botDesc),
+      h('section', { class: 'card' }, h('h3', {}, 'Deine Farbe'),
+        seg([['w', '⚪ Weiß'], ['r', '🎲 Zufall'], ['b', '⚫ Schwarz']], () => color, (v) => { color = v; })),
+      h('section', { class: 'card' }, h('h3', {}, 'Bedenkzeit'),
+        seg(Object.entries(TIMES).map(([k, v]) => [k, v.label]), () => time, (v) => { time = v; })),
+      h('section', { class: 'card' }, h('h3', {}, 'Eröffnung üben (optional)'), openingSel, openingInfo),
+      h('section', { class: 'card' },
+        h('label', { class: 'switch-row' },
+          h('div', {}, h('b', {}, '🎓 Mit Coach spielen'), h('div', { class: 'muted small' }, 'Zeigt dir den besten Zug mit Erklärung, bewertet jeden deiner Züge sofort und erlaubt Zurücknehmen.')),
+          h('input', { type: 'checkbox', checked: help, onchange: (e) => { help = e.target.checked; } }))),
+      h('button', {
+        class: 'btn primary big',
+        onclick: () => {
+          store.saveSettings({ ...store.settings(), lastBot: bot, lastColor: color, lastTime: time, lastHelp: help, lastOpening: opening });
+          const userColor = color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
+          const t = TIMES[time];
+          const game = {
+            id: uid(), startFen: new Chess().fen(), moves: [], sans: [], userColor, botId: bot,
+            time: t.base ? { base: t.base * 1000, inc: t.inc * 1000 } : null,
+            clocks: t.base ? { w: t.base * 1000, b: t.base * 1000 } : null,
+            help, openingId: opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
+          };
+          store.saveCurrentGame(game);
+          location.hash = '#/game';
+        },
+      }, 'Partie starten'),
+    ));
+  drawBots();
+  drawOpeningInfo();
+}
+
+// ---------------- Laufende Partie ----------------
+export function renderGame(root) {
+  const game = store.currentGame();
+  if (!game) { location.hash = '#/play'; return () => {}; }
+  const bot = getBot(game.botId);
+  const line = game.openingId ? getLine(game.openingId) : null;
+  const userColor = game.userColor;
+  const botColor = userColor === 'w' ? 'b' : 'w';
+  const engine = getEngine();
+  const evalCache = new Map();
+  let destroyed = false;
+  let thinking = false;
+  let clockTimer = null;
+  let lastTick = Date.now();
+  let autoHint = true;
+  let lastFeedback = null; // { html, cls, canUndo }
+  let botNote = null;
+  let hintState = null; // { fen, ucis, html, shapes }
+  let hintLevel = 0;
+
+  const chess = () => {
+    const c = new Chess(game.startFen);
+    for (const u of game.moves) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+    return c;
+  };
+
+  // ---- Layout ----
+  const evalBar = new EvalBar();
+  evalBar.setOrientation(userColor);
+  const boardHost = h('div', { class: 'board-host' });
+  const board = new Board(boardHost, { orientation: userColor, onMove: onUserMove });
+  const clockTop = h('div', { class: 'clock' }); const clockBottom = h('div', { class: 'clock' });
+  const moveList = new MoveList();
+  const coachEl = h('div', { class: 'coach' });
+  const statusEl = h('div', { class: 'status' });
+  const openingEl = h('div', { class: 'opening-name' });
+
+  const btn = (label, fn, cls = '') => h('button', { class: 'btn ' + cls, onclick: fn }, label);
+  const controls = h('div', { class: 'controls' },
+    btn('💡 Tipp', () => showHint(true)),
+    btn('↶ Zurück', takeback),
+    btn('⇅', () => { board.flip(); evalBar.setOrientation(board.orientation); }),
+    btn('½ Remis', offerDraw),
+    btn('🏳️ Aufgeben', resign, 'danger'));
+
+  root.append(
+    header(`${bot.emoji} ${bot.name} (${bot.elo})`, { back: '#/' }),
+    h('main', { class: 'game-layout' },
+      h('div', { class: 'board-col' },
+        playerBar(`${bot.emoji} ${bot.name}`, `(${bot.elo})`, game.time ? clockTop : null),
+        h('div', { class: 'board-row' }, game.help ? evalBar.el : null, boardHost),
+        playerBar('🧑 Du', COLOR_NAME[userColor], game.time ? clockBottom : null),
+        controls),
+      h('div', { class: 'side-col' }, openingEl, statusEl, game.help ? coachEl : null, h('div', { class: 'card' }, moveList.el))));
+
+  function updateClocks() {
+    if (!game.time) return;
+    const top = botColor; const bottom = userColor;
+    clockTop.textContent = fmtTime(game.clocks[top]);
+    clockBottom.textContent = fmtTime(game.clocks[bottom]);
+    const turn = chess().turn();
+    clockTop.classList.toggle('running', turn === top && !game.result);
+    clockBottom.classList.toggle('running', turn === bottom && !game.result);
+    clockTop.classList.toggle('low', game.clocks[top] < 20000);
+    clockBottom.classList.toggle('low', game.clocks[bottom] < 20000);
+  }
+
+  function startClock() {
+    if (!game.time || clockTimer) return;
+    lastTick = Date.now();
+    clockTimer = setInterval(() => {
+      if (game.result || destroyed) return;
+      const now = Date.now();
+      const turn = chess().turn();
+      if (game.moves.length >= 1 || turn !== 'w') game.clocks[turn] -= now - lastTick;
+      lastTick = now;
+      if (game.clocks[turn] <= 0) {
+        game.clocks[turn] = 0;
+        finish(turn === userColor ? (botColor === 'w' ? '1-0' : '0-1') : (userColor === 'w' ? '1-0' : '0-1'), 'Zeit abgelaufen');
+      }
+      updateClocks();
+    }, 200);
+  }
+
+  function inBook() {
+    if (!line) return false;
+    if (game.moves.length >= line.moves.length) return false;
+    for (let i = 0; i < game.sans.length; i++) if (strip(game.sans[i]) !== strip(line.moves[i][0])) return false;
+    return true;
+  }
+  function bookMove() {
+    if (!inBook()) return null;
+    const [san, expl] = line.moves[game.sans.length];
+    const c = chess();
+    let m;
+    try { m = c.move(san); } catch { return null; }
+    return { uci: m.from + m.to + (m.promotion || ''), san: m.san, expl };
+  }
+
+  function redraw(shapes) {
+    const c = chess();
+    const last = game.moves.length ? [game.moves.at(-1).slice(0, 2), game.moves.at(-1).slice(2, 4)] : null;
+    board.set(c, { lastMove: last, interactive: game.result || thinking ? null : userColor, shapes: shapes || (hintState && hintState.fen === c.fen() && hintLevel > 0 ? hintState.shapes : []) });
+    moveList.render(game.sans.map((s, i) => ({ san: s, cls: game.cls?.[i] })));
+    const name = detectOpening(game.sans);
+    openingEl.innerHTML = '';
+    if (name) openingEl.append(h('span', {}, '📖 ' + name));
+    if (line) openingEl.append(h('span', { class: 'muted small' }, inBook() ? ` · Linie „${line.name}“: Zug ${game.sans.length + 1}/${line.moves.length}` : game.sans.length >= line.moves.length ? ' · Eröffnungslinie abgeschlossen ✔' : ' · Linie verlassen'));
+    statusEl.textContent = game.result ? resultText() : thinking ? `${bot.name} denkt nach …` : c.turn() === userColor ? 'Du bist am Zug' + (c.inCheck() ? ' – Schach!' : '') : '';
+    updateClocks();
+    renderCoach();
+  }
+
+  function resultText() {
+    const r = game.result;
+    const won = (r === '1-0' && userColor === 'w') || (r === '0-1' && userColor === 'b');
+    return `${r === '1/2-1/2' ? '½–½ Remis' : won ? '🏆 Du hast gewonnen' : 'Du hast verloren'} (${game.reason})`;
+  }
+
+  // ---- Coach ----
+  function renderCoach() {
+    if (!game.help) return;
+    coachEl.innerHTML = '';
+    const c = chess();
+    coachEl.append(h('div', { class: 'coach-head' }, h('b', {}, '🎓 Coach'),
+      h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: autoHint, onchange: (e) => { autoHint = e.target.checked; hintLevel = autoHint ? 2 : 0; redraw(); if (autoHint) showHint(false); } }), ' Tipps automatisch')));
+    if (lastFeedback) {
+      const fb = h('div', { class: 'coach-msg fb' }, lastFeedback.cls ? clsBadge(lastFeedback.cls) : null, ' ',
+        h('span', { html: lastFeedback.html }));
+      if (lastFeedback.canUndo && !game.result) fb.append(h('div', {}, h('button', { class: 'btn small', onclick: takeback }, '↶ Zug zurücknehmen und besser spielen')));
+      coachEl.append(fb);
+    }
+    if (botNote) coachEl.append(h('div', { class: 'coach-msg opp', html: botNote }));
+    if (game.result) {
+      coachEl.append(h('div', { class: 'coach-msg' }, 'Die Partie ist beendet. Lass sie analysieren, um alle Fehler und bessere Züge zu sehen.'));
+      return;
+    }
+    if (c.turn() !== userColor || thinking) return;
+    if (hintState && hintState.fen === c.fen() && hintLevel > 0) {
+      coachEl.append(h('div', { class: 'coach-msg hint', html: hintLevel === 1 ? hintState.html1 : hintState.html }));
+      if (hintLevel === 1) coachEl.append(h('button', { class: 'btn small', onclick: () => { hintLevel = 2; redraw(); } }, 'Ganzen Zug zeigen'));
+    } else if (hintState?.loading) {
+      coachEl.append(h('div', { class: 'coach-msg hint muted' }, 'Coach analysiert die Stellung …'));
+    } else if (!autoHint) {
+      coachEl.append(h('button', { class: 'btn small', onclick: () => showHint(true) }, '💡 Tipp anzeigen'));
+    }
+  }
+
+  async function cachedEval(fen, depth = 13, multipv = 3) {
+    const k = fen + '|' + depth + '|' + multipv;
+    if (evalCache.has(k)) return evalCache.get(k);
+    const e = await evalPosition(fen, { depth, multipv });
+    if (e) evalCache.set(k, e);
+    return e;
+  }
+
+  async function showHint(manual) {
+    const c = chess();
+    if (game.result || c.turn() !== userColor) return;
+    if (manual) { game.hintsUsed++; hintLevel = game.help ? (hintLevel >= 1 ? 2 : 1) : 2; if (!game.help) hintLevel = 2; }
+    const fen = c.fen();
+    const bm = bookMove();
+    if (bm) {
+      hintState = {
+        fen,
+        html1: `Buchzug der Eröffnung: Ziehe mit ${PIECE_ACC[c.get(bm.uci.slice(0, 2)).type]} von ${bm.uci.slice(0, 2)}.`,
+        html: `📖 <b>Buchzug: ${sanDe(bm.san)}</b><br>${bm.expl}`,
+        shapes: [arrow(bm.uci, 'blue')],
+      };
+      if (!game.help) toast(`Buchzug: ${sanDe(bm.san)}`);
+      redraw();
+      return;
+    }
+    hintState = { fen, loading: true };
+    renderCoach();
+    const e = await cachedEval(fen);
+    if (destroyed || !e || chess().fen() !== fen) return;
+    if (game.help) evalBar.set(e.score);
+    const best = e.lines[0];
+    if (!best) return;
+    const san = sanDe(uciToSan(fen, best.pv[0]));
+    const reasons = describeMove(fen, best.pv[0]);
+    const alt = e.lines.slice(1).filter((l) => Math.abs(winDiff(l.score, best.score)) < 8).map((l) => sanDe(uciToSan(fen, l.pv[0])));
+    const piece = c.get(best.pv[0].slice(0, 2));
+    hintState = {
+      fen,
+      html1: `Tipp: Schau dir ${PIECE_ACC[piece.type]} auf ${best.pv[0].slice(0, 2)} an.${threatText(c)}`,
+      html: `⭐ <b>Bester Zug: ${san}</b> (${formatScore(best.score)})<br>${reasons.length ? 'Warum? ' + sentence(reasons) : 'Verbessert die Stellung laut Engine am meisten.'}`
+        + `<br><span class="muted">Plan: ${pvToSan(fen, best.pv, 6)}</span>`
+        + (alt.length ? `<br><span class="muted">Ebenfalls gut: ${alt.join(', ')}</span>` : '')
+        + threatText(c),
+      shapes: [arrow(best.pv[0], 'green'), ...e.lines.slice(1, 2).map((l) => arrow(l.pv[0], 'paleGreen'))],
+    };
+    if (!game.help) toast(`Tipp: ${san}`);
+    redraw();
+  }
+
+  function winDiff(a, b) {
+    const f = (s) => (s.mate !== undefined ? (s.mate > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * s.cp)) - 1));
+    return f(a) - f(b);
+  }
+
+  function threatText(c) {
+    const hang = [];
+    for (const row of c.board()) for (const p of row) if (p && p.color === userColor && p.type !== 'p' && isHanging(c, p.square)) hang.push(p);
+    if (!hang.length) return '';
+    return `<br>⚠️ Achtung: ${hang.map((p) => `${PIECE_ACC[p.type]} auf ${p.square}`).join(', ')} ${hang.length > 1 ? 'sind' : 'ist'} bedroht!`;
+  }
+
+  // ---- Züge ----
+  function applyMove(uci) {
+    const c = chess();
+    const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    const mover = m.color;
+    game.moves.push(uci);
+    game.sans.push(m.san);
+    if (game.time) game.clocks[mover] += game.time.inc;
+    playMoveSound(m);
+    store.saveCurrentGame(game);
+    return { c, m };
+  }
+
+  async function onUserMove({ from, to, promotion }) {
+    const c = chess();
+    let m;
+    try { m = c.move({ from, to, promotion }); } catch { redraw(); return; }
+    const uci = m.from + m.to + (m.promotion || '');
+    const fenBefore = chess().fen();
+    const wasBook = bookMove();
+    applyMove(uci);
+    startClock();
+    hintState = null;
+    hintLevel = autoHint ? 2 : 0;
+    botNote = null;
+    lastFeedback = null;
+    if (checkEnd()) return;
+    if (game.help) {
+      if (wasBook) {
+        if (wasBook.uci === uci) lastFeedback = { cls: 'book', html: `Richtig, <b>${sanDe(m.san)}</b> ist der Buchzug. ${wasBook.expl}` };
+        else lastFeedback = { cls: null, html: `Du hast die Eröffnungslinie verlassen. Buchzug wäre <b>${sanDe(wasBook.san)}</b> gewesen: ${wasBook.expl}`, canUndo: true };
+      }
+      redraw();
+      evaluateUserMove(fenBefore, uci, wasBook, game.moves.length - 1);
+    }
+    botTurn();
+  }
+
+  async function evaluateUserMove(fenBefore, uci, wasBook, idx) {
+    const before = await cachedEval(fenBefore);
+    const c = new Chess(fenBefore); c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    const after = await cachedEval(c.fen());
+    if (destroyed || !before || !after) return;
+    const sansSoFar = game.sans.slice(0, idx + 1);
+    if (game.moves[idx] !== uci) return; // wurde zurückgenommen
+    const cl = classifyMove({ fenBefore, uci, before, after, sans: sansSoFar, index: idx });
+    game.cls = game.cls || [];
+    game.cls[idx] = cl.cls;
+    evalBar.set(after.score);
+    if (!(wasBook && wasBook.uci === uci)) {
+      const mv = { ...cl, fenBefore, fenAfter: c.fen(), uci, san: game.sans[idx], before, after };
+      const bad = ['inaccuracy', 'mistake', 'blunder', 'miss'].includes(cl.cls);
+      const prefix = wasBook && !bad ? `Du hast die Eröffnungslinie verlassen (Buchzug: <b>${sanDe(wasBook.san)}</b>). Dein Zug ist aber in Ordnung. ` : wasBook ? `Buchzug wäre <b>${sanDe(wasBook.san)}</b> gewesen. ` : '';
+      lastFeedback = { cls: cl.cls, html: `<b>${CLS[cl.cls].label}.</b> ` + prefix + explainMove(mv), canUndo: bad };
+      if (bad) sound.bad();
+    }
+    store.saveCurrentGame(game);
+    if (!destroyed) renderCoach();
+  }
+
+  async function botTurn() {
+    const c = chess();
+    if (game.result || c.turn() !== botColor) return;
+    thinking = true;
+    redraw();
+    const t0 = Date.now();
+    const bm = bookMove();
+    let uci;
+    if (bm) {
+      uci = bm.uci;
+      await new Promise((r) => setTimeout(r, 500));
+    } else {
+      uci = await botMove(bot, game.startFen, game.moves);
+      const minDelay = 350 + Math.random() * 400;
+      if (Date.now() - t0 < minDelay) await new Promise((r) => setTimeout(r, minDelay - (Date.now() - t0)));
+    }
+    if (destroyed || !uci) { thinking = false; return; }
+    if (chess().fen() !== c.fen()) { thinking = false; return; } // zwischenzeitlich zurückgenommen
+    const fenBefore = c.fen();
+    const { m } = applyMove(uci);
+    thinking = false;
+    if (game.help) {
+      if (bm) botNote = `🤖 ${bot.name} spielt den Buchzug <b>${sanDe(m.san)}</b>: ${bm.expl}`;
+      else {
+        const r = describeMove(fenBefore, uci);
+        botNote = `🤖 ${bot.name} spielt <b>${sanDe(m.san)}</b>${r.length ? ': ' + sentence(r, 2).replace(/^./, (x) => x.toLowerCase()) : '.'}`;
+      }
+    }
+    if (checkEnd()) return;
+    redraw();
+    if (game.help && autoHint) showHint(false);
+  }
+
+  function checkEnd() {
+    const c = chess();
+    if (!c.isGameOver()) return false;
+    if (c.isCheckmate()) finish(c.turn() === 'w' ? '0-1' : '1-0', 'Schachmatt');
+    else if (c.isStalemate()) finish('1/2-1/2', 'Patt');
+    else if (c.isThreefoldRepetition()) finish('1/2-1/2', 'dreifache Stellungswiederholung');
+    else if (c.isInsufficientMaterial()) finish('1/2-1/2', 'ungenügendes Material');
+    else finish('1/2-1/2', '50-Züge-Regel');
+    return true;
+  }
+
+  async function finish(result, reason) {
+    if (game.result) return;
+    game.result = result; game.reason = reason; game.endedAt = Date.now();
+    thinking = false;
+    clearInterval(clockTimer);
+    engine.cancelAll();
+    store.saveGame({ ...game, opening: detectOpening(game.sans) });
+    store.clearCurrentGame();
+    store.logActivity('game');
+    sound.end();
+    redraw();
+    const v = await modal('Partie beendet', `<p style="font-size:1.2em">${resultText()}</p><p>Lass die Partie jetzt analysieren: Du siehst jeden Fehler, den besseren Zug und warum er besser ist.</p>`,
+      [{ label: '🔍 Analysieren', value: 'review', class: 'primary' }, { label: 'Neue Partie', value: 'new' }, { label: 'Schließen', value: null }]);
+    if (v === 'review') location.hash = `#/review/${game.id}`;
+    else if (v === 'new') location.hash = '#/play';
+  }
+
+  function takeback() {
+    if (game.result) return;
+    engine.cancelAll();
+    thinking = false;
+    // bis zum letzten eigenen Zug zurück
+    let n = 0;
+    const c = chess();
+    if (c.turn() === userColor && game.moves.length >= 2) n = 2;
+    else if (c.turn() !== userColor && game.moves.length >= 1) n = 1;
+    if (!n) return;
+    game.moves.splice(-n); game.sans.splice(-n);
+    if (game.cls) game.cls.length = Math.min(game.cls.length, game.moves.length);
+    game.takebacks++;
+    lastFeedback = null; botNote = null; hintState = null;
+    store.saveCurrentGame(game);
+    redraw();
+    if (chess().turn() !== userColor) botTurn();
+    else if (game.help && autoHint) showHint(false);
+  }
+
+  async function offerDraw() {
+    if (game.result) return;
+    if (game.moves.length < 20) { toast(`${bot.name} lehnt ab – die Partie hat gerade erst begonnen.`); return; }
+    const e = await cachedEval(chess().fen(), 12, 1);
+    if (!e) return;
+    const botWin = botColor === 'w' ? e.score : { ...e.score, cp: -(e.score.cp ?? 0), mate: e.score.mate !== undefined ? -e.score.mate : undefined };
+    const cp = botWin.mate !== undefined ? (botWin.mate > 0 ? 9999 : -9999) : botWin.cp;
+    if (cp <= 30) finish('1/2-1/2', 'Remis vereinbart');
+    else toast(`${bot.name} lehnt das Remis ab.`);
+  }
+
+  async function resign() {
+    if (game.result) return;
+    const v = await modal('Aufgeben?', 'Möchtest du die Partie wirklich aufgeben?', [{ label: 'Aufgeben', value: true, class: 'danger' }, { label: 'Weiterspielen', value: false }]);
+    if (v) finish(userColor === 'w' ? '0-1' : '1-0', 'Aufgabe');
+  }
+
+  // Start
+  hintLevel = autoHint ? 2 : 0;
+  redraw();
+  if (game.time && game.moves.length) startClock();
+  if (chess().turn() === botColor) botTurn();
+  else if (game.help && autoHint) showHint(false);
+
+  return () => { destroyed = true; clearInterval(clockTimer); engine.cancelAll(); board.destroy(); };
+}

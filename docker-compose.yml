@@ -1,0 +1,10 @@
+# Start:  docker compose up -d --build
+# Danach: http://<server-ip>:8088
+services:
+  schachtrainer:
+    build: .
+    image: schachtrainer:latest
+    container_name: schachtrainer
+    ports:
+      - "8088:80"
+    restart: unless-stopped

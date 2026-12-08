@@ -1,0 +1,4 @@
+node_modules
+.git
+tools
+data/*.part.json
