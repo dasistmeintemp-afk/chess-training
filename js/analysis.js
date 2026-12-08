@@ -21,11 +21,11 @@ function terminalScore(ch) {
 }
 
 /** Analysiert eine Stellung (Weiß-Sicht-Scores). */
-export async function evalPosition(fen, { depth = 15, multipv = 2, onInfo } = {}) {
+export async function evalPosition(fen, { depth = 15, multipv = 2, onInfo, engine } = {}) {
   const ch = new Chess(fen);
   const t = terminalScore(ch);
   if (t) return { score: t, lines: [], best: null, terminal: true };
-  const r = await getEngine().analyse({ fen, depth, multipv, onInfo });
+  const r = await (engine || getEngine()).analyse({ fen, depth, multipv, onInfo });
   if (!r) return null;
   return { score: r.lines[0]?.score || { cp: 0 }, lines: r.lines, best: r.bestmove, terminal: false };
 }

@@ -105,6 +105,8 @@ export function renderGame(root) {
   const userColor = game.userColor;
   const botColor = userColor === 'w' ? 'b' : 'w';
   const engine = getEngine();
+  const coachEngine = game.help ? getEngine('coach') : engine;
+  const stopEngines = () => { engine.cancelAll(); if (coachEngine !== engine) coachEngine.cancelAll(); };
   const evalCache = new Map();
   let destroyed = false;
   let thinking = false;
@@ -265,7 +267,7 @@ export function renderGame(root) {
   async function cachedEval(fen, depth = 13, multipv = 3) {
     const k = fen + '|' + depth + '|' + multipv;
     if (evalCache.has(k)) return evalCache.get(k);
-    const e = await evalPosition(fen, { depth, multipv });
+    const e = await evalPosition(fen, { depth, multipv, engine: coachEngine });
     if (e) evalCache.set(k, e);
     return e;
   }
@@ -432,7 +434,7 @@ export function renderGame(root) {
     game.result = result; game.reason = reason; game.endedAt = Date.now();
     thinking = false;
     clearInterval(clockTimer);
-    engine.cancelAll();
+    stopEngines();
     const won = (result === '1-0' && userColor === 'w') || (result === '0-1' && userColor === 'b');
     const draw = result === '1/2-1/2';
     // Gewertete Partie: eigene Elo anpassen (Partien mit weniger als 2 eigenen Zügen zählen nicht)
@@ -456,7 +458,7 @@ export function renderGame(root) {
 
   function takeback() {
     if (game.result) return;
-    engine.cancelAll();
+    stopEngines();
     thinking = false;
     // bis zum letzten eigenen Zug zurück
     let n = 0;
@@ -498,5 +500,5 @@ export function renderGame(root) {
   if (chess().turn() === botColor) botTurn();
   else if (game.help && autoHint) showHint(false);
 
-  return () => { destroyed = true; clearInterval(clockTimer); engine.cancelAll(); board.destroy(); };
+  return () => { destroyed = true; clearInterval(clockTimer); stopEngines(); board.destroy(); };
 }

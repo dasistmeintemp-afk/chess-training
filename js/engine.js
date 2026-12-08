@@ -28,8 +28,9 @@ export function toWhite(score, turn) {
 }
 
 export class Engine {
-  constructor(url = 'engine/stockfish.js') {
+  constructor(url = 'engine/stockfish.js', hash = 32) {
     this.url = url;
+    this.hash = hash;
     this.listeners = new Set();
     this.queue = Promise.resolve();
     this.current = null;
@@ -48,7 +49,7 @@ export class Engine {
     return (async () => {
       this.send('uci');
       await this.waitFor((l) => l === 'uciok');
-      this.send('setoption name Hash value 32');
+      this.send(`setoption name Hash value ${this.hash}`);
       await this.isready();
     })();
   }
@@ -140,10 +141,12 @@ export class Engine {
   }
 }
 
-let shared = null;
-export function getEngine() {
-  if (!shared) shared = new Engine();
-  return shared;
+// Mehrere unabhängige Engines (je ein Web Worker = eigener Prozessorkern):
+// 'main' für Gegner und Analysen, 'coach' für die Bewertungen im Coach-Modus.
+const pool = {};
+export function getEngine(name = 'main') {
+  if (!pool[name]) pool[name] = new Engine('engine/stockfish.js', name === 'main' ? 32 : 16);
+  return pool[name];
 }
 
 // ---------- Bewertungs-Hilfen ----------
