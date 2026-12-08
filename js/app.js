@@ -9,6 +9,7 @@ import { renderEndgameList, renderEndgame } from './views/endgames.js';
 import { renderAnalysisBoard } from './views/analysisBoard.js';
 import { renderLessonList, renderLesson } from './views/lessons.js';
 import { renderThreats } from './views/threats.js';
+import { renderClassicsList, renderClassic } from './views/classics.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme } from './ui.js';
 import { initStorage } from './storage.js';
@@ -24,6 +25,8 @@ const routes = [
   [/^train$/, renderTraining, 'train', true],
   [/^lessons$/, renderLessonList, 'train', true],
   [/^threats$/, renderThreats, 'train', false],
+  [/^classics$/, renderClassicsList, 'train', true],
+  [/^classic\/(.+)$/, renderClassic, 'train', false],
   [/^lesson\/(.+)$/, renderLesson, 'train', false],
   [/^mistakes(?:\/(\w+))?$/, (r, m) => renderMistakes(r, m || null), 'train', false],
   [/^openings$/, renderOpeningList, 'train', true],

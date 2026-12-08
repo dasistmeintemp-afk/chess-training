@@ -451,3 +451,8 @@ body.no-tabs .toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .coach-msg.threat { background: linear-gradient(0deg, rgba(122,199,79,.08), rgba(122,199,79,.08)), var(--surface2); }
 .coach-msg.threat.danger { background: var(--danger-soft); }
 .defense-box { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); animation: fadeUp .3s var(--ease); }
+
+/* Meisterpartien */
+.note { background: var(--surface2); border-left: 3px solid var(--gold); border-radius: 10px; padding: 8px 10px; margin: 6px 0; animation: fadeUp .3s var(--ease); }
+.guess-score { font-weight: 700; color: var(--text2); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.guess-fb { animation: fadeUp .3s var(--ease); }
