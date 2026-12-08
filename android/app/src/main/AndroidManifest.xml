@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keine Berechtigungen: die App lädt alles aus den eigenen Assets und braucht kein Internet. -->
+<!-- Keine Internet-Berechtigung: die App lädt alles aus den eigenen Assets. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Für navigator.vibrate() (Haptik bei Zügen); wird ohne Nachfrage erteilt. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:allowBackup="true"

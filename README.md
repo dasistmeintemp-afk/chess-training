@@ -19,7 +19,7 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 | **♚ Endspiel-Training** | 12 Lehrstellungen (Damen-/Turmmatt, Opposition, Lucena, Philidor, Läufer+Springer …) gegen volle Engine-Stärke. |
 | **🔬 Analysebrett** | Freies Brett mit Live-Engine (3 Varianten), FEN/PGN-Import, Eröffnungserkennung. |
 | **📈 Statistik** | Bilanz, Genauigkeit pro Partie, Verlauf der Puzzle-Wertung, Verteilung deiner Zugqualität, Bilanz pro Gegner, Tages-Serie. |
-| **Sonstiges** | Deutsche Notation (S, L, T, D, K), 4 Brettfarben, Töne, Backup-Export/-Import, alle Daten bleiben auf dem Gerät. |
+| **Sonstiges** | Modernes Design mit Hell-/Dunkel-Modus, Tab-Leiste und flüssigen Übergängen, Vibration bei Zügen (Android), deutsche Notation (S, L, T, D, K), 5 Brettfarben, Töne, Backup-Export/-Import, alle Daten bleiben auf dem Gerät. |
 
 ## Installation
 

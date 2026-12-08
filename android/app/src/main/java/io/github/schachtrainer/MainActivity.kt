@@ -60,7 +60,7 @@ class MainActivity : Activity() {
             displayZoomControls = false
             mediaPlaybackRequiresUserGesture = false
         }
-        webView.setBackgroundColor(0xFF262421.toInt())
+        webView.setBackgroundColor(0xFF15171A.toInt())
         webView.webChromeClient = WebChromeClient() // alert()/confirm() der Web-App anzeigen
         webView.webViewClient = object : WebViewClientCompat() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
