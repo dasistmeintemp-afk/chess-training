@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keine Internet-Berechtigung: die App lädt alles aus den eigenen Assets. -->
+<!-- Die App lädt alles aus den eigenen Assets und läuft offline. Internet wird nur
+     für die Update-Prüfung bei GitHub-Releases gebraucht (AppUpdater). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Für navigator.vibrate() (Haptik bei Zügen); wird ohne Nachfrage erteilt. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Selbst-Update: Release-Abfrage und Download der neuen APK, dann Installation. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -24,5 +28,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".InstallResultReceiver"
+            android:exported="false" />
     </application>
 </manifest>

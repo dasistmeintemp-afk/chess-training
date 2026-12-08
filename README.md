@@ -91,8 +91,8 @@ Tipp: In den Einstellungen gibt es „Backup exportieren“, um Partien und Fort
 ## Android-App (APK)
 
 Statt der PWA gibt es auch eine echte Android-App. Sie enthält die komplette Web-App
-samt Stockfish und läuft **ohne Server und ohne Internet** (sie hat nicht einmal die
-Internet-Berechtigung). Alle Partien und Fortschritte bleiben auf dem Handy.
+samt Stockfish und läuft **ohne Server und ohne Internet**. Alle Partien und Fortschritte
+bleiben auf dem Handy; Internet wird nur für die Update-Prüfung genutzt.
 
 **Installieren:**
 
@@ -100,8 +100,20 @@ Internet-Berechtigung). Alle Partien und Fortschritte bleiben auf dem Handy.
    öffnen und `schachtrainer.apk` herunterladen.
 2. Antippen und installieren (beim ersten Mal „Installation aus unbekannten Quellen“
    für den Browser bzw. die Dateien-App erlauben).
-3. Updates genauso: neue APK drüber installieren – die Daten bleiben erhalten, weil jede
-   Version mit demselben Schlüssel signiert ist.
+3. Fertig. Um Updates kümmert sich die App ab jetzt selbst (siehe unten).
+
+**Automatische Updates:** Beim Start schaut die App (höchstens alle 6 Stunden) auf GitHub
+nach, ob es ein neueres Release gibt, und bietet es mit „Jetzt aktualisieren“ an. Sie lädt
+dann `schachtrainer.apk` herunter und installiert sie; Partien und Fortschritt bleiben
+erhalten, weil jede Version mit demselben Schlüssel signiert ist.
+
+- Beim **ersten** Update fragt Android einmalig, ob die App Apps installieren darf
+  („Aus dieser Quelle zulassen“), und lässt das Update bestätigen.
+- Ab Android 12 laufen spätere Updates danach meist ohne weitere Rückfrage durch.
+- Ohne Internet startet die App ganz normal; die Prüfung wird einfach übersprungen.
+  Es werden keine Spieldaten übertragen – nur die Abfrage des neuesten Releases.
+- „Später“ verschiebt die Erinnerung um 6 Stunden. Manuell geht es weiterhin über die
+  Release-Seite.
 
 Hinweis: Die APK hat ihren eigenen Speicher. Partien aus der Browser-/PWA-Version
 überträgst du mit „Backup exportieren“ und in der App „Backup importieren“.

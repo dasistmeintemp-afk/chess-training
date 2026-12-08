@@ -28,6 +28,7 @@ import java.io.ByteArrayInputStream
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
+    private val updater by lazy { AppUpdater(this) }
 
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
@@ -80,6 +81,9 @@ class MainActivity : Activity() {
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(START_URL)
         }
+
+        // Nach neuer Version auf GitHub schauen (nur diese Abfrage braucht Internet).
+        if (savedInstanceState == null) updater.checkInBackground()
     }
 
     /**
@@ -111,6 +115,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        updater.onResume()
     }
 
     override fun onPause() {

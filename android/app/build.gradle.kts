@@ -17,6 +17,13 @@ android {
         // CI übergibt steigende Nummern, damit neue APKs über alte installiert werden.
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "1.0.0"
+        // Repository, dessen Releases die App auf Updates prüft (in CI: das eigene Repo).
+        val updateRepo = System.getenv("GITHUB_REPOSITORY") ?: "dasistmeintemp-afk/chess-training"
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {
