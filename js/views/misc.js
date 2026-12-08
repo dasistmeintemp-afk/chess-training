@@ -15,6 +15,7 @@ export function renderHome(root) {
   const due = dueMistakes().length;
   const ps = store.puzzleState();
   const streak = store.streak();
+  const pr = store.playerRating();
   const games = store.games().filter((g) => !g.imported);
   const hour = new Date().getHours();
   const greet = hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Hallo' : 'Guten Abend';
@@ -38,7 +39,7 @@ export function renderHome(root) {
       h('div', { class: 'stat-row' },
         h('div', { class: 'stat' }, icon('flame', 20), h('b', {}, streak), h('span', {}, 'Tage Serie')),
         h('div', { class: 'stat' }, icon('puzzle', 20), h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung')),
-        h('div', { class: 'stat' }, icon('knight', 20), h('b', {}, games.length), h('span', {}, 'Partien'))),
+        h('div', { class: 'stat' }, icon('trophy', 20), h('b', {}, pr.games ? pr.r : '–'), h('span', {}, pr.games ? (pr.games < 10 ? 'Elo (vorläufig)' : 'Deine Elo') : 'Elo: gewertet spielen'))),
       h('div', { class: 'section-title' }, 'Trainieren'),
       h('div', { class: 'tiles' },
         tile('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer, 250–3200 Elo, mit Coach'),
@@ -85,7 +86,7 @@ export function renderGames(root) {
         h('a', { href: `#/review/${g.id}`, class: 'grow' },
           h('div', {}, h('b', {}, g.imported ? 'Importierte Partie' : `vs. ${bot.name} (${bot.elo})`), g.help ? h('span', { class: 'muted small' }, ' · Coach') : ''),
           h('div', { class: 'muted small' }, `${fmtDate(g.startedAt)} · ${COLOR_NAME[g.userColor]} · ${Math.ceil(g.moves.length / 2)} Züge${g.reason ? ' · ' + g.reason : ''}`),
-          h('div', { class: 'muted small' }, g.opening || '')),
+          h('div', { class: 'muted small' }, g.opening || '', g.ratingChange != null ? h('span', { class: 'rc ' + (g.ratingChange >= 0 ? 'up' : 'down') }, ` · ${g.ratingChange >= 0 ? '+' : ''}${g.ratingChange} Elo`) : null)),
         acc != null ? h('b', { style: { color: accColor(acc) } }, acc.toFixed(0) + '%') : h('span', { class: 'muted small' }, 'neu'),
         h('button', {
           class: 'icon-btn', 'aria-label': 'Löschen',
@@ -178,6 +179,8 @@ export function renderStats(root) {
   const accPts = analysed.map((g) => ({ v: g.analysis.accuracy[g.userColor] ?? 0, label: `${fmtDate(g.startedAt)} vs. ${getBot(g.botId).name}` }));
   const avgAcc = accPts.length ? accPts.reduce((a, b) => a + b.v, 0) / accPts.length : null;
   const ratingPts = ps.history.slice(-60).map((x) => ({ v: x.r, label: fmtDate(x.t) }));
+  const pr = store.playerRating();
+  const eloPts = pr.history.slice(-60).map((x) => ({ v: x.r, label: fmtDate(x.t) }));
   const cls = {};
   for (const g of analysed) for (const [k, v] of Object.entries(countClasses(g.analysis.moves, g.userColor))) cls[k] = (cls[k] || 0) + v;
   const totalMoves = Object.values(cls).reduce((a, b) => a + b, 0) || 1;
@@ -192,7 +195,9 @@ export function renderStats(root) {
         h('div', { class: 'stat' }, icon('trophy', 20), h('b', {}, `${w}/${d}/${l}`), h('span', {}, 'S / R / N')),
         h('div', { class: 'stat' }, icon('target', 20), h('b', {}, avgAcc != null ? avgAcc.toFixed(1) : '–'), h('span', {}, 'Ø Genauigkeit')),
         h('div', { class: 'stat' }, icon('puzzle', 20), h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung'))),
-      h('section', { class: 'card', style: { marginTop: '12px' } }, h('h3', {}, 'Genauigkeit pro Partie'), lineChart(accPts, { min: 0, max: 100, label: 'Genauigkeit je Partie' })),
+      h('section', { class: 'card', style: { marginTop: '12px' } }, h('h3', {}, icon('trophy', 18), `Deine Elo: ${pr.games ? pr.r : '–'}`),
+        pr.games ? lineChart([{ v: 800, label: 'Start' }, ...eloPts], { label: 'Verlauf deiner Elo' }) : h('p', { class: 'muted small' }, 'Spiele „gewertete Partien“ (ohne Tipps und Zurücknehmen), damit die App deine Spielstärke berechnet. Der Gegner „Mitwachsend“ passt sich automatisch an.')),
+      h('section', { class: 'card' }, h('h3', {}, 'Genauigkeit pro Partie'), lineChart(accPts, { min: 0, max: 100, label: 'Genauigkeit je Partie' })),
       h('section', { class: 'card' }, h('h3', {}, 'Puzzle-Wertung'), lineChart(ratingPts, { label: 'Verlauf der Puzzle-Wertung' })),
       weaknessCard(analysed),
       h('section', { class: 'card' }, h('h3', {}, 'Deine Zugqualität'), bars),

@@ -89,6 +89,7 @@ export const DEFAULT_SETTINGS = {
   lastColor: 'w',
   lastTime: 'none',
   lastHelp: true,
+  lastRated: false,
   lastOpening: '',
 };
 
@@ -106,6 +107,22 @@ export const store = {
     persistGames(packed);
   },
   deleteGame(id) { gamesCache = gamesCache.filter((g) => g.id !== id); persistGames(null, id); },
+
+  // Eigene Spielstärke aus gewerteten Partien
+  playerRating() { return load('rating', { r: 800, games: 0, history: [] }); },
+  /** Wertung nach einer gewerteten Partie anpassen. score: 1 / 0.5 / 0. Gibt die Änderung zurück. */
+  updatePlayerRating(oppElo, score, gameId) {
+    const st = this.playerRating();
+    const k = st.games < 10 ? 48 : st.games < 30 ? 32 : 20; // anfangs schneller einpendeln
+    const exp = 1 / (1 + Math.pow(10, (oppElo - st.r) / 400));
+    const delta = Math.round(k * (score - exp));
+    st.r = Math.max(100, st.r + delta);
+    st.games++;
+    st.history.push({ t: Date.now(), r: st.r, g: gameId });
+    st.history = st.history.slice(-500);
+    save('rating', st);
+    return { delta, rating: st.r };
+  },
 
   // Puzzles: Wertung + gelöste IDs
   puzzleState() { return load('puzzles', { rating: 800, rd: 300, history: [], done: {}, streak: 0, best: 0 }); },

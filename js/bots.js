@@ -17,7 +17,22 @@ export const BOTS = [
   { id: 'b12', name: 'Stockfish', elo: 3200, emoji: '🤖', desc: 'Volle Engine-Stärke. Viel Glück!', movetime: 1500 },
 ];
 
-export const getBot = (id) => BOTS.find((b) => b.id === id) || BOTS[4];
+/**
+ * Mitwachsender Gegner: Spielstärke = deine aktuelle Wertung.
+ * Kodiert als Id "adaptive:<elo>", damit gespeicherte Partien die damalige Stärke behalten.
+ */
+export function adaptiveBot(elo) {
+  const e = Math.max(250, Math.min(3000, Math.round(elo / 10) * 10));
+  // unter ~1350 die passende schwache Konfiguration nehmen, darüber UCI_Elo direkt
+  const base = e >= 1350 ? { uciElo: Math.min(3190, e), movetime: 300 + Math.round((e - 1350) / 3) }
+    : (() => { const { id, name, emoji, desc, elo: _, ...cfg } = BOTS.filter((b) => b.elo <= e + 100 && !b.uciElo).at(-1) || BOTS[0]; return cfg; })();
+  return { id: `adaptive:${e}`, name: 'Mitwachsend', elo: e, emoji: '📈', desc: 'Passt sich deiner Wertung an und wird mit dir stärker.', adaptive: true, ...base };
+}
+
+export const getBot = (id) => {
+  if (typeof id === 'string' && id.startsWith('adaptive:')) return adaptiveBot(+id.slice(9));
+  return BOTS.find((b) => b.id === id) || BOTS[4];
+};
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 

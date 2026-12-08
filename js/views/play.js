@@ -3,7 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, CLS, clsBadge, PIECE_ACC, COLOR_NAME, icon, avatar, userAvatar, haptic } from '../ui.js';
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
-import { BOTS, getBot, botMove } from '../bots.js';
+import { BOTS, getBot, botMove, adaptiveBot } from '../bots.js';
 import { LINES, getLine, detectOpening, strip } from '../openings.js';
 import { store, uid } from '../storage.js';
 import { getEngine, formatScore } from '../engine.js';
@@ -22,13 +22,16 @@ const TIMES = {
 // ---------------- Spiel-Einstellungen ----------------
 export function renderSetup(root) {
   const s = store.settings();
-  let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening;
+  let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening; let rated = s.lastRated;
+  const myRating = store.playerRating();
+  const adaptive = adaptiveBot(myRating.r);
 
   const botGrid = h('div', { class: 'bot-grid' });
   const drawBots = () => {
-    botGrid.replaceChildren(...BOTS.map((b) => h('button', { class: 'bot-card' + (b.id === bot ? ' active' : ''), onclick: () => { bot = b.id; haptic(6); drawBots(); } },
+    const isSel = (b) => (b.adaptive ? String(bot).startsWith('adaptive') : b.id === bot);
+    botGrid.replaceChildren(...[adaptive, ...BOTS].map((b) => h('button', { class: 'bot-card' + (isSel(b) ? ' active' : '') + (b.adaptive ? ' adaptive' : ''), onclick: () => { bot = b.adaptive ? 'adaptive' : b.id; haptic(6); drawBots(); } },
       avatar(b, true), h('div', { class: 'bot-name' }, b.name), h('div', { class: 'bot-elo' }, b.elo))));
-    const b = getBot(bot);
+    const b = bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive : getBot(bot);
     botDesc.replaceChildren(h('div', { class: 'bot-detail' }, avatar(b), h('div', {}, h('b', {}, `${b.name} · ${b.elo} Elo`), h('div', { class: 'muted small' }, b.desc))));
   };
   const botDesc = h('div');
@@ -52,6 +55,7 @@ export function renderSetup(root) {
   };
 
   const cur = store.currentGame();
+  let coachRow; let coachBox;
   root.append(
     header('Neue Partie', { back: null }),
     h('main', { class: 'page' },
@@ -64,20 +68,24 @@ export function renderSetup(root) {
         seg(Object.entries(TIMES).map(([k, v]) => [k, v.label]), () => time, (v) => { time = v; })),
       h('section', { class: 'card' }, h('h3', {}, icon('book', 18), 'Eröffnung üben (optional)'), openingSel, openingInfo),
       h('section', { class: 'card' },
-        h('label', { class: 'switch-row' },
+        coachRow = h('label', { class: 'switch-row' + (rated ? ' disabled' : '') },
           h('div', {}, h('b', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, icon('cap', 18), 'Mit Coach spielen'), h('div', { class: 'muted small' }, 'Zeigt dir den besten Zug mit Erklärung, bewertet jeden deiner Züge sofort und erlaubt Zurücknehmen.')),
-          h('input', { type: 'checkbox', checked: help, onchange: (e) => { help = e.target.checked; } }))),
+          coachBox = h('input', { type: 'checkbox', checked: help && !rated, disabled: rated, onchange: (e) => { help = e.target.checked; } })),
+        h('label', { class: 'switch-row' },
+          h('div', {}, h('b', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, icon('trophy', 18), 'Gewertete Partie'),
+            h('div', { class: 'muted small' }, `Ohne Tipps und Zurücknehmen – zählt für deine Elo (aktuell ${myRating.r}${myRating.games < 10 ? ', vorläufig' : ''}).`)),
+          h('input', { type: 'checkbox', checked: rated, onchange: (e) => { rated = e.target.checked; coachBox.disabled = rated; coachBox.checked = help && !rated; coachRow.classList.toggle('disabled', rated); } }))),
       h('button', {
         class: 'btn primary big',
         onclick: () => {
-          store.saveSettings({ ...store.settings(), lastBot: bot, lastColor: color, lastTime: time, lastHelp: help, lastOpening: opening });
+          store.saveSettings({ ...store.settings(), lastBot: bot === 'adaptive' || String(bot).startsWith('adaptive') ? 'adaptive' : bot, lastColor: color, lastTime: time, lastHelp: help, lastOpening: opening, lastRated: rated });
           const userColor = color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
           const t = TIMES[time];
           const game = {
-            id: uid(), startFen: new Chess().fen(), moves: [], sans: [], userColor, botId: bot,
+            id: uid(), startFen: new Chess().fen(), moves: [], sans: [], userColor, botId: bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive.id : bot, rated,
             time: t.base ? { base: t.base * 1000, inc: t.inc * 1000 } : null,
             clocks: t.base ? { w: t.base * 1000, b: t.base * 1000 } : null,
-            help, openingId: opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
+            help: help && !rated, openingId: opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
           };
           store.saveCurrentGame(game);
           location.hash = '#/game';
@@ -127,8 +135,8 @@ export function renderGame(root) {
 
   const btn = (ic, label, fn, cls = '') => h('button', { class: 'btn ' + cls, onclick: fn }, icon(ic, 20), h('span', {}, label));
   const controls = h('div', { class: 'controls' },
-    btn('bulb', 'Tipp', () => showHint(true)),
-    btn('undo', 'Zurück', takeback),
+    game.rated ? null : btn('bulb', 'Tipp', () => showHint(true)),
+    game.rated ? null : btn('undo', 'Zurück', takeback),
     btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }),
     btn('handshake', 'Remis', offerDraw),
     btn('flag', 'Aufgeben', resign, 'danger'));
@@ -136,7 +144,7 @@ export function renderGame(root) {
   const bottomBar = playerBar(userAvatar(true), 'Du', COLOR_NAME[userColor], game.time ? clockBottom : null);
 
   root.append(
-    header(`Partie gegen ${bot.name}`, { back: '#/' }),
+    header(`${game.rated ? 'Gewertet · ' : ''}Partie gegen ${bot.name}`, { back: '#/' }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' },
         topBar,
@@ -425,14 +433,21 @@ export function renderGame(root) {
     thinking = false;
     clearInterval(clockTimer);
     engine.cancelAll();
+    const won = (result === '1-0' && userColor === 'w') || (result === '0-1' && userColor === 'b');
+    const draw = result === '1/2-1/2';
+    // Gewertete Partie: eigene Elo anpassen (Partien mit weniger als 2 eigenen Zügen zählen nicht)
+    let ratingHtml = '';
+    if (game.rated && game.moves.length >= 3) {
+      const rc = store.updatePlayerRating(bot.elo, won ? 1 : draw ? 0.5 : 0, game.id);
+      game.ratingChange = rc.delta; game.ratingAfter = rc.rating;
+      ratingHtml = `<p class="center rating-change ${rc.delta >= 0 ? 'up' : 'down'}"><b>${rc.delta >= 0 ? '+' : ''}${rc.delta}</b> Elo · jetzt <b>${rc.rating}</b></p>`;
+    }
     store.saveGame({ ...game, opening: detectOpening(game.sans) });
     store.clearCurrentGame();
     store.logActivity('game');
     sound.end();
     redraw();
-    const won = (result === '1-0' && userColor === 'w') || (result === '0-1' && userColor === 'b');
-    const draw = result === '1/2-1/2';
-    const v = await modal(draw ? 'Remis' : won ? 'Gewonnen!' : 'Verloren', `<p class="center muted">${reason}</p><p class="center">Lass die Partie analysieren: Du siehst jeden Fehler, den besseren Zug und warum er besser ist.</p>`,
+    const v = await modal(draw ? 'Remis' : won ? 'Gewonnen!' : 'Verloren', `<p class="center muted">${reason}</p>${ratingHtml}<p class="center">Lass die Partie analysieren: Du siehst jeden Fehler, den besseren Zug und warum er besser ist.</p>`,
       [{ label: 'Analysieren', value: 'review', class: 'primary' }, { label: 'Neue Partie', value: 'new' }, { label: 'Schließen', value: null }],
       { icon: draw ? 'handshake' : won ? 'trophy' : 'flag', iconClass: draw ? 'g-grey' : won ? 'g-gold' : 'g-red' });
     if (v === 'review') location.hash = `#/review/${game.id}`;

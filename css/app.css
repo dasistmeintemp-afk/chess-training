@@ -397,3 +397,9 @@ body.no-tabs .toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .weak-row { display: grid; grid-template-columns: 1fr 90px 44px; align-items: center; gap: 8px; font-size: .9em; padding: 4px 2px; border-radius: 8px; }
 .weak-row .cls-bar div { background: var(--danger); }
 .weak-row b { text-align: right; font-variant-numeric: tabular-nums; }
+.switch-row.disabled { opacity: .45; pointer-events: none; }
+.bot-card.adaptive { background: linear-gradient(135deg, rgba(79,156,247,.16), rgba(122,199,79,.16)), var(--surface2); }
+.rating-change { font-size: 1.15em; }
+.rating-change.up b:first-child { color: var(--accent); }
+.rating-change.down b:first-child { color: var(--danger); }
+.rc.up { color: var(--accent); font-weight: 700; } .rc.down { color: var(--danger); font-weight: 700; }
