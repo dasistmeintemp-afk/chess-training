@@ -420,3 +420,9 @@ body.no-tabs .toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .var-tree .var { margin: 2px 0 2px 10px; padding-left: 8px; border-left: 2px solid var(--surface3); color: var(--text2); font-size: .95em; }
 .var-tree .var .mv { font-weight: 500; }
 .var-tree .mv, .movelist .mv { white-space: nowrap; }
+
+/* Puzzle-Erklärungen */
+.puzzle-expl { animation: fadeUp .3s var(--ease); }
+.puzzle-expl p { margin: .3em 0 .6em; font-size: .95em; }
+.sol-steps { margin: 4px 0 8px; padding-left: 20px; }
+.sol-steps li { margin: 4px 0; font-size: .95em; }

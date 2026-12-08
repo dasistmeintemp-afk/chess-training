@@ -4,7 +4,9 @@ import { Board, arrow } from '../board.js';
 import { h, icon, toast, sanDe, playMoveSound, sound, fmtTime } from '../ui.js';
 import { header } from '../components.js';
 import { store } from '../storage.js';
-import { uciToMove, pvToSan } from '../explain.js';
+import { uciToMove, pvToSan, explainSolution, explainWrongMove } from '../explain.js';
+import { evalPosition } from '../analysis.js';
+import { formatScore } from '../engine.js';
 
 let PUZZLES = null;
 export async function loadPuzzles() {
@@ -85,6 +87,8 @@ export function solveSequence({ board, fen, moves, onSolved, onFail, onStep }) {
       return pvToSan(ch.fen(), rest, 12);
     },
     hint: () => { board.setShapes([{ orig: moves[idx].slice(0, 2), brush: 'yellow' }]); },
+    get fen() { return ch.fen(); },
+    get expected() { return moves[idx]; },
     get userColor() { return userColor; },
   };
 }
@@ -104,6 +108,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   let current = null; let solver = null; let attemptCounted = false;
   let rush = null;
   const state = store.puzzleState();
+  let learn = !!state.learnMode;
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, {});
   const flash = (good) => { board.wrap.classList.remove('flash-good', 'flash-bad'); void board.wrap.offsetWidth; board.wrap.classList.add(good ? 'flash-good' : 'flash-bad'); setTimeout(() => board.wrap.classList.remove('flash-good', 'flash-bad'), 700); };
@@ -118,7 +123,9 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   root.append(header(mode === 'rush' ? 'Puzzle-Rush' : 'Taktik-Puzzles', { back: mode === 'rush' ? '#/train' : null }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, mode === 'rush' ? rushBar : null, h('div', { class: 'board-row' }, boardHost)),
-      h('div', { class: 'side-col' }, mode === 'rated' ? h('div', { class: 'card' }, ratingEl, themeSel) : null, info)));
+      h('div', { class: 'side-col' }, mode === 'rated' ? h('div', { class: 'card' }, ratingEl, themeSel,
+        h('label', { class: 'switch-row' }, h('div', {}, h('b', {}, 'Lernmodus'), h('div', { class: 'muted small' }, 'Ungewertet: Fehler werden erklärt, du darfst beliebig oft probieren.')),
+          h('input', { type: 'checkbox', checked: learn, onchange: (e) => { learn = e.target.checked; state.learnMode = learn; store.savePuzzleState(state); drawRating(); } }))) : null, info)));
 
   function drawRating() {
     ratingEl.innerHTML = '';
@@ -158,11 +165,13 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     const solveLen = Math.ceil((p.moves.length - 1) / 2);
     msg.innerHTML = `<span class="turn-dot ${userColor}"></span><b>${userColor === 'w' ? 'Weiß' : 'Schwarz'} am Zug</b>${p.themes.some((t) => t.startsWith('mateIn')) ? ` – <b>Matt in ${solveLen}</b>!` : ` – finde den besten Zug! <span class="muted">(${solveLen} ${solveLen > 1 ? 'Züge' : 'Zug'})</span>`}`;
     const btns = h('div', { class: 'row-btns' });
-    info.append(msg, mode === 'rated' ? h('div', { class: 'muted small' }, `Puzzle #${p.id} · Wertung ${p.rating}`) : null, btns);
+    const expl = h('div', { class: 'puzzle-expl' });
+    const showExplanation = () => { expl.innerHTML = `<div class="section-title" style="margin:12px 0 6px">Erklärung</div>${explainSolution(p.fen, p.moves)}`; };
+    info.append(msg, mode === 'rated' ? h('div', { class: 'muted small' }, `Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}`) : null, btns, expl);
     if (mode === 'rated') {
       btns.append(
         h('button', { class: 'btn small', onclick: () => { countAttempt(false); solver.hint(); } }, icon('bulb', 16), 'Hinweis'),
-        h('button', { class: 'btn small', onclick: () => { countAttempt(false); const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); } }, 'Lösung zeigen'),
+        h('button', { class: 'btn small', onclick: () => { countAttempt(false); const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, 'Lösung zeigen'),
         h('button', { class: 'btn small', onclick: next }, 'Überspringen'));
     }
     const showNext = () => {
@@ -182,12 +191,24 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         flash(true);
         msg.innerHTML = clean ? `<b style="color:var(--accent)">Gelöst!</b> ${d != null ? `(${d >= 0 ? '+' : ''}${d})` : ''}` : '<b style="color:var(--accent)">Gelöst</b> (mit Hilfe).';
         showNext();
+        showExplanation();
       },
       onFail: (m) => {
         if (mode === 'rush') {
           flash(false); rush.errors++; drawRush();
           if (rush.errors >= 3) { endRush(); return; }
           setTimeout(next, 700);
+          return;
+        }
+        // Warum war der Zug falsch? (Engine)
+        const failFen = solver.fen; const best = solver.expected;
+        expl.innerHTML = '<p class="muted">Prüfe deinen Zug …</p>';
+        explainWrongMove(failFen, m.from + m.to + (m.promotion || ''), best, (f) => evalPosition(f, { depth: 12, multipv: 1 }), formatScore)
+          .then((html) => { if (!destroyed && current === p) expl.innerHTML = html; });
+        if (learn) {
+          flash(false);
+          msg.innerHTML = `<b style="color:var(--danger)">${sanDe(m.san)}</b> funktioniert nicht – lies die Erklärung und versuch es nochmal.`;
+          setTimeout(() => { if (!destroyed && current === p) solver.retryFromCurrent(); }, 900);
           return;
         }
         const d = countAttempt(false);
@@ -198,14 +219,14 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         msg.innerHTML = `<b style="color:var(--danger)">${sanDe(m.san)}</b> ist nicht die Lösung. ${d != null ? `(${d})` : ''}`;
         btns.innerHTML = '';
         btns.append(h('button', { class: 'btn primary', onclick: () => { solver.retryFromCurrent(); msg.textContent = 'Versuch es nochmal!'; } }, 'Nochmal versuchen'),
-          h('button', { class: 'btn small', onclick: () => { const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); } }, 'Lösung zeigen'),
+          h('button', { class: 'btn small', onclick: () => { const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, 'Lösung zeigen'),
           h('button', { class: 'btn small', onclick: next }, 'Nächstes'));
       },
     });
   }
 
   function countAttempt(win) {
-    if (attemptCounted || mode !== 'rated') return null;
+    if (attemptCounted || mode !== 'rated' || learn) return null;
     attemptCounted = true;
     const d = updateRating(state, current.rating, win);
     state.done[current.id] = win ? 1 : 0;

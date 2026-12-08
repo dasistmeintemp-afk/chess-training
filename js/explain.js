@@ -3,6 +3,9 @@ import { Chess } from './vendor/chess.js';
 import { PIECE_NAME, PIECE_ACC, PIECE_VAL, sanDe } from './ui.js';
 
 const opp = (c) => (c === 'w' ? 'b' : 'w');
+// Relativpronomen und Nominativ passend zum Geschlecht (die Dame, der Turm …)
+const REL = (t) => (t === 'q' ? 'die' : 'der');
+export const NOM = { p: 'der Bauer', n: 'der Springer', b: 'der Läufer', r: 'der Turm', q: 'die Dame', k: 'der König' };
 const START_MINOR = { w: ['b1', 'g1', 'c1', 'f1'], b: ['b8', 'g8', 'c8', 'f8'] };
 const CENTER = ['d4', 'e4', 'd5', 'e5'];
 
@@ -95,7 +98,7 @@ export function describeMove(fen, uci) {
     // War die geschlagene Figur ungedeckt bzw. mehr wert?
     const before = new Chess(fen);
     const defended = before.attackers(m.to, opp(me)).length > 0;
-    if (!defended) r.push(`schlägt ${PIECE_ACC[m.captured]} auf ${m.to}, der ungedeckt war – Materialgewinn`);
+    if (!defended) r.push(`schlägt ${PIECE_ACC[m.captured]} auf ${m.to}, ${REL(m.captured)} ungedeckt war – Materialgewinn`);
     else if (capVal > PIECE_VAL[m.piece]) r.push(`schlägt ${PIECE_ACC[m.captured]} auf ${m.to} mit einer leichteren Figur – Materialgewinn`);
     else if (capVal === PIECE_VAL[m.piece]) r.push(`tauscht auf ${m.to} ab`);
     else r.push(`schlägt ${PIECE_ACC[m.captured]} auf ${m.to}`);
@@ -109,7 +112,7 @@ export function describeMove(fen, uci) {
     r.push(`Gabel: greift gleichzeitig ${names.join(' und ')} an`);
   } else if (targets.length === 1) {
     const p = targets[0];
-    r.push(`greift ${PIECE_ACC[p.type]} auf ${p.square} an${ch.attackers(p.square, p.color).length ? '' : ', der ungedeckt ist'}`);
+    r.push(`greift ${PIECE_ACC[p.type]} auf ${p.square} an${ch.attackers(p.square, p.color).length ? '' : `, ${REL(p.type)} ungedeckt ist`}`);
   }
   // Abzugsangriff: andere eigene Figuren greifen jetzt etwas Wertvolles an
   for (const row of ch.board()) for (const p of row) {
@@ -124,7 +127,7 @@ export function describeMove(fen, uci) {
   for (const sq of hangBefore) {
     if (sq === m.from) continue;
     const p = ch.get(sq);
-    if (p && p.color === me && !isHanging(ch, sq)) r.push(`deckt ${PIECE_ACC[p.type]} auf ${sq}, der vorher bedroht war`);
+    if (p && p.color === me && !isHanging(ch, sq)) r.push(`deckt ${PIECE_ACC[p.type]} auf ${sq}, ${REL(p.type)} vorher bedroht war`);
   }
   // Verteidigung: eigener Stein war mehrfach angegriffen als gedeckt -> jetzt ausreichend gedeckt
   {
@@ -136,7 +139,7 @@ export function describeMove(fen, uci) {
       const att = ch.attackers(p.square, opp(me)).length;
       const def = ch.attackers(p.square, me).length;
       if (attB > defB && def > defB && def >= att && !hangBefore.includes(p.square)) {
-        r.push(`verstärkt die Verteidigung ${p.type === 'p' ? 'des Bauern' : 'von ' + PIECE_ACC[p.type]} auf ${p.square}, der angegriffen war`);
+        r.push(`verstärkt die Verteidigung ${p.type === 'p' ? 'des Bauern' : 'von ' + PIECE_ACC[p.type]} auf ${p.square}, ${REL(p.type)} angegriffen war`);
         break;
       }
     }
@@ -168,4 +171,90 @@ export function sentence(reasons, max = 3) {
   if (!r.length) return '';
   const s = r.length === 1 ? r[0] : r.slice(0, -1).join(', ') + ' und ' + r[r.length - 1];
   return s.charAt(0).toUpperCase() + s.slice(1) + '.';
+}
+
+// ---------- Puzzle-Erklärungen ----------
+
+const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+function mat(ch, color) {
+  let s = 0;
+  for (const row of ch.board()) for (const p of row) if (p) s += (p.color === color ? 1 : -1) * VALUE[p.type];
+  return s;
+}
+const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+const MAT_NAMES = [[9, 'eine Dame'], [5, 'einen Turm'], [3, 'eine Leichtfigur'], [1, 'einen Bauern']];
+function gainText(d) {
+  if (d <= 0) return null;
+  const hit = MAT_NAMES.find(([v]) => d >= v);
+  return `Du gewinnst Material (+${d}${hit ? `, etwa ${hit[1]}` : ''}).`;
+}
+
+/**
+ * Erklärt eine Puzzle-Lösung.
+ * fen: Stellung VOR dem Fehler des Gegners, moves: [Fehler, Lösung1, Antwort1, Lösung2, …] (UCI)
+ * @returns {string} HTML
+ */
+export function explainSolution(fen, moves) {
+  const ch = new Chess(fen);
+  const parts = [];
+  // 1. Der Fehler des Gegners
+  const fenBefore = ch.fen();
+  const blunder = ch.move(uciToMove(moves[0]));
+  const me = ch.turn();
+  const hang = newlyHanging(fenBefore, moves[0]);
+  let b = `<p><b>Der Fehler des Gegners:</b> ${sanDe(blunder.san)}`;
+  if (hang.length) b += ` – damit stand ${NOM[hang[0].type]} auf ${hang[0].square} ungeschützt`;
+  parts.push(b + '.</p>');
+  // 2. Die Lösung Zug für Zug
+  const startMat = mat(ch, me);
+  const items = [];
+  let moveNo = +ch.fen().split(' ')[5];
+  for (let i = 1; i < moves.length; i++) {
+    const f = ch.fen();
+    const turn = ch.turn();
+    const reasons = turn === me ? describeMove(f, moves[i]) : [];
+    const m = ch.move(uciToMove(moves[i]));
+    const label = `${moveNo}${turn === 'w' ? '.' : '…'} ${sanDe(m.san)}`;
+    if (turn === me) items.push(`<li><b>${label}</b>${reasons.length ? ' – ' + lc(sentence(reasons, 3)) : ''}</li>`);
+    else items.push(`<li class="muted">${label} – ${ch.inCheck() ? 'erzwungen' : 'die beste Verteidigung'}</li>`);
+    if (turn === 'b') moveNo++;
+  }
+  parts.push(`<ol class="sol-steps">${items.join('')}</ol>`);
+  // 3. Ergebnis
+  if (ch.isCheckmate()) parts.push('<p><b>Ergebnis:</b> Schachmatt!</p>');
+  else {
+    const g = gainText(mat(ch, me) - startMat);
+    parts.push(`<p><b>Ergebnis:</b> ${g || 'Du erreichst eine klar gewonnene Stellung.'}</p>`);
+  }
+  return parts.join('');
+}
+
+/**
+ * Erklärt, warum ein falscher Zug nicht funktioniert (mit Engine).
+ * fen: Stellung, in der gezogen wurde; wrongUci: der falsche Zug; bestUci: der Lösungszug
+ * engineEval(fen) => Promise<{score, lines}> (Score aus Sicht von Weiß)
+ */
+export async function explainWrongMove(fen, wrongUci, bestUci, engineEval, formatScore) {
+  const ch = new Chess(fen);
+  const me = ch.turn();
+  const m = ch.move(uciToMove(wrongUci));
+  if (ch.isStalemate()) return `<p><b>${sanDe(m.san)}</b> führt zum Patt – damit verschenkst du den Sieg.</p>`;
+  const after = await engineEval(ch.fen());
+  if (!after) return '';
+  const parts = [];
+  const reply = after.lines[0]?.pv?.[0];
+  const sc = after.score;
+  const mateAgainst = sc.mate !== undefined && ((me === 'w' && sc.mate < 0) || (me === 'b' && sc.mate > 0));
+  let t = `<p><b>Warum nicht ${sanDe(m.san)}?</b> `;
+  if (mateAgainst) t += `Danach setzt dich der Gegner matt: ${pvToSan(ch.fen(), after.lines[0].pv, 6)}.`;
+  else if (reply) {
+    const r = describeMove(ch.fen(), reply);
+    t += `Der Gegner antwortet mit <b>${sanDe(uciToSan(ch.fen(), reply))}</b>${r.length ? ' – ' + lc(sentence(r, 2)).replace(/\.$/, '') : ''}. Bewertung danach aus deiner Sicht: ${formatScore(me === 'w' ? sc : sc.mate !== undefined ? { mate: -sc.mate } : { cp: -sc.cp })}.`;
+  }
+  parts.push(t + '</p>');
+  if (bestUci) {
+    const bestReasons = describeMove(fen, bestUci);
+    parts.push(`<p class="muted">${bestReasons.length ? `Tipp: Der stärkere Zug ${lc(bestReasons[0])}.` : 'Es gibt einen deutlich stärkeren Zug.'}</p>`);
+  }
+  return parts.join('');
 }

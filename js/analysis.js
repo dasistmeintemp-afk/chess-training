@@ -2,7 +2,7 @@
 import { Chess } from './vendor/chess.js';
 import { getEngine, winPctFor, formatScore } from './engine.js';
 import { isBook } from './openings.js';
-import { describeMove, pvToSan, uciToSan, newlyHanging, sentence, uciToMove } from './explain.js';
+import { describeMove, pvToSan, uciToSan, newlyHanging, sentence, uciToMove, NOM } from './explain.js';
 import { sanDe, PIECE_VAL, PIECE_ACC } from './ui.js';
 
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -113,7 +113,7 @@ export function explainMove(mv) {
       const reply = oppBest.pv[0];
       const replyReasons = describeMove(fenAfter, reply);
       const hang = newlyHanging(fenBefore, uci);
-      if (hang.length) parts.push(`Dadurch steht ${PIECE_ACC[hang[0].type]} auf ${hang[0].square} ungeschützt.`);
+      if (hang.length) parts.push(`Dadurch steht ${NOM[hang[0].type]} auf ${hang[0].square} ungeschützt.`);
       if (replyReasons.length) parts.push(`Der Gegner antwortet stark mit <b>${sanDe(uciToSan(fenAfter, reply))}</b>: ${sentence(replyReasons, 2)}`);
       else parts.push(`Die beste Antwort des Gegners ist <b>${pvToSan(fenAfter, oppBest.pv, 4)}</b>.`);
     }
