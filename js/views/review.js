@@ -22,30 +22,72 @@ export function renderReview(root, id) {
   let retry = null; // { index }
   const userColor = game.userColor || 'w';
   let goTo = () => {};
+  let currentBoard = null;
 
   const main = h('main', { class: 'game-layout' });
   root.append(header('Partieanalyse', { back: '#/games' }), main);
 
-  if (!game.analysis || game.analysis.depth < (store.settings().analysisDepth || 15) - 3) runAnalysis();
-  else build();
+  const target = store.settings().analysisDepth || 15;
+  const QUICK = Math.min(10, target);
+  let deep = null; // { banner, pending }
+  if (!game.analysis) runAnalysis();
+  else { build(); if (game.analysis.depth < target) deepPass(); }
 
+  /** Schnelle Übersicht (blockierend, mit Fortschritt), danach Tiefenanalyse im Hintergrund. */
   async function runAnalysis() {
     const prog = progressBar();
-    const label = h('p', { class: 'muted' }, 'Stockfish analysiert jeden Zug …');
+    const label = h('p', { class: 'muted' }, 'Schnelle Übersicht wird berechnet …');
     main.replaceChildren();
     main.append(h('div', { class: 'page analysing' }, h('div', { class: 'big-ico g-blue' }, icon('search', 34)), h('h2', {}, 'Analyse läuft'), label, prog.el,
-      h('p', { class: 'muted small' }, 'Tipp: Die Analysetiefe kannst du in den Einstellungen ändern.')));
-    const depth = store.settings().analysisDepth || 15;
+      h('p', { class: 'muted small' }, QUICK < target ? `Zuerst eine schnelle Übersicht, danach rechnet Stockfish im Hintergrund genauer nach (Tiefe ${target}).` : 'Tipp: Die Analysetiefe kannst du in den Einstellungen ändern.')));
     const res = await analyseGame(game.startFen, game.moves, {
-      depth,
-      onProgress: (i, n) => { prog.set(i / n); label.textContent = `Stellung ${Math.min(i + 1, n)} von ${n} (Tiefe ${depth}) …`; },
+      depth: QUICK,
+      onProgress: (i, n) => { prog.set(i / n); label.textContent = `Stellung ${Math.min(i + 1, n)} von ${n} …`; },
     });
     if (destroyed || !res) return;
     game.analysis = res;
     store.saveGame(game);
+    build();
+    if (QUICK < target) deepPass(); else collectMistakes();
+  }
+
+  function collectMistakes() {
     const added = addMistakesFromGame(game);
     if (added) toast(`${added} deiner Fehler wurden ins Fehler-Training übernommen.`, 3500);
+  }
+
+  /** Genauere Analyse in einer eigenen Engine; das Ergebnis ersetzt die Übersicht ohne Unterbrechung. */
+  async function deepPass() {
+    const fill = h('div', { class: 'progress-fill' });
+    const txt = h('span', {}, `Genauere Analyse (Tiefe ${target}) läuft …`);
+    deep = { banner: h('div', { class: 'deep-banner' }, h('span', { class: 'spinner' }), txt, h('div', { class: 'progress' }, fill)), pending: null };
+    mountBanner();
+    const res = await analyseGame(game.startFen, game.moves, {
+      depth: target,
+      engine: getEngine('analysis'),
+      onProgress: (i, n) => { fill.style.width = `${Math.round((i / n) * 100)}%`; txt.textContent = `Genauere Analyse (Tiefe ${target}): ${Math.round((i / n) * 100)} %`; },
+    });
+    if (destroyed || !res) return;
+    deep.pending = res;
+    applyDeep();
+  }
+
+  function applyDeep() {
+    if (!deep?.pending || retry || variation) return; // erst nach „Nochmal versuchen“/Variante übernehmen
+    game.analysis = deep.pending;
+    deep = null;
+    store.saveGame(game);
+    collectMistakes();
+    const y = window.scrollY;
     build();
+    window.scrollTo(0, y);
+    toast('Genaue Analyse fertig');
+  }
+
+  function mountBanner() {
+    if (!deep?.banner) return;
+    const side = main.querySelector('.side-col');
+    if (side && deep.banner.parentNode !== side) side.prepend(deep.banner);
   }
 
   function build() {
@@ -55,7 +97,9 @@ export function renderReview(root, id) {
     const evalBar = new EvalBar();
     evalBar.setOrientation(userColor);
     const boardHost = h('div', { class: 'board-host' });
+    currentBoard?.destroy();
     const board = new Board(boardHost, { orientation: userColor, onMove: onBoardMove });
+    currentBoard = board;
     const moveList = new MoveList({ onSelect: (i) => go(i) });
     const explainEl = h('div', { class: 'explain card' });
     const graphHost = h('div');
@@ -76,7 +120,7 @@ export function renderReview(root, id) {
         h('div', { class: 'card row-btns' },
           h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(toPgn(game)); toast('PGN kopiert'); } }, icon('copy', 16), 'PGN kopieren'),
           h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(currentFen())}`; } }, icon('flask', 16), 'Analysebrett'),
-          h('button', { class: 'btn small', onclick: () => { game.analysis = null; runAnalysis(); } }, icon('refresh', 16), 'Neu analysieren'))));
+          h('button', { class: 'btn small', onclick: () => { getEngine('analysis').cancelAll(); deep = null; game.analysis = null; runAnalysis(); } }, icon('refresh', 16), 'Neu analysieren'))));
 
     document.onkeydown = (e) => {
       if (e.key === 'ArrowLeft') step(-1);
@@ -100,6 +144,7 @@ export function renderReview(root, id) {
     goTo = (i) => { go(i); boardHost.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     function go(i, sound_ = false) {
       variation = null; retry = null;
+      if (deep?.pending) { ply = i; applyDeep(); return; }
       ply = i;
       if (sound_ && i >= 0) {
         const c = new Chess(moves[i].fenBefore);
@@ -238,7 +283,7 @@ export function renderReview(root, id) {
     }
 
     render();
-    // Zum ersten eigenen Fehler springen? Startstellung reicht; Übersicht ist sichtbar.
+    mountBanner();
   }
 
   function insightsCard(A) {
@@ -277,7 +322,7 @@ export function renderReview(root, id) {
       h('div', { class: 'sum-grid' }, col('w'), col('b')));
   }
 
-  return () => { destroyed = true; document.onkeydown = null; engine.cancelAll(); };
+  return () => { destroyed = true; document.onkeydown = null; engine.cancelAll(); getEngine('analysis').cancelAll(); currentBoard?.destroy(); };
 }
 
 export function toPgn(game) {

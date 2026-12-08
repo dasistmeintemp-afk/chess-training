@@ -162,7 +162,7 @@ export function estimateRating(acc) {
  * @param {string[]} ucis gespielte Züge
  * @param {object} opts { depth, onProgress(i, n) }
  */
-export async function analyseGame(startFen, ucis, { depth = 15, onProgress } = {}) {
+export async function analyseGame(startFen, ucis, { depth = 15, onProgress, engine } = {}) {
   const ch = new Chess(startFen);
   const fens = [ch.fen()];
   const sans = [];
@@ -170,7 +170,7 @@ export async function analyseGame(startFen, ucis, { depth = 15, onProgress } = {
   const evals = [];
   for (let i = 0; i < fens.length; i++) {
     if (onProgress) onProgress(i, fens.length);
-    const e = await evalPosition(fens[i], { depth, multipv: 2 });
+    const e = await evalPosition(fens[i], { depth, multipv: 2, engine });
     if (!e) return null; // abgebrochen
     evals.push(e);
   }
