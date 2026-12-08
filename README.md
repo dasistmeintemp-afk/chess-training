@@ -29,6 +29,16 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 
 ### Variante A: Auf deinem Unraid-Server (Docker)
 
+**A0 – ein Befehl (empfohlen):** In der Unraid-Weboberfläche oben rechts das Terminal (`>_`) öffnen und einfügen:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dasistmeintemp-afk/chess-training/main/deploy/unraid-install.sh | bash
+```
+
+Das Skript lädt die App nach `/mnt/user/appdata/schachtrainer`, legt eine Unraid-Vorlage an und startet
+den Container `schachtrainer` (nginx) auf Port 8088 – er erscheint ganz normal im Docker-Tab mit Icon und WebUI-Link.
+Für ein Update denselben Befehl erneut ausführen. Anderer Port: `… | PORT=8090 bash`.
+
 **A1 – ohne Kommandozeile (über die Unraid-Oberfläche):**
 
 1. Dieses Repository als ZIP herunterladen und den Inhalt nach
