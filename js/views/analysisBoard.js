@@ -1,95 +1,204 @@
-// Freies Analysebrett mit Live-Engine (3 Varianten), FEN/PGN-Import.
+// Freies Analysebrett: Variantenbaum, Live-Engine (3 Varianten), FEN/PGN-Import und -Export.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { h, icon, toast, modal, sanDe, playMoveSound } from '../ui.js';
-import { header, MoveList, EvalBar } from '../components.js';
+import { header, EvalBar } from '../components.js';
 import { getEngine, formatScore } from '../engine.js';
-import { pvToSan, uciToSan, describeMove, sentence } from '../explain.js';
+import { pvToSan, uciToSan, describeMove, sentence, uciToMove } from '../explain.js';
 import { detectOpening } from '../openings.js';
 import { store, uid } from '../storage.js';
+
+const START = new Chess().fen();
+const SAVE_KEY = 'sct.board';
+
+// ---------- Variantenbaum ----------
+let nid = 0;
+const node = (parent, uci, san, fen) => ({ id: ++nid, parent, uci, san, fen, children: [] });
+
+function child(parent, uci) {
+  const ex = parent.children.find((c) => c.uci === uci);
+  if (ex) return ex;
+  const c = new Chess(parent.fen);
+  let m;
+  try { m = c.move(uciToMove(uci)); } catch { return null; }
+  const n = node(parent, m.from + m.to + (m.promotion || ''), m.san, c.fen());
+  parent.children.push(n);
+  return n;
+}
+
+const pathTo = (n) => { const p = []; for (let x = n; x && x.parent; x = x.parent) p.unshift(x); return p; };
+const mainEnd = (n) => { let x = n; while (x.children.length) [x] = x.children; return x; };
+
+/** Züge als Token-Liste (Hauptlinie mit eingeschobenen Varianten), für Anzeige und PGN. */
+function tokens(root) {
+  const out = [];
+  const line = (parent, first, depth) => {
+    let p = parent; let n = first; let needNum = true;
+    while (n) {
+      const [, turn, , , , no] = p.fen.split(' ');
+      out.push({ type: 'move', node: n, num: turn === 'w' ? `${no}.` : needNum ? `${no}…` : '', depth });
+      needNum = false;
+      if (p.children[0] === n) {
+        for (const v of p.children.slice(1)) {
+          out.push({ type: 'open', depth: depth + 1 });
+          line(p, v, depth + 1);
+          out.push({ type: 'close', depth: depth + 1 });
+          needNum = true;
+        }
+      }
+      p = n; [n] = n.children;
+    }
+  };
+  if (root.children.length) line(root, root.children[0], 0);
+  return out;
+}
+
+function toPgn(root, headers = {}) {
+  const hdr = { Event: 'Analyse', Site: 'Schachtrainer', Date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'), White: '?', Black: '?', Result: '*', ...headers };
+  if (root.fen !== START) { hdr.SetUp = '1'; hdr.FEN = root.fen; }
+  const head = Object.entries(hdr).map(([k, v]) => `[${k} "${v}"]`).join('\n');
+  const body = tokens(root).map((t) => (t.type === 'open' ? '(' : t.type === 'close' ? ')' : (t.num ? t.num.replace('…', '...') + ' ' : '') + t.node.san))
+    .join(' ').replace(/\( /g, '(').replace(/ \)/g, ')');
+  return `${head}\n\n${body} ${hdr.Result}\n`;
+}
+
+const ser = (n) => ({ u: n.uci, c: n.children.map(ser) });
+function deser(fen, data) {
+  const root = node(null, null, null, fen);
+  const add = (parent, list) => { for (const d of list) { const n = child(parent, d.u); if (n) add(n, d.c); } };
+  add(root, data.c || []);
+  return root;
+}
 
 export function renderAnalysisBoard(root, fenParam) {
   const engine = getEngine();
   let destroyed = false;
-  let startFen = new Chess().fen();
-  if (fenParam) { try { new Chess(fenParam); startFen = fenParam; } catch { toast('Ungültige FEN'); } }
-  let moves = []; let sans = []; let cursor = 0; // cursor = Anzahl gespielter Züge in Ansicht
   let engineOn = true;
-  let lastLines = [];
+  let tree; let cur;
+  // Zustand wiederherstellen (wenn keine Stellung übergeben wurde)
+  const saved = !fenParam && (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; } })();
+  if (fenParam) {
+    let f = START;
+    try { f = new Chess(fenParam).fen(); } catch { toast('Ungültige FEN'); }
+    tree = node(null, null, null, f); cur = tree;
+  } else if (saved) {
+    tree = deser(saved.fen, saved.tree);
+    cur = tree;
+    for (const u of saved.path || []) { const n = cur.children.find((c) => c.uci === u); if (!n) break; cur = n; }
+  } else { tree = node(null, null, null, START); cur = tree; }
+
   const evalBar = new EvalBar();
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, { onMove });
   const linesEl = h('div', { class: 'card engine-lines' });
-  const ml = new MoveList({ onSelect: (i) => { cursor = i + 1; update(); } });
+  const treeEl = h('div', { class: 'var-tree' });
+  const nodeActions = h('div', { class: 'row-btns' });
   const openingEl = h('div', { class: 'opening-name' });
+  const btn = (ic, label, fn) => h('button', { class: 'btn', onclick: fn }, icon(ic, 20), h('span', {}, label));
 
   root.append(header('Analysebrett', { back: '#/train' }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, evalBar.el, boardHost),
         h('div', { class: 'controls' },
-          h('button', { class: 'btn', onclick: () => { cursor = 0; update(); } }, icon('first', 20), h('span', {}, 'Anfang')),
-          h('button', { class: 'btn', onclick: () => { cursor = Math.max(0, cursor - 1); update(); } }, icon('back', 20), h('span', {}, 'Zurück')),
-          h('button', { class: 'btn', onclick: () => { cursor = Math.min(moves.length, cursor + 1); update(); } }, icon('next', 20), h('span', {}, 'Weiter')),
-          h('button', { class: 'btn', onclick: () => { board.flip(); evalBar.setOrientation(board.orientation); } }, icon('flip', 20), h('span', {}, 'Drehen')),
-          h('button', { class: 'btn', onclick: () => { engineOn = !engineOn; update(); } }, icon('zap', 20), h('span', {}, 'Engine')))),
-      h('div', { class: 'side-col' }, openingEl, linesEl, h('div', { class: 'card' }, ml.el),
+          btn('first', 'Anfang', () => go(tree)),
+          btn('back', 'Zurück', () => go(cur.parent || tree)),
+          btn('next', 'Weiter', () => go(cur.children[0] || cur)),
+          btn('last', 'Ende', () => go(mainEnd(cur))),
+          btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }),
+          btn('zap', 'Engine', () => { engineOn = !engineOn; update(); }))),
+      h('div', { class: 'side-col' }, openingEl, linesEl,
+        h('div', { class: 'card' }, h('h3', {}, 'Züge & Varianten'), treeEl, nodeActions),
         h('div', { class: 'card row-btns' },
           h('button', { class: 'btn small', onclick: importDialog }, icon('upload', 16), 'FEN / PGN laden'),
-          h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(fen()); toast('FEN kopiert'); } }, icon('copy', 16), 'FEN kopieren'),
-          h('button', { class: 'btn small', onclick: () => { startFen = new Chess().fen(); moves = []; sans = []; cursor = 0; update(); } }, icon('refresh', 16), 'Grundstellung'),
-          h('button', { class: 'btn small', onclick: saveForReview }, icon('search', 16), 'Als Partie analysieren')))));
+          h('button', { class: 'btn small', onclick: sharePgn }, icon('copy', 16), 'PGN teilen'),
+          h('button', { class: 'btn small', onclick: downloadPgn }, icon('download', 16), 'PGN speichern'),
+          h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(cur.fen); toast('FEN kopiert'); } }, icon('copy', 16), 'FEN kopieren'),
+          h('button', { class: 'btn small', onclick: saveForReview }, icon('search', 16), 'Hauptlinie analysieren'),
+          h('button', { class: 'btn small danger', onclick: resetBoard }, icon('trash', 16), 'Neu beginnen')))));
 
-  const chessAt = (n) => { const c = new Chess(startFen); for (const u of moves.slice(0, n)) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return c; };
-  const fen = () => chessAt(cursor).fen();
+  document.onkeydown = (e) => {
+    if (e.target.tagName === 'TEXTAREA') return;
+    if (e.key === 'ArrowLeft') go(cur.parent || tree);
+    else if (e.key === 'ArrowRight') go(cur.children[0] || cur);
+    else if (e.key === 'ArrowUp') go(tree);
+    else if (e.key === 'ArrowDown') go(mainEnd(cur));
+  };
 
-  function onMove({ from, to, promotion }) {
-    const c = chessAt(cursor);
-    let m;
-    try { m = c.move({ from, to, promotion }); } catch { update(); return; }
-    const uci = m.from + m.to + (m.promotion || '');
-    if (moves[cursor] !== uci) { moves = moves.slice(0, cursor); sans = sans.slice(0, cursor); moves.push(uci); sans.push(m.san); }
-    cursor++;
-    playMoveSound(m);
+  function persist() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ fen: tree.fen, tree: ser(tree), path: pathTo(cur).map((n) => n.uci) })); } catch { /* egal */ }
+  }
+
+  function go(n, withSound = false) {
+    cur = n;
+    if (withSound && n.parent) { const c = new Chess(n.parent.fen); playMoveSound(c.move(uciToMove(n.uci))); }
     update();
   }
 
+  function onMove({ from, to, promotion }) {
+    const n = child(cur, from + to + (promotion || ''));
+    if (!n) { update(); return; }
+    go(n, true);
+  }
+
   function update() {
-    const c = chessAt(cursor);
-    const last = cursor > 0 ? moves[cursor - 1] : null;
-    board.set(c, { lastMove: last ? [last.slice(0, 2), last.slice(2, 4)] : undefined, interactive: c.turn() });
-    ml.render(sans.map((s) => ({ san: s })), cursor - 1);
-    const name = startFen === new Chess().fen() ? detectOpening(sans.slice(0, cursor)) : null;
+    const c = new Chess(cur.fen);
+    board.set(c, { lastMove: cur.uci ? [cur.uci.slice(0, 2), cur.uci.slice(2, 4)] : undefined, interactive: c.turn() });
+    renderTree();
+    const name = tree.fen === START ? detectOpening(pathTo(cur).map((n) => n.san)) : null;
     openingEl.replaceChildren(...(name ? [icon('book', 16), name] : []));
+    persist();
     runEngine();
+  }
+
+  function renderTree() {
+    const stack = [treeEl];
+    treeEl.replaceChildren();
+    const toks = tokens(tree);
+    if (!toks.length) treeEl.append(h('span', { class: 'muted small' }, 'Ziehe eine Figur, um zu beginnen. Neue Züge an früherer Stelle werden als Variante gespeichert.'));
+    for (const t of toks) {
+      const top = stack[stack.length - 1];
+      if (t.type === 'open') { const v = h('div', { class: 'var' }); top.append(v); stack.push(v); continue; }
+      if (t.type === 'close') { stack.pop(); continue; }
+      if (t.num) top.append(h('span', { class: 'mno' }, t.num));
+      top.append(h('span', { class: 'mv' + (t.node === cur ? ' current' : ''), onclick: () => go(t.node) }, sanDe(t.node.san)));
+    }
+    const curEl = treeEl.querySelector('.current'); // nur die Liste scrollen, nicht die Seite
+    if (curEl) { const top = curEl.offsetTop - treeEl.offsetTop; if (top < treeEl.scrollTop || top > treeEl.scrollTop + treeEl.clientHeight - 30) treeEl.scrollTop = top - 40; }
+    // Aktionen für die aktuelle Variante
+    nodeActions.replaceChildren();
+    const branch = pathTo(cur).find((n) => n.parent.children[0] !== n);
+    if (branch) {
+      nodeActions.append(
+        h('button', { class: 'btn small', onclick: () => { const p = branch.parent; p.children = [branch, ...p.children.filter((x) => x !== branch)]; update(); toast('Zur Hauptlinie gemacht'); } }, icon('check', 16), 'Zur Hauptlinie machen'),
+        h('button', { class: 'btn small danger', onclick: () => { const p = branch.parent; p.children = p.children.filter((x) => x !== branch); go(p); toast('Variante gelöscht'); } }, icon('trash', 16), 'Variante löschen'));
+    } else if (cur.parent) {
+      nodeActions.append(h('button', { class: 'btn small', onclick: () => { cur.children = []; update(); } }, icon('x', 16), 'Folgezüge löschen'));
+    }
   }
 
   async function runEngine() {
     engine.cancelAll();
-    linesEl.innerHTML = '';
-    const c = chessAt(cursor);
-    if (c.isGameOver()) { linesEl.append(h('p', {}, c.isCheckmate() ? 'Schachmatt.' : 'Remis.')); evalBar.set(c.isCheckmate() ? { mate: 0 } : { cp: 0 }); return; }
+    linesEl.replaceChildren();
+    const c = new Chess(cur.fen);
+    if (c.isGameOver()) { linesEl.append(h('p', {}, c.isCheckmate() ? 'Schachmatt.' : 'Remis.')); evalBar.set(c.isCheckmate() ? { cp: c.turn() === 'w' ? -10000 : 10000 } : { cp: 0 }); board.setShapes([]); return; }
     if (!engineOn) { linesEl.append(h('p', { class: 'muted' }, 'Engine ausgeschaltet.')); board.setShapes([]); return; }
-    const f = c.fen();
+    const f = cur.fen;
     const depthEl = h('div', { class: 'muted small' }, 'Stockfish 19 · rechnet …');
     const list = h('div');
-    linesEl.append(depthEl, list);
+    linesEl.append(depthEl, list, h('div', { class: 'muted small' }, 'Tippe auf eine Linie, um sie als Variante einzufügen.'));
     const draw = (lines, depth) => {
-      if (destroyed || fen() !== f) return;
-      lastLines = lines;
+      if (destroyed || cur.fen !== f) return;
       depthEl.textContent = `Stockfish 19 · Tiefe ${depth}`;
-      list.innerHTML = '';
-      lines.forEach((l, i) => {
-        list.append(h('div', { class: 'eline', onclick: () => playLine(l.pv) },
-          h('span', { class: 'escore' + (l.score.mate !== undefined ? ' mate' : '') }, formatScore(l.score)),
-          h('span', { class: 'epv' }, pvToSan(f, l.pv, 10))));
-      });
+      list.replaceChildren(...lines.map((l) => h('div', { class: 'eline', onclick: () => addLine(l.pv) },
+        h('span', { class: 'escore' + (l.score.mate !== undefined ? ' mate' : '') }, formatScore(l.score)),
+        h('span', { class: 'epv' }, pvToSan(f, l.pv, 10)))));
       if (lines[0]) {
         evalBar.set(lines[0].score);
         board.setShapes(lines.slice(0, 3).map((l, i) => arrow(l.pv[0], i === 0 ? 'green' : 'paleGreen')));
       }
     };
     const r = await engine.analyse({ fen: f, depth: 22, multipv: 3, onInfo: draw });
-    if (!r || destroyed || fen() !== f) return;
+    if (!r || destroyed || cur.fen !== f) return;
     draw(r.lines, r.lines[0]?.depth || 22);
     const best = r.lines[0];
     if (best) {
@@ -98,12 +207,11 @@ export function renderAnalysisBoard(root, fenParam) {
     }
   }
 
-  function playLine(pv) {
-    const c = chessAt(cursor);
-    moves = moves.slice(0, cursor); sans = sans.slice(0, cursor);
-    for (const u of pv.slice(0, 1)) { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); moves.push(u); sans.push(m.san); playMoveSound(m); }
-    cursor = moves.length;
-    update();
+  /** Engine-Linie als Variante einfügen und zum ersten Zug springen. */
+  function addLine(pv) {
+    let n = cur; let first = null;
+    for (const u of pv.slice(0, 10)) { n = child(n, u); if (!n) break; first = first || n; }
+    if (first) go(first, true);
   }
 
   async function importDialog() {
@@ -114,28 +222,48 @@ export function renderAnalysisBoard(root, fenParam) {
     if (!text) return;
     try {
       const c = new Chess(text);
-      startFen = c.fen(); moves = []; sans = []; cursor = 0; update(); return;
+      tree = node(null, null, null, c.fen()); cur = tree; update(); return;
     } catch { /* keine FEN */ }
     try {
       const c = new Chess();
       c.loadPgn(text);
       const hist = c.history({ verbose: true });
-      const hdr = c.header();
-      startFen = hdr.FEN || new Chess().fen();
-      moves = hist.map((m) => m.from + m.to + (m.promotion || ''));
-      sans = hist.map((m) => m.san);
-      cursor = 0; update();
-      toast(`${moves.length} Halbzüge geladen`);
-    } catch (e) { toast('Konnte weder FEN noch PGN lesen.'); }
+      tree = node(null, null, null, c.header().FEN || START);
+      let n = tree;
+      for (const m of hist) n = child(n, m.from + m.to + (m.promotion || ''));
+      cur = tree; update();
+      toast(`${hist.length} Halbzüge geladen (Hauptlinie)`);
+    } catch { toast('Konnte weder FEN noch PGN lesen.'); }
+  }
+
+  async function sharePgn() {
+    const pgn = toPgn(tree);
+    if (navigator.share) { try { await navigator.share({ title: 'Schach-Analyse', text: pgn }); return; } catch { /* abgebrochen */ } }
+    navigator.clipboard?.writeText(pgn);
+    toast('PGN kopiert');
+  }
+
+  function downloadPgn() {
+    const blob = new Blob([toPgn(tree)], { type: 'application/x-chess-pgn' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: `analyse-${new Date().toISOString().slice(0, 10)}.pgn` });
+    document.body.append(a); a.click(); a.remove();
+  }
+
+  async function resetBoard() {
+    if (tree.children.length && !(await modal('Neu beginnen?', 'Alle Züge und Varianten auf dem Analysebrett werden gelöscht.', [{ label: 'Löschen', value: true, class: 'danger' }, { label: 'Abbrechen', value: false }]))) return;
+    tree = node(null, null, null, START); cur = tree; update();
   }
 
   function saveForReview() {
-    if (!moves.length) { toast('Keine Züge zum Analysieren.'); return; }
-    const g = { id: uid(), startFen, moves, sans, userColor: board.orientation, botId: null, startedAt: Date.now(), result: '*', reason: 'Importiert', imported: true, opening: detectOpening(sans) };
+    const line = pathTo(mainEnd(tree));
+    if (!line.length) { toast('Keine Züge zum Analysieren.'); return; }
+    const g = { id: uid(), startFen: tree.fen, moves: line.map((n) => n.uci), sans: line.map((n) => n.san), userColor: board.orientation, botId: null, startedAt: Date.now(), result: '*', reason: 'Analysebrett', imported: true, opening: tree.fen === START ? detectOpening(line.map((n) => n.san)) : null };
     store.saveGame(g);
     location.hash = `#/review/${g.id}`;
   }
 
   update();
-  return () => { destroyed = true; engine.cancelAll(); board.destroy(); };
+  return () => { destroyed = true; document.onkeydown = null; engine.cancelAll(); board.destroy(); };
 }
+
+export { toPgn as treeToPgn };
