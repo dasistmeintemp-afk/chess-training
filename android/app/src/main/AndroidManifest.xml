@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keine Internet-Berechtigung: die App lädt alles aus den eigenen Assets. -->
+<!-- Die App lädt alles aus den eigenen Assets und läuft offline.
+     Internet wird nur für die Update-Prüfung (GitHub-Release) genutzt. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Für navigator.vibrate() (Haptik bei Zügen); wird ohne Nachfrage erteilt. -->
     <uses-permission android:name="android.permission.VIBRATE" />

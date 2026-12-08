@@ -1,0 +1,30 @@
+// App-Version und Änderungsprotokoll („Was ist neu“).
+// Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
+export const APP_VERSION = '2.0.0';
+
+export const CHANGELOG = [
+  {
+    version: '2.0.0',
+    date: '2026-12-08',
+    items: [
+      'Lektionskurs mit 25 Lektionen: Grundlagen, Taktik, Mattbilder, Strategie, Endspiel',
+      'Erklärte Puzzles und ungewerteter Lernmodus',
+      '„Was droht?“-Übung und Drohungsanzeige im Coach',
+      'Meisterpartien mit Kommentaren und „Zug erraten“',
+      'Tagesplan, 28 Erfolge und Einblicke in der Statistik',
+      'Brettvision-Training und Spielstile der Gegner',
+      'Jede Stellung gegen den Computer ausspielen',
+      'Update-Hinweis: Neue Versionen werden jetzt angezeigt',
+    ],
+  },
+  {
+    version: '1.3.0',
+    date: '2026-12-08',
+    items: [
+      'Partien in der Gerätedatenbank (kein „Speicher voll“ mehr)',
+      'Neue Puzzle-Schwierigkeiten, Analyse-Zusammenfassung, Schwächenprofil',
+      'Gewertete Partien mit eigener Elo und mitwachsender Gegner',
+      'Analysebrett mit Varianten, Eröffnungs-Repertoire',
+    ],
+  },
+];

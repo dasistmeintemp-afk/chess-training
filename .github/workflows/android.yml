@@ -26,6 +26,8 @@ jobs:
       VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # für die Änderungsliste seit dem letzten Release
 
       - uses: actions/setup-java@v4
         with:
@@ -71,9 +73,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Änderungen seit dem letzten APK-Release – erscheinen im Update-Dialog der App
+          PREV=$(git tag --list 'apk-v*' --sort=-v:refname | head -n1)
+          {
+            if [ -n "$PREV" ]; then git log --no-merges --pretty='- %s' "$PREV"..HEAD | head -n 25
+            else git log --no-merges --pretty='- %s' -n 15; fi
+            echo
+            echo "Installation: schachtrainer.apk herunterladen und öffnen. Läuft komplett offline (Stockfish 19 im Gerät), alle Daten bleiben auf dem Handy."
+          } > release-notes.md
+          cat release-notes.md
           gh release create "apk-v$VERSION_NAME" schachtrainer.apk \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Schachtrainer Android $VERSION_NAME" \
             --latest \
-            --notes "Android-App: schachtrainer.apk auf dem Handy herunterladen und installieren. Läuft komplett offline (Stockfish 19 im Gerät), alle Daten bleiben auf dem Handy."
+            --notes-file release-notes.md

@@ -14,6 +14,7 @@ import { renderVision } from './views/vision.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme } from './ui.js';
 import { initStorage } from './storage.js';
+import { setupUpdates, showWhatsNew } from './update.js';
 
 // [Muster, Renderer, Tab, Tab-Leiste sichtbar]
 const routes = [
@@ -93,6 +94,5 @@ render();
 // Engine früh im Hintergrund laden
 setTimeout(() => getEngine(), 300);
 
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service Worker nicht registriert:', e));
-}
+setupUpdates();
+showWhatsNew();

@@ -2,6 +2,13 @@ package io.github.schachtrainer
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.net.Uri
+import android.webkit.JavascriptInterface
+import android.widget.Toast
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -77,9 +84,90 @@ class MainActivity : Activity() {
             }
         }
 
+        // Brücke für die Web-App: Version anzeigen, Update-Prüfung aus den Einstellungen
+        webView.addJavascriptInterface(AppBridge(), "AndroidApp")
+
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(START_URL)
         }
+        checkForUpdate(manual = false)
+    }
+
+    // ---------------- Update-Prüfung ----------------
+    // Die App läuft offline; nur diese Prüfung nutzt das Internet (höchstens alle 6 Stunden,
+    // stillschweigend ohne Verbindung). Neue Versionen erscheinen als GitHub-Release.
+
+    private val currentVersion: String by lazy {
+        try { packageManager.getPackageInfo(packageName, 0).versionName ?: "0" } catch (_: Exception) { "0" }
+    }
+
+    private inner class AppBridge {
+        @JavascriptInterface fun versionName(): String = currentVersion
+        @JavascriptInterface fun checkForUpdate() { runOnUiThread { checkForUpdate(manual = true) } }
+    }
+
+    private fun checkForUpdate(manual: Boolean) {
+        val prefs = getSharedPreferences("update", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (!manual && now - prefs.getLong("lastCheck", 0) < CHECK_INTERVAL_MS) return
+        Thread {
+            try {
+                val conn = URL(RELEASE_API).openConnection() as HttpURLConnection
+                conn.connectTimeout = 6000
+                conn.readTimeout = 6000
+                conn.setRequestProperty("Accept", "application/vnd.github+json")
+                if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
+                val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                prefs.edit().putLong("lastCheck", now).apply()
+                val latest = json.optString("tag_name").removePrefix("apk-v")
+                val assets = json.optJSONArray("assets")
+                var apkUrl = json.optString("html_url")
+                if (assets != null) for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    if (a.optString("name").endsWith(".apk")) { apkUrl = a.optString("browser_download_url"); break }
+                }
+                val notes = json.optString("body")
+                val newer = isNewer(latest, currentVersion)
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    when {
+                        newer && (manual || prefs.getString("skip", null) != latest) -> showUpdateDialog(latest, notes, apkUrl, prefs)
+                        manual -> Toast.makeText(this, "Du hast die neueste Version ($currentVersion).", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (_: Exception) {
+                if (manual) runOnUiThread { Toast.makeText(this, "Keine Verbindung – Update-Prüfung nicht möglich.", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    private fun showUpdateDialog(latest: String, notes: String, apkUrl: String, prefs: android.content.SharedPreferences) {
+        val text = buildString {
+            append("Version $latest ist verfügbar (installiert: $currentVersion).")
+            val n = notes.trim()
+            if (n.isNotEmpty()) append("\n\nNeu:\n").append(if (n.length > 1500) n.take(1500) + " …" else n)
+            append("\n\nNach dem Herunterladen die APK öffnen und installieren – deine Daten bleiben erhalten.")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Update verfügbar")
+            .setMessage(text)
+            .setPositiveButton("Herunterladen") { _, _ ->
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))) } catch (_: ActivityNotFoundException) { }
+            }
+            .setNegativeButton("Später", null)
+            .setNeutralButton("Überspringen") { _, _ -> prefs.edit().putString("skip", latest).apply() }
+            .show()
+    }
+
+    /** Vergleicht Versionen wie "1.0.12" > "1.0.9". */
+    private fun isNewer(latest: String, current: String): Boolean {
+        val a = latest.split('.').map { it.toIntOrNull() ?: 0 }
+        val b = current.split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val d = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
+            if (d != 0) return d > 0
+        }
+        return false
     }
 
     /**
@@ -159,5 +247,7 @@ class MainActivity : Activity() {
     private companion object {
         const val HOST = "appassets.androidplatform.net"
         const val START_URL = "https://$HOST/index.html"
+        const val RELEASE_API = "https://api.github.com/repos/dasistmeintemp-afk/chess-training/releases/latest"
+        const val CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
     }
 }

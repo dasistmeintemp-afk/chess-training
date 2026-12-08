@@ -8,6 +8,8 @@ import { dueOpenings } from './openings.js';
 import { nextLesson, lessonProgress } from './lessons.js';
 import { LESSONS } from '../lessons.js';
 import { achievementStatus, newAchievements } from '../achievements.js';
+import { APP_VERSION } from '../version.js';
+import { checkForUpdate } from '../update.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
 
 const tile = (href, ic, grad, title, sub, badge) => h('a', { class: 'tile', href },
@@ -356,6 +358,18 @@ export function renderSettings(root) {
             class: 'btn danger',
             onclick: async () => { if (await modal('Alles löschen?', 'Alle Partien, Puzzles und Fortschritte werden gelöscht.', [{ label: 'Löschen', value: true, class: 'danger' }, { label: 'Abbrechen', value: false }])) { await store.resetAll(); toast('Gelöscht'); location.hash = '#/'; } },
           }, icon('trash', 18), 'Zurücksetzen'))),
+      h('div', { class: 'section-title' }, 'App'),
+      h('section', { class: 'card' },
+        h('div', { class: 'switch-row' }, h('div', {}, h('b', {}, `Version ${APP_VERSION}`), h('div', { class: 'muted small' }, window.AndroidApp ? `Android-App ${window.AndroidApp.versionName?.() || ''}` : 'Web-App')),
+          h('button', {
+            class: 'btn small',
+            onclick: async (e) => {
+              const b = e.currentTarget; b.disabled = true;
+              if (window.AndroidApp?.checkForUpdate) { window.AndroidApp.checkForUpdate(); toast('Suche nach Updates …'); }
+              else toast(await checkForUpdate(), 3500);
+              b.disabled = false;
+            },
+          }, icon('refresh', 16), 'Nach Updates suchen'))),
       h('section', { class: 'card small muted' },
         h('p', {}, 'Engine: Stockfish 19 (lite, WebAssembly) – GPLv3. Figuren: cburnett (CC BY-SA 3.0 / GPLv2+). Brett: chessground (GPLv3). Regeln: chess.js (BSD-2).'),
         h('p', {}, 'Die App funktioniert vollständig offline.'))));

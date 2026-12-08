@@ -1,5 +1,5 @@
 // Service Worker: speichert die komplette App inkl. Engine für die Offline-Nutzung.
-const VERSION = 'v1.8.0';
+const VERSION = 'v2.0.0'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
 const ASSETS = [
   './',
@@ -24,6 +24,8 @@ const ASSETS = [
   'js/engine.js',
   'js/explain.js',
   'js/icons.js',
+  'js/version.js',
+  'js/update.js',
   'js/achievements.js',
   'js/lessons.js',
   'js/classics.js',
@@ -46,8 +48,14 @@ const ASSETS = [
   'js/views/review.js',
 ];
 
+// Neue Version: alle Dateien frisch vom Server holen (HTTP-Cache umgehen), dann warten,
+// bis der Nutzer in der App auf „Aktualisieren“ tippt.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))));
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data === 'skipWaiting') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
@@ -56,20 +64,21 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
-// Cache zuerst (offline), im Hintergrund aktualisieren.
+// Nur aus dem Cache der aktuellen Version – so mischen sich nie alte und neue Dateien.
+// Was (noch) nicht im Cache ist, kommt aus dem Netz.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const cached = await cache.match(req, { ignoreSearch: true });
-    const network = fetch(req).then((res) => {
-      if (res && res.ok) cache.put(req, res.clone());
+    if (cached) return cached;
+    try {
+      const res = await fetch(req);
+      if (res && res.ok && ASSETS.some((a) => req.url.endsWith('/' + a) || req.url.endsWith(a))) cache.put(req, res.clone());
       return res;
-    }).catch(() => null);
-    if (cached) { e.waitUntil(network); return cached; }
-    const res = await network;
-    if (res) return res;
-    if (req.mode === 'navigate') return cache.match('index.html');
-    return new Response('Offline', { status: 503 });
+    } catch {
+      if (req.mode === 'navigate') return (await cache.match('index.html')) || new Response('Offline', { status: 503 });
+      return new Response('Offline', { status: 503 });
+    }
   }));
 });
