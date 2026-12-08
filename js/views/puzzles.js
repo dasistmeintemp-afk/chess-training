@@ -98,9 +98,9 @@ function updateRating(state, puzzleRating, win) {
   return delta;
 }
 
-export function renderPuzzles(root, mode = 'rated') {
+export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   let destroyed = false;
-  let theme = 'all';
+  let theme = THEMES[initialTheme] ? initialTheme : 'all';
   let current = null; let solver = null; let attemptCounted = false;
   let rush = null;
   const state = store.puzzleState();
@@ -110,7 +110,7 @@ export function renderPuzzles(root, mode = 'rated') {
   const info = h('div', { class: 'card' });
   const ratingEl = h('div', { class: 'puzzle-rating' });
   const themeSel = h('select', { class: 'select', onchange: (e) => { theme = e.target.value; next(); } },
-    Object.entries(THEMES).map(([k, v]) => h('option', { value: k }, v)));
+    Object.entries(THEMES).map(([k, v]) => h('option', { value: k, selected: k === theme }, v)));
   const rushBar = h('div', { class: 'rush-bar' });
 
   root.append(header(mode === 'rush' ? 'Puzzle-Rush' : 'Taktik-Puzzles', { back: mode === 'rush' ? '#/train' : null }),

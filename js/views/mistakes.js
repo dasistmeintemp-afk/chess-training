@@ -4,7 +4,7 @@ import { Board, arrow } from '../board.js';
 import { h, icon, toast, sanDe, playMoveSound, sound, CLS, clsBadge } from '../ui.js';
 import { header } from '../components.js';
 import { store, uid } from '../storage.js';
-import { evalPosition } from '../analysis.js';
+import { evalPosition, MOTIFS } from '../analysis.js';
 import { getEngine, winPctFor, formatScore } from '../engine.js';
 import { pvToSan, uciToSan } from '../explain.js';
 
@@ -23,7 +23,7 @@ export function addMistakesFromGame(game) {
     list.push({
       id: uid(), fen: mv.fenBefore, best: mv.before.best, line: mv.before.lines[0]?.pv || [mv.before.best],
       bestScore: mv.before.score, played: mv.uci, playedSan: mv.san, cls: mv.cls, gameId: game.id,
-      explanation: mv.explanation, box: 0, due: Date.now(), added: Date.now(), reps: 0, fails: 0,
+      explanation: mv.explanation, motif: mv.motif || null, box: 0, due: Date.now(), added: Date.now(), reps: 0, fails: 0,
     });
     n++;
   }
@@ -36,7 +36,8 @@ export function dueMistakes() {
   return store.mistakes().filter((m) => m.due <= now);
 }
 
-export function renderMistakes(root) {
+export function renderMistakes(root, motif = null) {
+  const inMotif = (m) => !motif || m.motif === motif;
   let destroyed = false;
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, { onMove });
@@ -44,19 +45,19 @@ export function renderMistakes(root) {
   let cur = null;
   let firstTry = true;
 
-  root.append(header('Fehler-Training', { back: '#/train' }),
+  root.append(header(motif ? `Üben: ${MOTIFS[motif]?.label || motif}` : 'Fehler-Training', { back: motif ? '#/stats' : '#/train' }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, boardHost)),
       h('div', { class: 'side-col' }, info)));
 
   function next() {
-    const due = dueMistakes().sort((a, b) => a.due - b.due);
-    const all = store.mistakes();
+    const due = dueMistakes().filter(inMotif).sort((a, b) => a.due - b.due);
+    const all = store.mistakes().filter(inMotif);
     info.innerHTML = '';
     if (!all.length) {
       board.set(new Chess(), {});
       info.append(h('h3', {}, 'Noch keine Fehler gesammelt'),
-        h('p', {}, 'Spiele Partien und lass sie analysieren. Deine Fehler und Patzer landen automatisch hier – und du übst sie, bis du sie sicher findest.'),
+        h('p', {}, motif ? 'Zu dieser Fehlerart gibt es noch keine gespeicherten Stellungen.' : 'Spiele Partien und lass sie analysieren. Deine Fehler und Patzer landen automatisch hier – und du übst sie, bis du sie sicher findest.'),
         h('a', { class: 'btn primary', href: '#/play' }, 'Partie spielen'));
       return;
     }
@@ -73,7 +74,7 @@ export function renderMistakes(root) {
   }
 
   function practiceAll() {
-    const all = store.mistakes();
+    const all = store.mistakes().filter(inMotif);
     start(all[Math.floor(Math.random() * all.length)], all.length, true);
   }
 

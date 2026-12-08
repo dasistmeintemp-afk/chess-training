@@ -4,7 +4,7 @@ import { header, accuracyRing, accColor } from '../components.js';
 import { store } from '../storage.js';
 import { getBot } from '../bots.js';
 import { dueMistakes } from './mistakes.js';
-import { countClasses } from '../analysis.js';
+import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
 
 const tile = (href, ic, grad, title, sub, badge) => h('a', { class: 'tile', href },
   h('div', { class: 'tile-icon ' + grad }, icon(ic, 22)), h('div', { class: 'tile-title' }, title), h('div', { class: 'tile-sub' }, sub),
@@ -111,7 +111,60 @@ function lineChart(points, { min, max, fmt = (v) => v, label }) {
   return h('div', { class: 'chart', role: 'img', 'aria-label': label, html: `<svg viewBox="0 0 ${W} ${H}">${grid}<path d="${d} L ${x(points.length - 1)} ${H - 20} L ${x(0)} ${H - 20} Z" fill="var(--accent-soft)"/><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>${dots}</svg>` });
 }
 
+/** Ältere Analysen um Fehlerursachen ergänzen (einmalig). */
+function ensureMotifs() {
+  const fenMotif = new Map();
+  for (const g of store.games()) {
+    if (!g.analysis) continue;
+    const missing = g.analysis.moves.some((m) => ['inaccuracy', 'mistake', 'blunder', 'miss'].includes(m.cls) && !m.motif);
+    if (!missing) continue;
+    const full = unpackAnalysis(g.analysis, g.startFen, g.moves);
+    if (!full?.moves) continue;
+    for (const m of full.moves) if (m.motif) fenMotif.set(m.fenBefore, m.motif);
+    store.saveGame({ ...g, analysis: full });
+  }
+  if (fenMotif.size) {
+    const list = store.mistakes();
+    let changed = false;
+    for (const m of list) if (!m.motif && fenMotif.has(m.fen)) { m.motif = fenMotif.get(m.fen); changed = true; }
+    if (changed) store.saveMistakes(list);
+  }
+}
+
+/** Schwächenprofil aus den letzten analysierten Partien. */
+function weaknessCard(analysed) {
+  const W = { inaccuracy: 1, mistake: 2, miss: 2, blunder: 3 };
+  const score = {}; let total = 0; let n = 0;
+  for (const g of analysed.slice(-30)) {
+    for (const m of g.analysis.moves) {
+      if (m.color !== g.userColor || !m.motif || !W[m.cls]) continue;
+      score[m.motif] = (score[m.motif] || 0) + W[m.cls]; total += W[m.cls]; n++;
+    }
+  }
+  const card = h('section', { class: 'card' }, h('h3', {}, icon('target', 18), 'Deine Schwächen'));
+  if (n < 3) { card.append(h('p', { class: 'muted' }, 'Sobald ein paar Partien analysiert sind, erkennt die App hier, welche Fehler du am häufigsten machst.')); return card; }
+  const sorted = Object.entries(score).sort((a, b) => b[1] - a[1]);
+  const [topKey] = sorted[0];
+  const top = MOTIFS[topKey];
+  const haveMistakes = store.mistakes().some((m) => m.motif === topKey);
+  card.append(h('div', { class: 'weak-top' },
+    h('div', { class: 'muted small' }, 'Häufigste Fehlerursache'),
+    h('b', {}, top.label),
+    h('p', { class: 'small' }, top.tip),
+    h('div', { class: 'row-btns' },
+      h('a', { class: 'btn small primary', href: top.action[0] }, top.action[1]),
+      haveMistakes && !top.action[0].startsWith('#/mistakes') ? h('a', { class: 'btn small', href: `#/mistakes/${topKey}` }, 'Eigene Fehler dazu üben') : null)));
+  card.append(h('div', { class: 'weak-bars' }, sorted.map(([k, v]) => {
+    const fill = h('div', { style: { width: '0%' } });
+    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${(v / total) * 100}%`; }));
+    return h('a', { class: 'weak-row', href: MOTIFS[k].action[0] }, h('span', {}, MOTIFS[k].label), h('div', { class: 'cls-bar' }, fill), h('b', {}, `${Math.round((v / total) * 100)} %`));
+  })));
+  card.append(h('p', { class: 'muted small' }, `Grundlage: ${n} Fehler aus den letzten ${Math.min(30, analysed.length)} analysierten Partien (Patzer zählen dreifach).`));
+  return card;
+}
+
 export function renderStats(root) {
+  ensureMotifs();
   const games = store.games().filter((g) => !g.imported && g.result);
   const ps = store.puzzleState();
   let w = 0, d = 0, l = 0;
@@ -141,6 +194,7 @@ export function renderStats(root) {
         h('div', { class: 'stat' }, icon('puzzle', 20), h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung'))),
       h('section', { class: 'card', style: { marginTop: '12px' } }, h('h3', {}, 'Genauigkeit pro Partie'), lineChart(accPts, { min: 0, max: 100, label: 'Genauigkeit je Partie' })),
       h('section', { class: 'card' }, h('h3', {}, 'Puzzle-Wertung'), lineChart(ratingPts, { label: 'Verlauf der Puzzle-Wertung' })),
+      weaknessCard(analysed),
       h('section', { class: 'card' }, h('h3', {}, 'Deine Zugqualität'), bars),
       h('section', { class: 'card' }, h('h3', {}, 'Bilanz pro Gegner'),
         Object.keys(byBot).length ? h('table', { class: 'table' }, h('tr', {}, h('th', {}, 'Gegner'), h('th', {}, 'Siege'), h('th', {}, 'Remis'), h('th', {}, 'Niederl.')),

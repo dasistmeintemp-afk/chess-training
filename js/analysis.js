@@ -184,6 +184,7 @@ export async function analyseGame(startFen, ucis, { depth = 15, onProgress } = {
       before: compact(evals[i]), after: compact(evals[i + 1]), ...c,
     };
     mv.explanation = explainMove(mv);
+    mv.motif = motifOf(mv);
     moves.push(mv);
     prevLoss = c.loss;
   }
@@ -225,7 +226,7 @@ export function packAnalysis(a) {
   const evals = [packEval(a.startEval), ...a.moves.map((m) => packEval(m.after))];
   return {
     v: 2, depth: a.depth, evals, accuracy: a.accuracy, rating: a.rating,
-    moves: a.moves.map((m) => ({ cls: m.cls, color: m.color, accuracy: r1(m.accuracy), loss: r1(m.loss), winBefore: r1(m.winBefore), winAfter: r1(m.winAfter), isBest: m.isBest })),
+    moves: a.moves.map((m) => ({ cls: m.cls, color: m.color, accuracy: r1(m.accuracy), loss: r1(m.loss), winBefore: r1(m.winBefore), winAfter: r1(m.winAfter), isBest: m.isBest, ...(m.motif ? { motif: m.motif } : {}) })),
   };
 }
 
@@ -239,6 +240,7 @@ export function unpackAnalysis(a, startFen, ucis) {
     const mv = ch.move(uciToMove(ucis[i]));
     const full = { ...m, ply: i, san: mv.san, uci: ucis[i], fenBefore, fenAfter: ch.fen(), before: evals[i], after: evals[i + 1] };
     full.explanation = explainMove(full);
+    if (full.motif === undefined) full.motif = motifOf(full);
     return full;
   });
   return { depth: a.depth, startEval: evals[0], moves, accuracy: a.accuracy, rating: a.rating };
@@ -322,3 +324,44 @@ export function gameInsights(A, userColor) {
 }
 
 const CLS_LABEL = { brilliant: 'Brillant', great: 'Großartig', mistake: 'Fehler', blunder: 'Patzer', miss: 'Verpasst' };
+
+// ---------- Fehlerursachen (Motive) ----------
+
+export const MOTIFS = {
+  hanging: { label: 'Figur hängen gelassen', tip: 'Prüfe vor jedem Zug: Welche Figuren greift der Gegner nach meinem Zug an – und sind sie gedeckt?', action: ['#/mistakes/hanging', 'Diese Fehler üben'], puzzle: 'material' },
+  allowedMate: { label: 'Matt zugelassen', tip: 'Achte auf die Sicherheit deines Königs: Schachs, Schlagzüge und Drohungen des Gegners zuerst prüfen.', action: ['#/puzzles/mate', 'Matt-Puzzles'], puzzle: 'mate' },
+  missedMate: { label: 'Matt übersehen', tip: 'Suche in jeder Stellung zuerst nach Schachs – dort verstecken sich die Mattkombinationen.', action: ['#/puzzles/mate', 'Matt-Puzzles'], puzzle: 'mate' },
+  missedFork: { label: 'Gabel/Doppelangriff übersehen', tip: 'Springer und Dame lieben Doppelangriffe. Schau, welche Felder zwei gegnerische Figuren gleichzeitig angreifen.', action: ['#/puzzles/fork', 'Gabel-Puzzles'], puzzle: 'fork' },
+  missedWin: { label: 'Geschenk nicht genommen', tip: 'Wenn der Gegner zieht: Frag dich immer, was der Zug angreift und was er ungedeckt lässt.', action: ['#/puzzles/material', 'Taktik-Puzzles'], puzzle: 'material' },
+  opening: { label: 'Fehler in der Eröffnung', tip: 'Entwickle Figuren, besetze das Zentrum, rochiere früh – und ziehe dieselbe Figur nicht doppelt ohne Grund.', action: ['#/openings', 'Eröffnungen üben'] },
+  endgame: { label: 'Fehler im Endspiel', tip: 'Im Endspiel zählen aktiver König und Freibauern. Rechne Bauernrennen genau.', action: ['#/endgames', 'Endspiele üben'] },
+  positional: { label: 'Stellungsfehler', tip: 'Kein taktischer Fehler – eher ein schwacher Plan. Vergleiche in der Analyse deinen Zug mit dem Engine-Plan.', action: ['#/mistakes', 'Fehler-Training'] },
+};
+
+/** Ordnet einen Fehler (voll entpackter Zug) einer Ursache zu. Nur für Ungenauigkeiten und schlechter. */
+export function motifOf(mv) {
+  if (!['inaccuracy', 'mistake', 'blunder', 'miss'].includes(mv.cls)) return null;
+  const me = mv.color;
+  const good = (score) => score && score.mate !== undefined && (me === 'w' ? score.mate > 0 : score.mate < 0);
+  const bad = (score) => score && score.mate !== undefined && (me === 'w' ? score.mate < 0 : score.mate > 0);
+  const bestLine = mv.before.lines[0];
+  if (bad(mv.after.lines[0]?.score || mv.after.score)) return 'allowedMate';
+  if (bestLine && good(bestLine.score) && !good(mv.after.score)) return 'missedMate';
+  const reply = mv.after.lines[0]?.pv?.[0];
+  if (reply) {
+    const ch = new Chess(mv.fenAfter);
+    let r;
+    try { r = ch.move(uciToMove(reply)); } catch { r = null; }
+    const hang = newlyHanging(mv.fenBefore, mv.uci);
+    if (r && r.captured && hang.some((p) => p.square === r.to)) return 'hanging';
+  }
+  if (mv.before.best) {
+    const reasons = describeMove(mv.fenBefore, mv.before.best).join(' ');
+    if (/Gabel/.test(reasons)) return 'missedFork';
+    if (/Materialgewinn/.test(reasons)) return 'missedWin';
+  }
+  const ph = phaseOf(mv.fenBefore, mv.ply);
+  if (ph === 'opening') return 'opening';
+  if (ph === 'endgame') return 'endgame';
+  return 'positional';
+}
