@@ -102,8 +102,9 @@ Tipp: In den Einstellungen gibt es „Backup exportieren“, um Partien und Fort
 ## Android-App (APK)
 
 Statt der PWA gibt es auch eine echte Android-App. Sie enthält die komplette Web-App
-samt Stockfish und läuft **ohne Server und ohne Internet** (sie hat nicht einmal die
-Internet-Berechtigung). Alle Partien und Fortschritte bleiben auf dem Handy.
+samt Stockfish und läuft **ohne Server und ohne Internet**. Das Internet braucht sie nur für
+die Update-Prüfung (höchstens alle 6 Stunden, bei GitHub). Alle Partien und Fortschritte
+bleiben auf dem Handy.
 
 **Installieren:**
 
@@ -111,15 +112,17 @@ Internet-Berechtigung). Alle Partien und Fortschritte bleiben auf dem Handy.
    öffnen und `schachtrainer.apk` herunterladen.
 2. Antippen und installieren (beim ersten Mal „Installation aus unbekannten Quellen“
    für den Browser bzw. die Dateien-App erlauben).
-3. Updates genauso: neue APK drüber installieren – die Daten bleiben erhalten, weil jede
-   Version mit demselben Schlüssel signiert ist.
+3. **Updates kommen direkt in der App** (ab APK 1.0.13): Sie zeigt „Update verfügbar →
+   Jetzt aktualisieren“, lädt das Inhaltspaket (`web.zip`, ca. 3 MB) und startet neu – ohne
+   Installation. Nur wenn sich der Android-Teil selbst ändert, bietet sie eine neue APK an;
+   die wird einfach drüber installiert, die Daten bleiben erhalten (gleicher Schlüssel).
 
 Hinweis: Die APK hat ihren eigenen Speicher. Partien aus der Browser-/PWA-Version
 überträgst du mit „Backup exportieren“ und in der App „Backup importieren“.
 
 **So funktioniert es:** `android/` ist ein kleines Gradle-Projekt (Kotlin, minSdk 24). Beim
 Build kopiert der Gradle-Task `copyWebApp` die Web-Dateien (`index.html`,
-`manifest.webmanifest`, `css/`, `js/`, `engine/`, `icons/`, `data/puzzles.json`) in die
+`manifest.webmanifest`, `css/`, `js/`, `engine/`, `icons/`, `data/*.json`) in die
 APK-Assets – sie liegen also nur einmal im Repo. Eine WebView lädt sie über
 `WebViewAssetLoader` unter `https://appassets.androidplatform.net/`, damit `fetch`,
 Web Worker (Stockfish-WASM) und `localStorage` wie im Browser funktionieren. Stockfish
@@ -129,7 +132,16 @@ lokal, und sein Cache würde nach einem App-Update alte Versionen ausliefern.
 
 **Automatischer Build:** Der Workflow `.github/workflows/android.yml` baut die APK bei
 jedem Push und Pull Request (Download unter *Actions → Artifacts*) und veröffentlicht sie
-bei jedem Push auf `main` als Release `apk-v1.0.<Nummer>` mit `schachtrainer.apk`.
+bei jedem Push auf `main` als Release `apk-v1.0.<Nummer>` mit `schachtrainer.apk`,
+`web.zip` (komplette Web-App) und `web.json` (`version` = `APP_VERSION` aus `js/version.js`,
+`sha256`, `size`, `minNative`).
+
+**Inhalts-Updates:** `WebUpdater.kt` vergleicht `web.json` mit der laufenden Inhaltsversion,
+lädt `web.zip`, prüft die SHA-256-Summe und entpackt nach `files/web/<version>`. Die App
+liefert Dateien zuerst von dort, sonst aus den APK-Assets; der Origin bleibt gleich, also
+bleiben `localStorage` und IndexedDB erhalten. Wichtig: Für jedes Update `APP_VERSION`
+erhöhen. Braucht neuer Web-Code eine neue native Funktion, `NATIVE_API` in `WebUpdater.kt`
+erhöhen – dann bieten ältere Apps stattdessen die neue APK an.
 
 **Signierung:** Ohne weitere Einstellungen wird mit dem Schlüssel `android/schachtrainer.keystore`
 aus dem Repo signiert (öffentlich bekanntes Passwort – reicht für den Eigengebrauch). Für einen
