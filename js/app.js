@@ -16,6 +16,7 @@ import { renderCalc } from './views/calc.js';
 import { renderRepertoire, renderRepertoireTrain } from './views/repertoire.js';
 import { renderTrapList, renderTrapDetail, renderTrapTrainer } from './views/traps.js';
 import { renderPath, renderPathExam } from './views/path.js';
+import { renderExplorer, renderMasterGame } from './views/explorer.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme } from './ui.js';
 import { initStorage } from './storage.js';
@@ -38,6 +39,8 @@ const routes = [
   [/^calc$/, renderCalc, 'train', false],
   [/^repertoire$/, renderRepertoire, 'train', true],
   [/^repertoire\/train$/, renderRepertoireTrain, 'train', false],
+  [/^explorer$/, renderExplorer, 'train', false],
+  [/^master\/(\d+)(?:\/(\d+))?$/, renderMasterGame, 'train', false],
   [/^path$/, renderPath, 'train', true],
   [/^path\/exam\/(\w+)$/, renderPathExam, 'train', false],
   [/^traps$/, renderTrapList, 'train', true],

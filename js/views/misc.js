@@ -139,6 +139,7 @@ export function renderTraining(root) {
         tile('#/calc', 'flask', 'g-red', 'Rechnen & Visualisieren', 'Lösungen im Kopf, ohne zu ziehen'),
         tile('#/vision', 'eye', 'g-purple', 'Brettvision', 'Koordinaten blind finden'),
         tile('#/openings', 'book', 'g-orange', 'Eröffnungen', dueOpenings().length ? `${dueOpenings().length} Linie(n) wiederholen` : '18 Linien, jeder Zug erklärt', dueOpenings().length ? `${dueOpenings().length}` : null),
+        tile('#/explorer', 'search', 'g-blue', 'Eröffnungs-Explorer', 'Was die Meister spielen – 70.000 Partien'),
         tile('#/traps', 'alert', 'g-red', 'Fallen-Kurs', 'Eröffnungsfallen stellen und erkennen'),
         tile('#/endgames', 'crown', 'g-purple', 'Endspiele', '14 Lehrstellungen'),
         tile('#/rush', 'zap', 'g-gold', 'Puzzle-Rush', 'Tempo-Taktik'),

@@ -62,6 +62,8 @@ async function handle(h, movetext, idx) {
   if ((h.Variant || 'Standard') !== 'Standard' || h.FEN) return;
   const we = +h.WhiteElo || 0, be = +h.BlackElo || 0;
   if (Math.min(we, be) < MIN_ELO) return;
+  // Engine-Turniere (TCEC, CCC …) gehören nicht zu Partien von Menschen
+  if (Math.max(we, be) > 2900 || /TCEC|CCC|Computer|Engine|\bBot/i.test(h.Event || '')) return;
   if (!MARK.test(movetext)) return;
   const moves = parseGame(h, movetext);
   for (let i = 10; i < moves.length; i++) {

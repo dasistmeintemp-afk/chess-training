@@ -678,3 +678,19 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .path-step.next .path-node { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 .path-step.exam .path-node { background: var(--gold); border-color: var(--gold); color: #3a2c00; }
 .path-step.exam.done .path-node { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ================= Eröffnungs-Explorer ================= */
+.hidden { display: none !important; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.explorer-name b { font-size: 1.05em; }
+.explorer-table { display: flex; flex-direction: column; margin-top: 10px; }
+.explorer-row { display: grid; grid-template-columns: 3.6em 5.6em 1fr 2.8em; align-items: center; gap: 8px; padding: 7px 6px; border: none; background: none; color: inherit; font: inherit; text-align: left; border-radius: 6px; cursor: pointer; }
+.explorer-row:nth-child(even) { background: var(--bg2); }
+.explorer-row:not(.head):hover { background: var(--surface2); }
+.explorer-row.head { cursor: default; font-size: .75em; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; padding-top: 0; }
+.wdl { display: flex; height: 18px; border-radius: 4px; overflow: hidden; font-size: .68em; font-weight: 700; line-height: 18px; text-align: center; }
+.wdl span { overflow: hidden; white-space: nowrap; }
+.wdl .w { background: #f0f0f0; color: #333; }
+.wdl .d { background: #8b8987; color: #fff; }
+.wdl .b { background: #3a3835; color: #ddd; }
+.game-res { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }

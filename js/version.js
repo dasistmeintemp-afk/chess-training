@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.2.0';
+export const APP_VERSION = '2.3.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.3.0',
+    date: '2026-12-09',
+    items: [
+      'Eröffnungs-Explorer: Was Spieler ab Elo 2200 spielen – 70.000 Turnierpartien, mit Erfolgsquoten, Stockfish-Bewertung und Beispielpartien',
+      'Training gegen die Datenbank: Der Gegner antwortet wie die Meister, du bekommst Rückmeldung zu jedem Zug',
+      'Meisterpartien nachspielen und ab jeder Stellung analysieren',
+    ],
+  },
   {
     version: '2.2.0',
     date: '2026-12-09',

@@ -22,6 +22,7 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 | **🔍 Partieanalyse** | Erst eine schnelle Übersicht in Sekunden, dann die genaue Analyse im Hintergrund. **Fazit in Worten**, Genauigkeit je Partiephase (Eröffnung/Mittelspiel/Endspiel), anklickbare **Schlüsselmomente**, Bewertungsgraph, Klassifizierung jedes Zuges (Brillant … Patzer) mit Erklärung, besserem Zug, bester Variante, „Warum schlecht?“ und **„Nochmal versuchen“**. |
 | **🎯 Fehler-Training** | Deine Fehler aus analysierten Partien landen automatisch hier und werden in wachsenden Abständen wiederholt. Jeder Fehler bekommt eine **Ursache** (Figur hängen gelassen, Matt übersehen, Gabel übersehen …) – die Statistik zeigt dein **Schwächenprofil** mit passenden Übungen. |
 | **🧩 Puzzles** | Über 1400 Taktikaufgaben aus echten Turnierpartien (beide Spieler Elo 2200+, Lichess-Broadcast-Datenbank) mit Angabe der Partie, eigener Puzzle-Wertung, Themenfilter (Gabel, Fesselung, Spieß, Abzug, Opfer, Endspiel …), Hinweisen und Lösung. Nach jedem Puzzle eine **Erklärung** und bei falschen Zügen die Widerlegung; ungewerteter **Lernmodus**. Mit Stockfish geprüft und nach Schwierigkeit bewertet. |
+| **🔎 Eröffnungs-Explorer** | Zugstatistik aus 70.000 Turnierpartien (beide Spieler Elo 2200+, Lichess-Broadcasts eines Jahres): Häufigkeit, Weiß/Remis/Schwarz, Elo-Schnitt, Stockfish-Bewertung, Beispielpartien zum Nachspielen und ein Training gegen die Datenbank (der Gegner antwortet wie die Meister). |
 | **🪜 Stufen-Pfad** | Vier Stufen (bis 800, 800–1200, 1200–1600, 1600+) mit Lektionen, Endspielen, Fallen und Puzzles im passenden Bereich; jede Stufe endet mit einer Prüfung (10 Puzzles, 7 richtig), die man auch direkt ablegen kann. |
 | **🪤 Fallen-Kurs** | 12 bekannte Eröffnungsfallen (Schäfermatt, Seekadettenmatt, Elefantenfalle, Arche-Noah-Falle …): selbst stellen und im kritischen Moment erkennen, mit Erklärung zu jedem wichtigen Zug. |
 | **⚡ Puzzle-Rush** | 3 Minuten, so viele Puzzles wie möglich, immer schwerer, 3 Leben. |
@@ -162,6 +163,7 @@ npm run serve
 - `npm run check-data` – prüft Eröffnungen, Endspiele und Puzzles auf legale Züge
 - `node tools/check-lessons.mjs` – prüft alle Lektionen (Legalität, Lösungen mit Stockfish)
 - `node tools/master-puzzles.mjs <datei.pgn> [Worker] [Anzahl]` – Puzzles aus Turnierpartien (Lichess-Broadcast-PGN, CC0); danach `MASTERS_ONLY=1 node tools/generate-puzzles.mjs merge`, `tag-puzzles`, `rate-puzzles`
+- `node tools/build-explorer.mjs <datei.pgn> …` – baut den Eröffnungs-Explorer (data/explorer.json, data/master-games.json)
 - `node tools/check-traps.mjs` – prüft den Fallen-Kurs mit Stockfish
 - `node tools/tag-puzzles.mjs` – erkennt Motive (Fesselung, Spieß, Abzug, Grundreihe …) in allen Puzzles
 - `node tools/build-repertoire.mjs` – berechnet die Nebenvarianten für das Repertoire
