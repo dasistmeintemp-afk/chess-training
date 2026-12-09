@@ -1,7 +1,7 @@
 // Startseite, Trainings-Übersicht, Partienarchiv, Statistik, Einstellungen.
 import { h, modal, toast, fmtDate, CLS, CLS_ORDER, clsBadge, COLOR_NAME, icon, avatar, applyTheme } from '../ui.js';
 import { header, accuracyRing, accColor } from '../components.js';
-import { store } from '../storage.js';
+import { store, localDay } from '../storage.js';
 import { getBot } from '../bots.js';
 import { dueMistakes } from './mistakes.js';
 import { dueOpenings } from './openings.js';
@@ -9,6 +9,7 @@ import { nextLesson, lessonProgress } from './lessons.js';
 import { LESSONS } from '../lessons.js';
 import { achievementStatus, newAchievements } from '../achievements.js';
 import { APP_VERSION } from '../version.js';
+import { loadProgram, weekProgress, currentStrength } from '../program.js';
 import { checkForUpdate } from '../update.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
 
@@ -16,24 +17,45 @@ const tile = (href, ic, grad, title, sub, badge) => h('a', { class: 'tile', href
   h('div', { class: 'tile-icon ' + grad }, icon(ic, 22)), h('div', { class: 'tile-title' }, title), h('div', { class: 'tile-sub' }, sub),
   badge ? h('span', { class: 'tile-badge' }, badge) : null);
 
+/** Tagesplan aus dem Wochenplan des Trainingsprogramms (Rest der Woche auf die verbleibenden Tage verteilt). */
+function programDailyItems(wp) {
+  const today = store.activity()[localDay()] || {};
+  const daysLeft = 7 - ((new Date().getDay() + 6) % 7);
+  const items = [];
+  for (const it of wp.items) {
+    const remainingBeforeToday = it.target - (it.have - (today[it.kind] || 0));
+    if (remainingBeforeToday <= 0) continue;
+    const need = Math.max(1, Math.ceil(remainingBeforeToday / daysLeft));
+    items.push({ icon: it.icon, label: it.label, href: it.href, have: today[it.kind] || 0, need, focus: wp.plan.focus.includes(it.area) });
+  }
+  items.sort((a, b) => (b.focus ? 1 : 0) - (a.focus ? 1 : 0));
+  return items.slice(0, 6);
+}
+
 /** Persönlicher Tagesplan aus fälligen Aufgaben. */
 function dailyPlan() {
-  const today = store.activity()[new Date().toISOString().slice(0, 10)] || {};
+  const today = store.activity()[localDay()] || {};
   const nl = nextLesson();
   const dueM = dueMistakes().length;
   const dueO = dueOpenings();
-  const items = [];
+  let items = [];
+  const prog = loadProgram();
+  const wp = prog?.goal ? weekProgress(prog) : null;
+  if (wp) items = programDailyItems(wp);
+  if (!wp) {
   if (nl) items.push({ icon: 'cap', label: `Lektion: ${nl.title}`, href: `#/lesson/${nl.id}`, have: today.lesson || 0, need: 1 });
   items.push({ icon: 'puzzle', label: '5 Puzzles lösen', href: '#/puzzles', have: today.puzzle || 0, need: 5 });
   if (dueM || today.mistake) items.push({ icon: 'target', label: 'Eigene Fehler wiederholen', href: '#/mistakes', have: today.mistake || 0, need: Math.max(1, Math.min(5, dueM + (today.mistake || 0))) });
   items.push({ icon: 'alert', label: '3× „Was droht?“', href: '#/threats', have: today.threat || 0, need: 3 });
   if (dueO.length || today.opening) items.push({ icon: 'book', label: `Eröffnung wiederholen${dueO[0] ? ': ' + dueO[0].name : ''}`, href: dueO[0] ? `#/opening/${dueO[0].id}?drill` : '#/openings', have: today.opening || 0, need: 1 });
   items.push({ icon: 'knight', label: 'Eine Partie spielen', href: '#/play', have: today.game || 0, need: 1 });
+  }
+  if (!items.length) items.push({ icon: 'check', label: 'Wochenplan erfüllt – freies Training', href: '#/program', have: 1, need: 1 });
   const done = items.filter((i) => i.have >= i.need).length;
   const r = 20; const c = 2 * Math.PI * r;
   const ring = h('div', { class: 'plan-ring', html: `<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="${r}" fill="none" stroke="var(--surface2)" stroke-width="5"/><circle cx="24" cy="24" r="${r}" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - done / items.length)}" transform="rotate(-90 24 24)"/></svg><span>${done}/${items.length}</span>` });
   return h('section', { class: 'card plan' },
-    h('div', { class: 'plan-head' }, ring, h('div', {}, h('b', {}, done === items.length ? 'Tagesziel erreicht! 🔥' : 'Dein Tagesplan'), h('div', { class: 'muted small' }, done === items.length ? 'Stark – deine Serie wächst.' : 'Kurze, abwechslungsreiche Einheiten bringen am meisten.'))),
+    h('div', { class: 'plan-head' }, ring, h('div', {}, h('b', {}, done === items.length ? 'Tagesziel erreicht! 🔥' : 'Dein Tagesplan'), h('div', { class: 'muted small' }, done === items.length ? 'Stark – deine Serie wächst.' : wp ? `Aus deinem Wochenplan · Woche zu ${Math.round(wp.pct * 100)} % erledigt` : 'Kurze, abwechslungsreiche Einheiten bringen am meisten.'))),
     h('div', { class: 'plan-items' }, items.map((i) => {
       const ok = i.have >= i.need;
       return h('a', { class: 'plan-item' + (ok ? ' done' : ''), href: i.href },
@@ -71,6 +93,14 @@ export function renderHome(root) {
     h('main', { class: 'page' },
       hero,
       dailyPlan(),
+      (() => {
+        const pg = loadProgram();
+        if (!pg?.goal) return h('a', { class: 'list-item program-cta', href: '#/program' }, h('div', { class: 'lead g-blue' }, icon('target', 18)), h('div', { class: 'grow' }, h('b', {}, 'Trainingsprogramm starten'), h('div', { class: 'muted small' }, 'Einstufung, Ziel und ein Wochenplan, der sich an dich anpasst')), icon('next', 20, 'chev'));
+        const st = currentStrength(pg);
+        const pct = Math.max(0, Math.min(100, ((st.value - pg.goal.from) / Math.max(1, pg.goal.target - pg.goal.from)) * 100));
+        return h('a', { class: 'list-item program-cta', href: '#/program' }, h('div', { class: 'lead g-blue' }, icon('target', 18)),
+          h('div', { class: 'grow' }, h('b', {}, `Ziel ${pg.goal.target} · aktuell ${st.value}`), h('div', { class: 'mini-bar' }, h('div', { style: { width: `${pct}%` } }))), icon('next', 20, 'chev'));
+      })(),
       h('div', { class: 'stat-row' },
         h('div', { class: 'stat' }, icon('flame', 20), h('b', {}, streak), h('span', {}, 'Tage Serie')),
         h('div', { class: 'stat' }, icon('puzzle', 20), h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung')),
@@ -99,6 +129,7 @@ export function renderTraining(root) {
   root.append(header('Training', { back: null }),
     h('main', { class: 'page' },
       h('div', { class: 'tiles' },
+        tile('#/program', 'target', 'g-blue', 'Trainingsprogramm', loadProgram()?.goal ? `Ziel ${loadProgram().goal.target}` : 'Einstufung & Wochenplan'),
         tile('#/lessons', 'cap', 'g-teal', 'Lektionen', `${Object.values(lessonProgress()).filter((p) => p.done).length}/${LESSONS.length} abgeschlossen`),
         tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', total ? `${total} Stellungen, ${due} fällig` : 'Füllt sich mit deinen analysierten Partien', due ? `${due}` : null),
         tile('#/threats', 'alert', 'g-orange', 'Was droht?', 'Drohungen erkennen und abwehren'),

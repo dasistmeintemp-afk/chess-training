@@ -142,7 +142,7 @@ export const store = {
   /** Zählt Trainingsaktivität für die Tages-Serie. */
   logActivity(kind) {
     const a = this.activity();
-    const d = new Date().toISOString().slice(0, 10);
+    const d = localDay();
     a[d] = a[d] || {};
     a[d][kind] = (a[d][kind] || 0) + 1;
     save('activity', a);
@@ -151,8 +151,8 @@ export const store = {
     const a = this.activity();
     let n = 0;
     const day = new Date();
-    if (!a[day.toISOString().slice(0, 10)]) day.setDate(day.getDate() - 1);
-    while (a[day.toISOString().slice(0, 10)]) { n++; day.setDate(day.getDate() - 1); }
+    if (!a[localDay(day)]) day.setDate(day.getDate() - 1);
+    while (a[localDay(day)]) { n++; day.setDate(day.getDate() - 1); }
     return n;
   },
 
@@ -194,5 +194,8 @@ export const store = {
     if (db) await idb('readwrite', (st) => st.clear());
   },
 };
+
+/** Lokales Datum JJJJ-MM-TT (nicht UTC, damit der Tag um Mitternacht Ortszeit wechselt). */
+export function localDay(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);

@@ -459,7 +459,7 @@ body.no-tabs .toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .guess-fb { animation: fadeUp .3s var(--ease); }
 
 /* Einblicke */
-.ins-row { display: grid; grid-template-columns: 1fr 90px 44px; align-items: center; gap: 8px; font-size: .9em; padding: 4px 0; }
+.ins-row { display: grid; grid-template-columns: 1fr 90px 56px; align-items: center; gap: 8px; font-size: .9em; padding: 4px 0; }
 .ins-row b { text-align: right; font-variant-numeric: tabular-nums; }
 .ins-row .ins-sub { grid-column: 1 / -1; margin-top: -4px; }
 
@@ -500,3 +500,21 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .update-banner .grow { flex: 1; }
 .whatsnew { padding-left: 20px; margin: 4px 0; }
 .whatsnew li { margin: 4px 0; }
+
+/* Trainingsprogramm */
+.program-cta { margin: 0 0 12px; }
+.mini-bar { height: 6px; background: var(--surface2); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+.mini-bar div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--blue)); border-radius: 99px; }
+.goal-row { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: end; }
+.week-items { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.week-item { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 4px 10px; padding: 8px; border-radius: 12px; transition: background .15s; }
+.week-item:hover { background: var(--surface2); }
+.week-item .grow { font-weight: 600; font-size: .93em; }
+.week-item.focus .grow::after { content: " · Schwerpunkt"; color: var(--accent); font-weight: 700; font-size: .85em; }
+.week-item .week-bar { grid-column: 2 / -1; height: 5px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+.week-item .week-bar div { height: 100%; background: var(--accent); border-radius: 99px; transition: width .6s var(--ease); }
+.week-item.done .grow { color: var(--muted); }
+.report-items { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.report-item { display: flex; align-items: center; gap: 8px; font-size: .9em; }
+.report-item .grow { flex: 1; }
+.report-item.done .ico { color: var(--accent); }
