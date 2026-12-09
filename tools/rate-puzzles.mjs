@@ -74,7 +74,7 @@ sorted.forEach((p, i) => {
   p.rating = Math.round((500 + 1500 * Math.pow(q, 1.15)) / 10) * 10;
   delete p.raw;
 });
-puzzles.sort((a, b) => a.rating - b.rating).forEach((p, i) => { p.id = i + 1; });
+puzzles.sort((a, b) => a.rating - b.rating); // IDs bleiben stabil
 writeFileSync('data/puzzles.json', JSON.stringify(puzzles));
 const hist = {};
 for (const p of puzzles) { const b = Math.floor(p.rating / 250) * 250; hist[b] = (hist[b] || 0) + 1; }

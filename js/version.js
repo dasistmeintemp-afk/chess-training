@@ -1,8 +1,20 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.0.1';
+export const APP_VERSION = '2.1.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.1.0',
+    date: '2026-12-09',
+    items: [
+      'Trainingsprogramm: Einstufungstest, persönliches Ziel, Wochenplan nach deinen Schwächen und Wochenbericht',
+      'Coach-Schalter „Kandidaten“: erst Kandidatenzüge nennen, dann mit der Engine vergleichen',
+      'Rechnen & Visualisieren: Lösungen im Kopf berechnen und Zugfolgen im Kopf verfolgen',
+      'Fortgeschrittenen-Kurs: 19 neue Lektionen in 4 Kapiteln, 2 neue Endspiel-Übungen',
+      'Mein Repertoire: Weiß, gegen 1.e4 und 1.d4 – mit Nebenvarianten, Karten-Training und Partien daraus',
+      'Mehr Puzzles mit erkannten Motiven: Fesselung, Spieß, Abzug, Grundreihe, hängende Figuren',
+    ],
+  },
   {
     version: '2.0.1',
     date: '2026-12-09',

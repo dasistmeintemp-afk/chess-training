@@ -9,7 +9,10 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 
 | Bereich | Was es kann |
 |---|---|
-| **🎓 Lektionen** | Ein Kurs mit 25 Lektionen in 5 Kapiteln (Grundlagen, Taktik, Mattbilder, Strategie, Endspiel): Erklärungen mit Pfeilen am Brett, Aufgaben zum Selberlösen (gleichwertige Züge erkennt die Engine an, falsche Züge werden erklärt) und Quizfragen. Fortschritt wird gespeichert. |
+| **🎯 Trainingsprogramm** | Einstufungstest (Taktik, Wachsamkeit, Wissen, Endspiel), persönliches Ziel, Wochenplan, der sich nach Einstufung und Fehlerprofil richtet, Tagesplan daraus und Wochenbericht mit Vergleich zur Vorwoche. |
+| **🧠 Rechnen & Visualisieren** | Lösungen im Kopf berechnen (die Figuren bleiben stehen, Antworten werden nur angesagt) und Zugfolgen im Kopf verfolgen; im Coach-Modus erst Kandidatenzüge nennen und mit der Engine vergleichen. |
+| **📚 Mein Repertoire** | Repertoire für Weiß, gegen 1.e4 und gegen 1.d4 mit von Stockfish berechneten Nebenvarianten, Karten-Training in wachsenden Abständen und Partien gegen den Computer aus dem Repertoire. |
+| **🎓 Lektionen** | 44 Lektionen in 9 Kapiteln – Grundkurs (Grundlagen, Taktik, Mattbilder, Strategie, Endspiel) und Fortgeschrittenen-Kurs (Taktik, Angriff & Verteidigung, Strategie, Endspieltheorie): Erklärungen mit Pfeilen am Brett, Aufgaben zum Selberlösen (gleichwertige Züge erkennt die Engine an, falsche Züge werden erklärt) und Quizfragen. Fortschritt wird gespeichert. |
 | **⚠️ Was droht?** | Übung: erst die Drohung des Gegners auf dem Brett zeigen, dann die beste Verteidigung finden (87 mit Stockfish erzeugte Stellungen). Im Coach-Modus zeigt der Schalter „Drohungen“ nach jedem gegnerischen Zug, was er droht (roter Pfeil, Erklärung, Matt-Warnung). |
 | **🏆 Meisterpartien** | 8 berühmte Partien (Opernpartie, Unsterbliche, Immergrüne …) mit eigenen Kommentaren – durchspielen oder im Modus „Zug erraten“ als Meister spielen und Punkte sammeln. |
 | **👁️ Brettvision** | Koordinaten-Training auf Zeit: Feld finden oder Feld benennen, aus weißer oder schwarzer Sicht, mit oder ohne Koordinaten. |
@@ -156,6 +159,8 @@ npm run serve
   `node tools/generate-puzzles.mjs merge` und `npm run rate-puzzles` (Schwierigkeit neu bewerten)
 - `npm run check-data` – prüft Eröffnungen, Endspiele und Puzzles auf legale Züge
 - `node tools/check-lessons.mjs` – prüft alle Lektionen (Legalität, Lösungen mit Stockfish)
+- `node tools/tag-puzzles.mjs` – erkennt Motive (Fesselung, Spieß, Abzug, Grundreihe …) in allen Puzzles
+- `node tools/build-repertoire.mjs` – berechnet die Nebenvarianten für das Repertoire
 
 Nach Änderungen an Dateien die `VERSION` in `sw.js` erhöhen, damit installierte Apps das Update laden.
 

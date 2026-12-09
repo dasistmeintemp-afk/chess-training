@@ -21,8 +21,10 @@ if (process.argv[2] === 'merge') {
       if (!seen.has(k)) { seen.add(k); all.push(p); }
     }
   }
+  // IDs bestehender Puzzles bleiben stabil (der Lernfortschritt hängt daran), neue bekommen fortlaufende IDs.
+  let next = Math.max(0, ...all.map((p) => p.id || 0)) + 1;
+  all = all.map((p) => (p.id ? p : { ...p, id: next++ }));
   all.sort((a, b) => a.rating - b.rating);
-  all = all.map((p, i) => ({ ...p, id: i + 1 }));
   writeFileSync('data/puzzles.json', JSON.stringify(all));
   console.log('Puzzles gesamt:', all.length);
   process.exit(0);
@@ -53,7 +55,7 @@ async function engineMove(ch, skill) {
 }
 
 async function deep(fen, multipv = 1) {
-  return eng.analyse(fen, { depth: 15, multipv });
+  return eng.analyse(fen, { depth: 14, multipv });
 }
 
 function unique(res) {
@@ -151,7 +153,8 @@ async function tryPuzzle(chPrevFen, blunderUci, prevWinForOpp) {
   let mateIn = 0;
   const fin = new Chess(start.fen()); for (const m of sol) uciMove(fin, m);
   if (fin.isCheckmate()) mateIn = Math.ceil(sol.length / 2);
-  const d = await difficulty(start.fen(), sol[0]);
+  // Die Schwierigkeit bewertet tools/rate-puzzles.mjs nach dem Zusammenführen genauer.
+  const d = process.env.FAST === '0' ? await difficulty(start.fen(), sol[0]) : 5;
   const rating = Math.round(500 + d * 95 + (sol.length - 1) * 60 + (mateIn ? 0 : 40));
   return { fen: chPrevFen, moves: [blunderUci, ...sol], rating, themes: tags(start, sol, mateIn) };
 }
@@ -160,7 +163,7 @@ for (let g = 0; g < GAMES; g++) {
   const ch = new Chess();
   // Beide Seiten spielen ordentlich, aber mit einer gewissen Wahrscheinlichkeit
   // einen schwächeren Kandidatenzug (realistische Patzer in ausgeglichenen Stellungen).
-  const errRate = 0.08 + Math.random() * 0.12;
+  const errRate = 0.15 + Math.random() * 0.2; // mehr Fehler = mehr Puzzle-Kandidaten
   let found = 0;
   while (!ch.isGameOver() && ch.history().length < 160) {
     const fen = ch.fen();
