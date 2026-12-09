@@ -534,3 +534,7 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .tree-row .mno { color: var(--muted); min-width: 26px; }
 .tree-devs { flex-basis: 100%; margin-left: 32px; border-left: 2px solid var(--surface3); padding-left: 8px; }
 .tree-dev { font-size: .88em; color: var(--text2); padding: 2px 0; }
+
+/* Herkunft eines Puzzles (Meisterpartie) */
+.puzzle-src { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .82rem; margin: 2px 0 8px; color: var(--text-2, inherit); }
+.puzzle-src svg { flex: none; opacity: .7; }
