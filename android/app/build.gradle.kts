@@ -119,6 +119,7 @@ val copyWebApp = tasks.register<CopyWebApp>("copyWebApp") {
             "icons/**",
             "data/puzzles.json",
             "data/threats.json",
+            "data/repertoire.json",
         )
     )
 }

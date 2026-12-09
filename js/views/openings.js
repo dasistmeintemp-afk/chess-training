@@ -64,6 +64,7 @@ export function renderOpeningList(root) {
   root.append(header('Eröffnungen', { back: '#/train' }),
     h('main', { class: 'page' },
       h('p', { class: 'muted' }, 'Lerne die wichtigsten Eröffnungen Zug für Zug – jeder Zug wird erklärt. Im Modus „Üben“ spielst du die Linie aus dem Gedächtnis; gelernte Linien werden in wachsenden Abständen wiederholt.'),
+      h('a', { class: 'list-item', href: '#/repertoire', style: { marginBottom: '12px' } }, h('div', { class: 'lead g-blue' }, icon('library', 18)), h('div', { class: 'grow' }, h('b', {}, 'Mein Repertoire aufbauen'), h('div', { class: 'muted small' }, 'Weiß, gegen 1.e4, gegen 1.d4 – mit Nebenvarianten und Wiederholung')), icon('next', 20, 'chev')),
       repCard,
       h('div', { class: 'section-title' }, due.size ? `Linien · ${due.size} zur Wiederholung fällig` : 'Linien'),
       h('div', { class: 'list' }, lines.map((l) => {

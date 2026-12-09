@@ -5,6 +5,7 @@ import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, CLS, clsBadge, P
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
 import { BOTS, getBot, botMove, adaptiveBot, STYLES } from '../bots.js';
 import { LINES, getLine, detectOpening, strip } from '../openings.js';
+import { loadRep, loadDeviations, repertoireMove, repertoireReady } from '../repertoire.js';
 import { store, uid } from '../storage.js';
 import { getEngine, formatScore, winPctFor } from '../engine.js';
 import { evalPosition, classifyMove, explainMove } from '../analysis.js';
@@ -84,10 +85,12 @@ export function renderSetup(root) {
 
   const openingSel = h('select', { class: 'select', onchange: (e) => { opening = e.target.value; drawOpeningInfo(); } },
     h('option', { value: '' }, '— Freie Partie (keine Vorgabe) —'),
+    repertoireReady(loadRep()) ? h('option', { value: 'rep', selected: opening === 'rep' }, '★ Mein Repertoire (mit Nebenvarianten)') : null,
     LINES.map((l) => h('option', { value: l.id, selected: l.id === opening }, `${l.name} (${l.eco})`)));
   const openingInfo = h('p', { class: 'muted small' });
   const drawOpeningInfo = () => {
     const l = getLine(opening);
+    if (opening === 'rep') { openingInfo.textContent = 'Der Computer spielt Linien und Abweichungen aus deinem Repertoire – du übst genau das, was du spielen willst.'; return; }
     openingInfo.textContent = l ? `${l.summary} Typisch gespielt von: ${COLOR_NAME[l.side]}. Der Computer folgt dieser Eröffnung, solange du im Buch bleibst.` : 'Der Computer wählt seine Züge frei.';
   };
 
@@ -141,7 +144,11 @@ export function renderGame(root) {
   const game = store.currentGame();
   if (!game) { location.hash = '#/play'; return () => {}; }
   const bot = getBot(game.botId);
-  const line = game.openingId ? getLine(game.openingId) : null;
+  const line = game.openingId && game.openingId !== 'rep' ? getLine(game.openingId) : null;
+  const useRep = game.openingId === 'rep';
+  const rep = useRep ? loadRep() : null;
+  let repDevs = {};
+  if (useRep) loadDeviations().then((d) => { repDevs = d; });
   const userColor = game.userColor;
   const botColor = userColor === 'w' ? 'b' : 'w';
   const engine = getEngine();
@@ -240,6 +247,12 @@ export function renderGame(root) {
     return true;
   }
   function bookMove() {
+    if (useRep) {
+      if (game.startFen !== START_FEN) return null;
+      const rm = repertoireMove(rep, repDevs, game.sans, userColor);
+      if (!rm) return null;
+      return { uci: rm.uci, san: rm.san, expl: rm.expl || (rm.dev ? (chess().turn() === userColor ? 'Antwort aus deinem Repertoire auf die Abweichung des Gegners.' : 'Eine Abweichung, die dein Repertoire abdeckt.') : 'Zug aus deinem Repertoire.') };
+    }
     if (!inBook()) return null;
     const [san, expl] = line.moves[game.sans.length];
     const c = chess();

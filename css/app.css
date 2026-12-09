@@ -527,3 +527,10 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .calc-mv { padding: 4px 10px; border-radius: 10px; font-weight: 700; background: var(--surface2); animation: pop .25s var(--ease); }
 .calc-mv.me { background: var(--accent-soft); color: var(--accent); }
 .calc-mv.bad { background: var(--danger-soft); color: var(--danger); }
+
+/* Repertoire */
+.tree-row { padding: 5px 6px; border-radius: 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.tree-row.mine b { color: var(--accent); }
+.tree-row .mno { color: var(--muted); min-width: 26px; }
+.tree-devs { flex-basis: 100%; margin-left: 32px; border-left: 2px solid var(--surface3); padding-left: 8px; }
+.tree-dev { font-size: .88em; color: var(--text2); padding: 2px 0; }
