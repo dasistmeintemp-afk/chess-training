@@ -225,15 +225,16 @@ a.list-item:active, .list-item a:active { transform: scale(.985); }
 .theme-blue { --light: #dee3e6; --dark: #8ca2ad; }
 .theme-grey { --light: #e0e0e0; --dark: #a0a0a0; }
 .theme-purple { --light: #efe6f7; --dark: #9b7bbf; }
-.board-wrap .cg-wrap coords { opacity: 1; font-size: clamp(8px, 2.2vw, 12px); font-weight: 700; }
+.board-wrap .cg-wrap coords { opacity: 1; font-size: clamp(10px, 2.6vw, 13px); font-weight: 800; z-index: 5; }
 .board-wrap .cg-wrap coords.ranks { left: 3px; top: 0; height: 100%; width: 12px; }
 .board-wrap .cg-wrap coords.ranks coord { transform: none; padding-top: 2px; }
 .board-wrap .cg-wrap coords.files { left: 0; bottom: 0; width: 100%; height: auto; text-transform: none; text-align: right; }
 .board-wrap .cg-wrap coords.files coord { padding-right: 4px; }
-.board-wrap coords.ranks coord:nth-child(odd), .board-wrap coords.files coord:nth-child(even) { color: var(--light); }
-.board-wrap coords.ranks coord:nth-child(even), .board-wrap coords.files coord:nth-child(odd) { color: var(--dark); }
-.board-wrap coords.ranks.black coord:nth-child(odd), .board-wrap coords.files.black coord:nth-child(even) { color: var(--dark); }
-.board-wrap coords.ranks.black coord:nth-child(even), .board-wrap coords.files.black coord:nth-child(odd) { color: var(--light); }
+/* Koordinaten in der Farbe des jeweils anderen Feldtyps, damit sie lesbar sind */
+.board-wrap coords.ranks coord:nth-child(odd), .board-wrap coords.files coord:nth-child(odd) { color: var(--light); }
+.board-wrap coords.ranks coord:nth-child(even), .board-wrap coords.files coord:nth-child(even) { color: var(--dark); }
+.board-wrap coords.ranks.black coord:nth-child(odd), .board-wrap coords.files.black coord:nth-child(odd) { color: var(--dark); }
+.board-wrap coords.ranks.black coord:nth-child(even), .board-wrap coords.files.black coord:nth-child(even) { color: var(--light); }
 cg-board square.last-move { background-color: rgba(255, 214, 51, .45); }
 cg-board square.selected { background-color: rgba(255, 214, 51, .55); }
 cg-board square.move-dest { background: radial-gradient(rgba(0,0,0,.2) 18%, transparent 19%); }

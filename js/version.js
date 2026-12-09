@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.0.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.0.1',
+    date: '2026-12-09',
+    items: [
+      'Brett: Die Buchstaben a–h sind jetzt sichtbar und liegen über den Figuren',
+    ],
+  },
   {
     version: '2.0.0',
     date: '2026-12-08',
