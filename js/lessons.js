@@ -6,7 +6,9 @@
 //   { quiz, fen?, arrows?, marks?, options: [..], answer: index, explain }
 // Alle Stellungen werden mit tools/check-lessons.mjs geprüft (Legalität + Stockfish).
 
-export const CATEGORIES = [
+import { CATEGORIES2, LESSONS2 } from './lessons2.js';
+
+const CATEGORIES1 = [
   { id: 'basics', title: 'Grundlagen', icon: 'book', grad: 'g-green', desc: 'Figurenwert, Eröffnungsprinzipien, Königssicherheit, die Sicherheits-Checkliste' },
   { id: 'tactics', title: 'Taktik', icon: 'zap', grad: 'g-blue', desc: 'Gabel, Fesselung, Spieß, Abzug, Doppelangriff und mehr' },
   { id: 'mates', title: 'Mattbilder', icon: 'crown', grad: 'g-red', desc: 'Die wichtigsten Mattmuster, die man erkennen muss' },
@@ -14,7 +16,7 @@ export const CATEGORIES = [
   { id: 'endgame', title: 'Endspiel', icon: 'flag', grad: 'g-orange', desc: 'Opposition, Quadratregel, Turmendspiele' },
 ];
 
-export const LESSONS = [
+const LESSONS1 = [
   // ===================== GRUNDLAGEN =====================
   {
     id: 'values', cat: 'basics', title: 'Figurenwert und Abtausch',
@@ -227,5 +229,8 @@ export const LESSONS = [
     ],
   },
 ];
+
+export const CATEGORIES = [...CATEGORIES1, ...CATEGORIES2];
+export const LESSONS = [...LESSONS1, ...LESSONS2];
 
 export const getLesson = (id) => LESSONS.find((l) => l.id === id);
