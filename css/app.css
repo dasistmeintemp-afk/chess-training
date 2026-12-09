@@ -748,3 +748,9 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .coach-head .title .opening-name { margin: 0; font-size: .9em; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .coach-head .title .opening-name .ico { display: none; }
 .coach-head .status { flex: none; }
+
+/* Puzzle: Weiterspielen */
+.explore { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface2); }
+.explore .row-btns { margin-top: 2px; }
+.explore-eval { font-size: .95em; }
+.explore-line { overflow-wrap: anywhere; }

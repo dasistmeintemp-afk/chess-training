@@ -27,6 +27,17 @@ function hasTheme(p, t) {
   return p.themes.includes(t);
 }
 
+/** Bewertung in Worten (Score aus Sicht von Weiß). */
+function verdict(sc) {
+  if (!sc) return '';
+  if (sc.mate !== undefined) return sc.mate === 0 ? 'Matt' : `${sc.mate > 0 ? 'Weiß' : 'Schwarz'} setzt matt in ${Math.abs(sc.mate)}`;
+  const v = Math.abs(sc.cp); const side = sc.cp > 0 ? 'Weiß' : 'Schwarz';
+  if (v < 40) return 'ausgeglichen';
+  if (v < 120) return `leichter Vorteil für ${side}`;
+  if (v < 300) return `Vorteil für ${side}`;
+  return `${side} steht klar besser`;
+}
+
 /**
  * Generischer Löser für Zugfolgen.
  * opts: { board, fen, moves (UCI; moves[0] = Gegnerzug, danach abwechselnd Lösung/Antwort),
@@ -36,10 +47,12 @@ export function solveSequence({ board, fen, moves, onSolved, onFail, onStep }) {
   const ch = new Chess(fen);
   let idx = 0;
   let failed = false;
+  let stopped = false; // nach stop(): keine Züge/Animationen mehr (z. B. beim Weiterspielen)
   const userColor = ch.turn() === 'w' ? 'b' : 'w';
   board.setOrientation(userColor);
   board.set(ch, {});
   const playOpp = () => {
+    if (stopped) return;
     const m = ch.move(uciToMove(moves[idx]));
     idx++;
     playMoveSound(m);
@@ -76,7 +89,7 @@ export function solveSequence({ board, fen, moves, onSolved, onFail, onStep }) {
       const c2 = new Chess(ch.fen());
       let i = 0;
       const tick = () => {
-        if (i >= rest.length) return;
+        if (stopped || i >= rest.length) return;
         const m = c2.move(uciToMove(rest[i]));
         playMoveSound(m);
         board.set(c2, { lastMove: [m.from, m.to], shapes: [] });
@@ -87,6 +100,8 @@ export function solveSequence({ board, fen, moves, onSolved, onFail, onStep }) {
       return pvToSan(ch.fen(), rest, 12);
     },
     hint: () => { board.setShapes([{ orig: moves[idx].slice(0, 2), brush: 'yellow' }]); },
+    stop: () => { stopped = true; },
+    resume: () => { stopped = false; },
     get fen() { return ch.fen(); },
     get expected() { return moves[idx]; },
     get userColor() { return userColor; },
@@ -177,10 +192,105 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         h('button', { class: 'btn small', onclick: () => { countAttempt(false); const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, icon('eye', 16), 'Lösung'),
         h('button', { class: 'btn small', onclick: next }, icon('next', 16), 'Überspringen'));
     }
+    // Endstellung der Lösung (zum Weiterspielen)
+    const solvedPos = () => {
+      const c = new Chess(p.fen); let last = null;
+      for (const u of p.moves) { const m = c.move(uciToMove(u)); last = [m.from, m.to]; }
+      return { fen: c.fen(), last };
+    };
     const showNext = () => {
       btns.innerHTML = '';
       btns.append(h('button', { class: 'btn primary', onclick: next }, 'Nächstes Puzzle', icon('next', 18)),
+        h('button', { class: 'btn small', onclick: () => { const sp = solvedPos(); explore(sp.fen, sp.last, 'Nach der Lösung'); } }, icon('knight', 16), 'Weiterspielen'),
         h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(p.fen)}`; } }, icon('flask', 16), 'Analysieren'));
+    };
+
+    /**
+     * Weiterspielen: freie Züge ab einer Stellung, Stockfish antwortet als Gegner
+     * (abschaltbar) und bewertet jede Stellung – um die Lösung nachzuvollziehen.
+     */
+    const explore = (startFen, lastMove, label) => {
+      solver.stop();
+      const solverOnMove = board.opts.onMove;
+      const prevBtns = [...btns.childNodes];
+      const ex = { stack: [{ fen: startFen, last: lastMove, san: null }], auto: true, showBest: false, best: null, token: 0 };
+      const evalLine = h('div', { class: 'explore-eval' });
+      const lineEl = h('div', { class: 'muted small explore-line' });
+      const bestBtn = h('button', { class: 'btn small', onclick: () => { ex.showBest = true; drawArrow(); } }, icon('bulb', 16), 'Bester Zug');
+      const top = () => ex.stack[ex.stack.length - 1];
+      const drawArrow = () => { board.setShapes(ex.showBest && ex.best ? [arrow(ex.best, 'green')] : []); };
+      const draw = async () => {
+        if (destroyed || current !== p) return;
+        const cur = top();
+        const c = new Chess(cur.fen);
+        const over = c.isGameOver();
+        const interactive = over ? null : ex.auto ? (c.turn() === userColor ? userColor : null) : c.turn();
+        board.set(c, { lastMove: cur.last || undefined, interactive });
+        const played = ex.stack.slice(1).map((x) => sanDe(x.san));
+        lineEl.textContent = played.length ? `Gespielt: ${played.join(' ')}` : `${label} – ziehe frei weiter.`;
+        ex.best = null;
+        if (over) { evalLine.innerHTML = c.isCheckmate() ? '<b>Matt.</b>' : '<b>Remis.</b>'; return; }
+        const tok = ++ex.token;
+        evalLine.innerHTML = '<span class="muted">Stockfish rechnet …</span>';
+        const r = await evalPosition(cur.fen, { depth: 14, multipv: 1 });
+        if (destroyed || current !== p || tok !== ex.token || !r) return;
+        ex.best = r.best;
+        let bestSan = '';
+        try { bestSan = r.best ? sanDe(new Chess(cur.fen).move(uciToMove(r.best)).san) : ''; } catch { /* egal */ }
+        const forMe = c.turn() === userColor;
+        evalLine.innerHTML = `Bewertung <b>${formatScore(r.score)}</b> <span class="muted">(${verdict(r.score)})</span>${bestSan ? ` · ${forMe ? 'dein bester Zug' : 'beste Antwort'}: <b>${bestSan}</b>` : ''}`;
+        drawArrow();
+        // Gegner antwortet automatisch mit dem besten Zug
+        if (ex.auto && !forMe && r.best) {
+          setTimeout(() => {
+            if (destroyed || current !== p || tok !== ex.token) return;
+            const c2 = new Chess(cur.fen); const m = c2.move(uciToMove(r.best));
+            playMoveSound(m);
+            ex.stack.push({ fen: c2.fen(), last: [m.from, m.to], san: m.san });
+            ex.showBest = false;
+            draw();
+          }, 450);
+        }
+      };
+      board.opts.onMove = ({ from, to, promotion }) => {
+        const c = new Chess(top().fen);
+        let m;
+        try { m = c.move({ from, to, promotion }); } catch { draw(); return; }
+        playMoveSound(m);
+        ex.stack.push({ fen: c.fen(), last: [m.from, m.to], san: m.san });
+        ex.showBest = false;
+        draw();
+      };
+      const back = () => {
+        ex.token++; // laufende Antwort abbrechen
+        if (ex.stack.length > 1) ex.stack.pop();
+        // mit automatischer Antwort bis zum eigenen Zug zurück
+        while (ex.auto && ex.stack.length > 1 && new Chess(top().fen).turn() !== userColor) ex.stack.pop();
+        ex.showBest = false;
+        draw();
+      };
+      const reset = () => { ex.token++; ex.stack.length = 1; ex.showBest = false; draw(); };
+      const leave = () => {
+        ex.token++;
+        solver.resume();
+        board.opts.onMove = solverOnMove;
+        btns.replaceChildren(...prevBtns);
+        const c = new Chess(startFen);
+        board.set(c, { lastMove: lastMove || undefined });
+      };
+      btns.replaceChildren(h('div', { class: 'explore' },
+        h('div', { class: 'row-between' }, h('b', {}, 'Weiterspielen'),
+          h('label', { class: 'learn-toggle' }, h('span', { class: 'small' }, 'Gegner antwortet'),
+            h('input', { type: 'checkbox', class: 'toggle', checked: true, onchange: (e) => { ex.auto = e.target.checked; ex.token++; draw(); } }))),
+        evalLine, lineEl,
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small', onclick: back }, icon('undo', 16), 'Zurück'),
+          bestBtn,
+          h('button', { class: 'btn small', onclick: reset }, icon('first', 16), 'Ausgangsstellung')),
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn primary', onclick: next }, 'Nächstes Puzzle', icon('next', 18)),
+          h('button', { class: 'btn small', onclick: leave }, icon('x', 16), 'Beenden'))));
+      draw();
     };
     solver = solveSequence({
       board, fen: p.fen, moves: p.moves,
@@ -223,6 +333,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         btns.innerHTML = '';
         btns.append(h('button', { class: 'btn primary', onclick: () => { solver.retryFromCurrent(); msg.textContent = 'Versuch es nochmal!'; } }, 'Nochmal versuchen'),
           h('button', { class: 'btn small', onclick: () => { const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, 'Lösung zeigen'),
+          h('button', { class: 'btn small', onclick: () => { const c = new Chess(failFen); c.move({ from: m.from, to: m.to, promotion: m.promotion }); explore(c.fen(), [m.from, m.to], `Nach deinem Zug ${sanDe(m.san)}`); } }, icon('knight', 16), 'Ab hier weiterspielen'),
           h('button', { class: 'btn small', onclick: next }, 'Nächstes'));
       },
     });
