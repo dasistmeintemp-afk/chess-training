@@ -46,6 +46,7 @@ export const AREAS = [
   { id: 'game', kind: 'game', label: 'Partien spielen', icon: 'knight', href: '#/play', base: 3, area: 'practice' },
   { id: 'classic', kind: 'classic', label: 'Meisterpartie (Zug erraten)', icon: 'trophy', href: '#/classics', base: 1, area: 'knowledge' },
   { id: 'vision', kind: 'vision', label: 'Brettvision', icon: 'eye', href: '#/vision', base: 3, area: 'vigilance' },
+  { id: 'calc', kind: 'calc', label: 'Rechnen & Visualisieren', icon: 'flask', href: '#/calc', base: 8, area: 'tactics' },
 ];
 
 export const SKILLS = {

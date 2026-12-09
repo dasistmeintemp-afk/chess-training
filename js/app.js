@@ -12,6 +12,7 @@ import { renderThreats } from './views/threats.js';
 import { renderClassicsList, renderClassic } from './views/classics.js';
 import { renderVision } from './views/vision.js';
 import { renderProgram, renderPlacement, maybeShowWeeklyReport } from './views/program.js';
+import { renderCalc } from './views/calc.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme } from './ui.js';
 import { initStorage } from './storage.js';
@@ -31,6 +32,7 @@ const routes = [
   [/^classics$/, renderClassicsList, 'train', true],
   [/^vision$/, renderVision, 'train', false],
   [/^program$/, renderProgram, 'train', true],
+  [/^calc$/, renderCalc, 'train', false],
   [/^program\/test$/, renderPlacement, 'train', false],
   [/^classic\/(.+)$/, renderClassic, 'train', false],
   [/^lesson\/(.+)$/, renderLesson, 'train', false],

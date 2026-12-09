@@ -156,6 +156,9 @@ export function renderGame(root) {
   let turnStart = Date.now(); // für die Bedenkzeit pro Zug (Einblicke)
   let showThreat = store.settings().coachThreats !== false;
   let threatInfo = null; // { fen, uci, html }
+  // Kandidatenzüge: erst 1–3 Kandidaten nennen, dann mit der Engine vergleichen
+  let candMode = store.settings().coachCandidates === true;
+  let cand = { fen: null, list: [], done: false, html: '' };
   let lastFeedback = null; // { html, cls, canUndo }
   let botNote = null;
   let hintState = null; // { fen, ucis, html, shapes }
@@ -248,7 +251,7 @@ export function renderGame(root) {
   function redraw(shapes) {
     const c = chess();
     const last = game.moves.length ? [game.moves.at(-1).slice(0, 2), game.moves.at(-1).slice(2, 4)] : null;
-    board.set(c, { lastMove: last, interactive: game.result || thinking ? null : userColor, shapes: shapes || [...(hintState && hintState.fen === c.fen() && hintLevel > 0 ? hintState.shapes || [] : []), ...(showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? [arrow(threatInfo.uci, 'red')] : [])] });
+    board.set(c, { lastMove: last, interactive: game.result || thinking ? null : userColor, shapes: shapes || [...(candCollecting(c) ? cand.list.map((u) => arrow(u, 'blue')) : []), ...(hintState && hintState.fen === c.fen() && hintLevel > 0 && !candCollecting(c) ? hintState.shapes || [] : []), ...(showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? [arrow(threatInfo.uci, 'red')] : [])] });
     moveList.render(game.sans.map((s, i) => ({ san: s, cls: game.cls?.[i] })));
     renderCaptured(topBar.captured, c, botColor);
     renderCaptured(bottomBar.captured, c, userColor);
@@ -289,7 +292,8 @@ export function renderGame(root) {
     coachEl.append(h('div', { class: 'coach-head' }, h('div', { class: 'title' }, icon('cap', 20), 'Coach'),
       h('div', { class: 'coach-toggles' },
         h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: autoHint, onchange: (e) => { autoHint = e.target.checked; hintLevel = autoHint ? 2 : 0; redraw(); if (autoHint) showHint(false); } }), ' Tipps'),
-        h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: showThreat, onchange: (e) => { showThreat = e.target.checked; store.saveSettings({ ...store.settings(), coachThreats: showThreat }); if (showThreat) detectThreat(); else redraw(); } }), ' Drohungen'))));
+        h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: showThreat, onchange: (e) => { showThreat = e.target.checked; store.saveSettings({ ...store.settings(), coachThreats: showThreat }); if (showThreat) detectThreat(); else redraw(); } }), ' Drohungen'),
+        h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: candMode, onchange: (e) => { candMode = e.target.checked; store.saveSettings({ ...store.settings(), coachCandidates: candMode }); cand = { fen: null, list: [], done: false, html: '' }; redraw(); } }), ' Kandidaten'))));
     if (lastFeedback) {
       const fb = h('div', { class: 'coach-msg fb' }, lastFeedback.cls ? clsBadge(lastFeedback.cls) : null, ' ',
         h('span', { html: lastFeedback.html }));
@@ -302,6 +306,20 @@ export function renderGame(root) {
       return;
     }
     if (c.turn() !== userColor || thinking) return;
+    if (candMode && !game.result && c.turn() === userColor && !thinking) {
+      if (cand.fen !== c.fen()) cand = { fen: c.fen(), list: [], done: false, html: '' };
+      if (!cand.done) {
+        coachEl.append(h('div', { class: 'coach-msg cand' },
+          h('div', { class: 'msg-head' }, icon('target', 16), 'Kandidatenzüge'),
+          h('div', {}, cand.list.length ? `Deine Kandidaten: ${cand.list.map((u) => sanDe(uciToSan(c.fen(), u))).join(', ')}` : 'Bevor du ziehst: Spiele 2–3 Züge, die du ernsthaft in Betracht ziehst. Sie werden nur notiert – das Brett bleibt stehen.'),
+          h('div', { class: 'row-btns' },
+            h('button', { class: 'btn small primary', disabled: !cand.list.length, onclick: evaluateCandidates }, 'Auswerten'),
+            cand.list.length ? h('button', { class: 'btn small', onclick: () => { cand.list = []; redraw(); } }, 'Neu wählen') : null,
+            h('button', { class: 'btn small ghost', onclick: () => { cand.done = true; cand.html = ''; redraw(); } }, 'Überspringen'))));
+        return; // Tipps erst nach der Auswertung
+      }
+      if (cand.html) coachEl.append(h('div', { class: 'coach-msg cand', html: cand.html }));
+    }
     if (showThreat && threatInfo && threatInfo.fen === c.fen()) coachEl.append(h('div', { class: 'coach-msg threat' + (threatInfo.uci ? ' danger' : ''), html: threatInfo.html }));
     if (hintState && hintState.fen === c.fen() && hintLevel > 0) {
       const defends = hintLevel === 2 && showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? '<br><span class="muted">Dieser Zug wehrt auch die Drohung ab.</span>' : '';
@@ -320,6 +338,41 @@ export function renderGame(root) {
     const e = await evalPosition(fen, { depth, multipv, engine: coachEngine });
     if (e) evalCache.set(k, e);
     return e;
+  }
+
+  function candCollecting(c) {
+    return candMode && game.help && !game.result && c.turn() === userColor && !thinking && !(cand.fen === c.fen() && cand.done);
+  }
+
+  /** Kandidaten mit den besten Engine-Zügen vergleichen. */
+  async function evaluateCandidates() {
+    const c = chess();
+    const fen = c.fen();
+    if (!cand.list.length || cand.fen !== fen) return;
+    cand.done = true;
+    cand.html = '<span class="muted">Vergleiche mit der Engine …</span>';
+    redraw();
+    const e = await cachedEval(fen);
+    if (destroyed || chess().fen() !== fen || !e?.lines?.length) return;
+    const me = c.turn();
+    const bestWin = winPctFor(e.lines[0].score, me);
+    const grades = await Promise.all(cand.list.map(async (u) => {
+      const t = new Chess(fen); t.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+      const r = await cachedEval(t.fen(), 11, 1);
+      const loss = r ? bestWin - winPctFor(r.score, me) : 99;
+      return { u, loss };
+    }));
+    if (destroyed || chess().fen() !== fen) return;
+    const best = e.lines[0].pv[0];
+    const label = (l) => (l < 2 ? '<b style="color:var(--accent)">bester Zug</b>' : l < 6 ? '<b style="color:var(--accent)">gut</b>' : l < 15 ? '<b style="color:var(--gold)">ungenau</b>' : '<b style="color:var(--danger)">schlecht</b>');
+    const found = grades.some((g) => g.u === best || g.loss < 2);
+    const reasons = describeMove(fen, best);
+    cand.html = `<div class="msg-head">Auswertung deiner Kandidaten</div><ul class="cand-list">${grades.map((g) => `<li>${sanDe(uciToSan(fen, g.u))}: ${label(g.loss)}</li>`).join('')}</ul>`
+      + (found ? '<p>Du hattest den besten Zug unter deinen Kandidaten – genau so denken starke Spieler.</p>'
+        : `<p>Der beste Zug <b>${sanDe(uciToSan(fen, best))}</b> war nicht dabei${reasons.length ? ': ' + sentence(reasons, 2).replace(/^./, (x) => x.toLowerCase()) : '.'} Frage dich beim nächsten Mal zuerst nach Schachs, Schlagzügen und Drohungen.</p>`)
+      + '<p class="muted small">Jetzt spiele deinen Zug.</p>';
+    store.logActivity('candidates');
+    redraw();
   }
 
   /** Was droht der Gegner? (Nullzug: Gegner dürfte noch einmal ziehen) */
@@ -416,6 +469,15 @@ export function renderGame(root) {
 
   async function onUserMove({ from, to, promotion }) {
     const c = chess();
+    if (candCollecting(c)) {
+      let cm;
+      try { cm = new Chess(c.fen()).move({ from, to, promotion }); } catch { redraw(); return; }
+      const u = cm.from + cm.to + (cm.promotion || '');
+      if (!cand.list.includes(u)) cand.list.push(u);
+      haptic(6);
+      if (cand.list.length >= 3) evaluateCandidates(); else redraw();
+      return;
+    }
     let m;
     try { m = c.move({ from, to, promotion }); } catch { redraw(); return; }
     const uci = m.from + m.to + (m.promotion || '');

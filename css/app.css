@@ -518,3 +518,12 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .report-item { display: flex; align-items: center; gap: 8px; font-size: .9em; }
 .report-item .grow { flex: 1; }
 .report-item.done .ico { color: var(--accent); }
+.coach-msg.cand { background: linear-gradient(0deg, rgba(79,156,247,.1), rgba(79,156,247,.1)), var(--surface2); }
+.cand-list { margin: 4px 0 6px; padding-left: 18px; }
+.coach-toggles { flex-wrap: wrap; justify-content: flex-end; }
+
+/* Rechentraining */
+.calc-line { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; min-height: 30px; }
+.calc-mv { padding: 4px 10px; border-radius: 10px; font-weight: 700; background: var(--surface2); animation: pop .25s var(--ease); }
+.calc-mv.me { background: var(--accent-soft); color: var(--accent); }
+.calc-mv.bad { background: var(--danger-soft); color: var(--danger); }

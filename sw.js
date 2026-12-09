@@ -43,6 +43,7 @@ const ASSETS = [
   'js/views/classics.js',
   'js/views/vision.js',
   'js/views/program.js',
+  'js/views/calc.js',
   'js/views/misc.js',
   'js/views/openings.js',
   'js/views/play.js',
