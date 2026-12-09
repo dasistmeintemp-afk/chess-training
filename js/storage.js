@@ -83,6 +83,7 @@ export const DEFAULT_SETTINGS = {
   showLegal: true,
   animation: 250,
   appearance: 'dark',
+  uiStyle: 'classic',
   haptics: true,
   autoQueen: false,
   lastBot: 'b5',

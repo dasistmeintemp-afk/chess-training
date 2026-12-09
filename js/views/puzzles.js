@@ -168,7 +168,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     const expl = h('div', { class: 'puzzle-expl' });
     const showExplanation = () => { expl.innerHTML = `<div class="section-title" style="margin:12px 0 6px">Erklärung</div>${explainSolution(p.fen, p.moves)}`; };
     const src = p.src ? h('div', { class: 'puzzle-src' }, icon('book', 14), h('span', {}, `${p.src.w}${p.src.we ? ` (${p.src.we})` : ''} – ${p.src.b}${p.src.be ? ` (${p.src.be})` : ''}`), h('span', { class: 'muted' }, ` · ${p.src.ev}${p.src.y && !String(p.src.ev).includes(p.src.y) ? ` ${p.src.y}` : ''}`)) : null;
-    info.append(msg, src, mode === 'rated' ? h('div', { class: 'muted small' }, `Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}`) : null, btns, expl);
+    info.append(...[msg, src, mode === 'rated' ? h('div', { class: 'muted small' }, `Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}`) : null, btns, expl].filter(Boolean));
     if (mode === 'rated') {
       btns.append(
         h('button', { class: 'btn small', onclick: () => { countAttempt(false); solver.hint(); } }, icon('bulb', 16), 'Hinweis'),

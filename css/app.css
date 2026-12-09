@@ -538,3 +538,114 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 /* Herkunft eines Puzzles (Meisterpartie) */
 .puzzle-src { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .82rem; margin: 2px 0 8px; color: var(--text-2, inherit); }
 .puzzle-src svg { flex: none; opacity: .7; }
+
+/* =====================================================================
+   Stil „Klassisch“ (Standard): warme dunkle Töne, kräftige 3D-Buttons,
+   kompakte Karten, schlichte Navigation – angelehnt an große Schach-Apps.
+   ===================================================================== */
+:root[data-style="classic"] {
+  --bg: #312e2b;
+  --bg2: #2b2926;
+  --surface: #262421;
+  --surface2: #3c3a37;
+  --surface3: #4b4845;
+  --border: rgba(255, 255, 255, .06);
+  --text: #ffffff;
+  --text2: #c3c2c1;
+  --muted: #989795;
+  --accent: #81b64c;
+  --accent2: #45753c;
+  --accent-soft: rgba(129, 182, 76, .16);
+  --blue: #5d9be0;
+  --danger: #e8584a;
+  --shadow: 0 2px 8px rgba(0, 0, 0, .35);
+  --shadow-sm: none;
+  --radius: 10px;
+  --radius-sm: 8px;
+  --header-bg: #262421;
+  --btn-edge: #1f1d1b;
+}
+:root[data-style="classic"][data-theme="light"] {
+  --bg: #f0efed;
+  --bg2: #e8e6e3;
+  --surface: #ffffff;
+  --surface2: #ebeae7;
+  --surface3: #dedcd8;
+  --border: rgba(0, 0, 0, .08);
+  --text: #312e2b;
+  --text2: #55514c;
+  --muted: #7c7873;
+  --accent: #81b64c;
+  --accent2: #45753c;
+  --accent-soft: rgba(129, 182, 76, .16);
+  --shadow: 0 2px 8px rgba(0, 0, 0, .1);
+  --header-bg: #ffffff;
+  --btn-edge: #c9c6c1;
+}
+:root[data-style="classic"] body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif; }
+:root[data-style="classic"] h1, :root[data-style="classic"] h2, :root[data-style="classic"] h3 { font-weight: 800; letter-spacing: 0; }
+
+/* Kopf- und Tab-Leiste: flach und deckend */
+:root[data-style="classic"] .topbar { background: var(--header-bg); backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: none; box-shadow: 0 1px 0 rgba(0, 0, 0, .25); }
+:root[data-style="classic"] .topbar h1 { font-weight: 800; }
+:root[data-style="classic"] .topbar.home h1 .logo { background: var(--accent); border-radius: 6px; box-shadow: inset 0 -3px 0 var(--accent2); }
+:root[data-style="classic"] .tabbar { background: var(--header-bg); backdrop-filter: none; -webkit-backdrop-filter: none; border-top: none; box-shadow: 0 -1px 0 rgba(0, 0, 0, .25); }
+:root[data-style="classic"] .tab { font-weight: 700; }
+:root[data-style="classic"] .tab.active { color: var(--text); }
+:root[data-style="classic"] .tab.active .ico { color: var(--accent); }
+:root[data-style="classic"] .tab.active::before { top: 0; width: 36px; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
+@media (min-width: 900px) { :root[data-style="classic"] .tabbar { border-radius: 10px; } }
+
+/* Karten und Kacheln */
+:root[data-style="classic"] .card, :root[data-style="classic"] .tile, :root[data-style="classic"] .stat, :root[data-style="classic"] .list-item { border: none; }
+:root[data-style="classic"] .tile:hover { transform: none; background: var(--surface2); box-shadow: none; }
+:root[data-style="classic"] a.list-item:hover { background: var(--surface2); }
+:root[data-style="classic"] .tile-icon { border-radius: 8px; }
+:root[data-style="classic"] .list-item .lead { border-radius: 8px; }
+:root[data-style="classic"] .section-title { color: var(--text2); font-weight: 800; letter-spacing: .04em; }
+
+/* Buttons: kräftig, mit Unterkante */
+:root[data-style="classic"] .btn { border: none; border-radius: 8px; font-weight: 700; background: var(--surface2); box-shadow: inset 0 -3px 0 var(--btn-edge); padding-bottom: 13px; }
+:root[data-style="classic"] .btn:hover { background: var(--surface3); }
+:root[data-style="classic"] .btn:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 var(--btn-edge); }
+:root[data-style="classic"] .btn.primary { background: var(--accent); color: #fff; box-shadow: inset 0 -4px 0 var(--accent2); text-shadow: 0 1px 0 rgba(0, 0, 0, .25); font-weight: 800; }
+:root[data-style="classic"] .btn.primary:hover { filter: none; background: #95c95f; }
+:root[data-style="classic"] .btn.primary:active { box-shadow: inset 0 -1px 0 var(--accent2); }
+:root[data-style="classic"] .btn.danger { box-shadow: none; }
+:root[data-style="classic"] .btn.ghost { box-shadow: none; }
+:root[data-style="classic"] .btn.small { border-radius: 6px; padding-bottom: 9px; }
+:root[data-style="classic"] .btn.big { border-radius: 10px; font-size: 1.2em; padding: 16px 16px 19px; }
+:root[data-style="classic"] .seg { border-radius: 8px; background: var(--bg2); }
+:root[data-style="classic"] .seg button { border-radius: 6px; font-weight: 700; }
+:root[data-style="classic"] .seg button.active { background: var(--surface2); }
+:root[data-style="classic"] .select, :root[data-style="classic"] .textarea { border-radius: 6px; }
+:root[data-style="classic"] .icon-btn { border-radius: 6px; }
+
+/* Startseite: großer „Spielen“-Block statt Verlauf */
+:root[data-style="classic"] .hero { border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: none; }
+:root[data-style="classic"] .hero::after { opacity: .06; background: repeating-conic-gradient(#ebecd0 0 25%, #779556 0 50%) 0 0 / 45px 45px; opacity: .22; border-radius: 8px; }
+:root[data-style="classic"] .hero p { color: var(--text2); }
+:root[data-style="classic"] .hero .btn { background: var(--accent); color: #fff; box-shadow: inset 0 -4px 0 var(--accent2); text-shadow: 0 1px 0 rgba(0, 0, 0, .25); font-weight: 800; }
+:root[data-style="classic"] .hero .btn.glass { background: var(--surface2); color: var(--text); box-shadow: inset 0 -3px 0 var(--btn-edge); text-shadow: none; }
+
+/* Bot-Auswahl, Modale, Brett-Markierungen */
+:root[data-style="classic"] .bot-card { border-radius: 8px; }
+:root[data-style="classic"] .modal { border-radius: 12px; }
+:root[data-style="classic"] cg-board square.last-move { background-color: rgba(255, 255, 51, .42); }
+:root[data-style="classic"] cg-board square.selected { background-color: rgba(255, 255, 51, .5); }
+:root[data-style="classic"] .board-wrap { border-radius: 4px; }
+.movelist .mv-gap { display: none; }
+
+/* Klassisch: Spielerleiste und Zugliste als Tabelle mit Zeilenstreifen */
+:root[data-style="classic"] .avatar { border-radius: 6px; box-shadow: none; }
+:root[data-style="classic"] .avatar.sm { border-radius: 5px; }
+:root[data-style="classic"] .clock { border-radius: 6px; font-size: 1.25em; }
+:root[data-style="classic"] .movelist {
+  display: grid; grid-template-columns: 3em 1fr 1fr; grid-auto-rows: 30px; gap: 0; align-items: stretch;
+  background: repeating-linear-gradient(var(--bg2) 0 30px, transparent 30px 60px); background-attachment: local; border-radius: 6px; max-height: 240px;
+}
+:root[data-style="classic"] .movelist .mno { margin: 0; padding-left: 10px; display: flex; align-items: center; }
+:root[data-style="classic"] .movelist .mv { border-radius: 4px; margin: 2px 4px 2px 0; padding: 0 8px; }
+:root[data-style="classic"] .movelist .mv.current { background: var(--surface3); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+:root[data-style="classic"] .movelist .mv-gap { display: block; }
+:root[data-style="classic"] .movelist > .muted { grid-column: 1 / -1; padding: 6px 10px; }

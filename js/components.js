@@ -37,7 +37,7 @@ export class MoveList {
     let color = this.startColor;
     moves.forEach((m, i) => {
       if (color === 'w') frag.append(h('span', { class: 'mno' }, `${no}.`));
-      else if (i === 0) frag.append(h('span', { class: 'mno' }, `${no}…`));
+      else if (i === 0) frag.append(h('span', { class: 'mno' }, `${no}…`), h('span', { class: 'mv-gap' }));
       const showBadge = m.cls && !['best', 'excellent', 'good', 'book', 'forced'].includes(m.cls);
       frag.append(h('span', {
         class: 'mv' + (i === current ? ' current' : ''),

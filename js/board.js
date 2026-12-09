@@ -52,7 +52,7 @@ export class Board {
     });
     // Brettgröße kann sich ändern (Layout, Drehen des Handys) -> neu berechnen,
     // sonst werden Pfeile mit falschen Koordinaten gezeichnet.
-    this.resizeObs = new ResizeObserver(() => { this.cg.state.dom.bounds.clear(); this.cg.redrawAll(); });
+    this.resizeObs = new ResizeObserver(() => { if (!this.wrap.offsetWidth) return; this.cg.state.dom.bounds.clear(); this.cg.redrawAll(); });
     this.resizeObs.observe(this.wrap);
   }
 
@@ -75,6 +75,9 @@ export class Board {
   }
 
   setShapes(shapes) {
+    // ungültige Formen (fehlender Engine-Zug o. Ä.) würden SVG-Linien mit NaN erzeugen
+    const sq = (k) => typeof k === 'string' && /^[a-h][1-8]$/.test(k);
+    shapes = (shapes || []).filter((x) => x && sq(x.orig) && (x.dest === undefined || sq(x.dest)));
     this._shapes = shapes;
     // Erst zeichnen, wenn das Brett sichtbar ist und eine Größe hat
     if (!this.wrap.isConnected || !this.wrap.offsetWidth) {

@@ -369,6 +369,7 @@ export function renderSettings(root) {
     h('main', { class: 'page' },
       h('div', { class: 'section-title' }, 'Darstellung'),
       h('section', { class: 'card' },
+        row('Stil', select('uiStyle', [['classic', 'Klassisch'], ['modern', 'Modern']], false, applyTheme), 'Klassisch: kräftige grüne Buttons, warme Farben'),
         row('Farbschema', select('appearance', [['dark', 'Dunkel'], ['light', 'Hell'], ['system', 'Wie System']], false, applyTheme)),
         row('Brett-Farben', select('theme', [['green', 'Grün'], ['brown', 'Holz'], ['blue', 'Blau'], ['purple', 'Lila'], ['grey', 'Grau']])),
         row('Animationen', select('animation', [[0, 'Aus'], [150, 'Schnell'], [250, 'Normal'], [400, 'Langsam']], true)),
