@@ -25,11 +25,12 @@ export class EvalBar {
 
 /** Zugliste. moves: [{san, cls?}], onSelect(ply) */
 export class MoveList {
-  constructor({ onSelect, startMoveNo = 1, startColor = 'w' } = {}) {
+  constructor({ onSelect, startMoveNo = 1, startColor = 'w', horizontal = false } = {}) {
     this.onSelect = onSelect;
     this.startMoveNo = startMoveNo;
     this.startColor = startColor;
-    this.el = h('div', { class: 'movelist' });
+    this.horizontal = horizontal; // einzeilige Leiste (z. B. über dem Brett)
+    this.el = h('div', { class: 'movelist' + (horizontal ? ' strip' : '') });
   }
   render(moves, current = -1) {
     const frag = document.createDocumentFragment();
@@ -48,6 +49,11 @@ export class MoveList {
     });
     if (!moves.length) frag.append(h('span', { class: 'muted small' }, 'Noch keine Züge'));
     this.el.replaceChildren(frag);
+    if (this.horizontal) {
+      const cur = this.el.querySelector('.current');
+      this.el.scrollLeft = cur ? cur.offsetLeft - this.el.clientWidth / 2 : this.el.scrollWidth;
+      return;
+    }
     // nur die Liste scrollen, nicht die ganze Seite
     const cur = this.el.querySelector('.current');
     if (cur) {

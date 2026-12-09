@@ -183,7 +183,7 @@ export function renderGame(root) {
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, { orientation: userColor, onMove: onUserMove });
   const clockTop = h('div', { class: 'clock' }); const clockBottom = h('div', { class: 'clock' });
-  const moveList = new MoveList();
+  const moveList = new MoveList({ horizontal: true });
   const coachEl = h('div', { class: 'coach' });
   const statusEl = h('div', { class: 'status' });
   const openingEl = h('div', { class: 'opening-name' });
@@ -202,11 +202,12 @@ export function renderGame(root) {
     header(`${game.rated ? 'Gewertet · ' : ''}Partie gegen ${bot.name}`, { back: '#/' }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' },
+        h('div', { class: 'move-strip' }, moveList.el),
         topBar,
         h('div', { class: 'board-row' }, game.help ? evalBar.el : null, boardHost),
         bottomBar,
         controls),
-      h('div', { class: 'side-col' }, openingEl, statusEl, game.help ? coachEl : null, h('div', { class: 'card' }, moveList.el))));
+      h('div', { class: 'side-col' }, game.help ? coachEl : h('div', {}, openingEl, statusEl))));
 
   function updateClocks() {
     if (!game.time) return;
@@ -298,27 +299,22 @@ export function renderGame(root) {
     });
     prevMsgs = now;
   }
+  // Der Coach zeigt immer nur einen Hinweis (den wichtigsten); weitere per ‹ › blättern.
+  let coachIdx = 0; let coachFen = null; let coachSettings = false;
   function renderCoachInner() {
     if (!game.help) return;
     coachEl.innerHTML = '';
     const c = chess();
-    coachEl.append(h('div', { class: 'coach-head' }, h('div', { class: 'title' }, icon('cap', 20), 'Coach'),
-      h('div', { class: 'coach-toggles' },
-        h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: autoHint, onchange: (e) => { autoHint = e.target.checked; hintLevel = autoHint ? 2 : 0; redraw(); if (autoHint) showHint(false); } }), ' Tipps'),
-        h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: showThreat, onchange: (e) => { showThreat = e.target.checked; store.saveSettings({ ...store.settings(), coachThreats: showThreat }); if (showThreat) detectThreat(); else redraw(); } }), ' Drohungen'),
-        h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: candMode, onchange: (e) => { candMode = e.target.checked; store.saveSettings({ ...store.settings(), coachCandidates: candMode }); cand = { fen: null, list: [], done: false, html: '' }; redraw(); } }), ' Kandidaten'))));
-    if (lastFeedback) {
-      const fb = h('div', { class: 'coach-msg fb' }, lastFeedback.cls ? clsBadge(lastFeedback.cls) : null, ' ',
-        h('span', { html: lastFeedback.html }));
-      if (lastFeedback.canUndo && !game.result) fb.append(h('div', {}, h('button', { class: 'btn small', onclick: takeback }, icon('undo', 16), 'Zurücknehmen und besser spielen')));
-      coachEl.append(fb);
-    }
-    if (botNote) coachEl.append(h('div', { class: 'coach-msg opp', html: botNote }));
-    if (game.result) {
-      coachEl.append(h('div', { class: 'coach-msg' }, 'Die Partie ist beendet. Lass sie analysieren, um alle Fehler und bessere Züge zu sehen.'));
-      return;
-    }
-    if (c.turn() !== userColor || thinking) return;
+    if (coachFen !== c.fen()) { coachFen = c.fen(); coachIdx = 0; }
+    const toggles = h('div', { class: 'coach-toggles' + (coachSettings ? '' : ' hidden') },
+      h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: autoHint, onchange: (e) => { autoHint = e.target.checked; hintLevel = autoHint ? 2 : 0; redraw(); if (autoHint) showHint(false); } }), ' Tipps'),
+      h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: showThreat, onchange: (e) => { showThreat = e.target.checked; store.saveSettings({ ...store.settings(), coachThreats: showThreat }); if (showThreat) detectThreat(); else redraw(); } }), ' Drohungen'),
+      h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: candMode, onchange: (e) => { candMode = e.target.checked; store.saveSettings({ ...store.settings(), coachCandidates: candMode }); cand = { fen: null, list: [], done: false, html: '' }; redraw(); } }), ' Kandidaten'));
+    const head = h('div', { class: 'coach-head' }, h('div', { class: 'title' }, icon('cap', 18), openingEl.childNodes.length ? openingEl : 'Coach'), statusEl,
+      h('button', { class: 'icon-btn coach-gear' + (coachSettings ? ' on' : ''), title: 'Coach-Einstellungen', onclick: () => { coachSettings = !coachSettings; redraw(); } }, icon('settings', 18)));
+    coachEl.append(head, toggles);
+
+    // Kandidaten-Modus ist interaktiv und hat Vorrang
     if (candMode && !game.result && c.turn() === userColor && !thinking) {
       if (cand.fen !== c.fen()) cand = { fen: c.fen(), list: [], done: false, html: '' };
       if (!cand.done) {
@@ -331,17 +327,44 @@ export function renderGame(root) {
             h('button', { class: 'btn small ghost', onclick: () => { cand.done = true; cand.html = ''; redraw(); } }, 'Überspringen'))));
         return; // Tipps erst nach der Auswertung
       }
-      if (cand.html) coachEl.append(h('div', { class: 'coach-msg cand', html: cand.html }));
     }
-    if (showThreat && threatInfo && threatInfo.fen === c.fen()) coachEl.append(h('div', { class: 'coach-msg threat' + (threatInfo.uci ? ' danger' : ''), html: threatInfo.html }));
-    if (hintState && hintState.fen === c.fen() && hintLevel > 0) {
-      const defends = hintLevel === 2 && showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? '<br><span class="muted">Dieser Zug wehrt auch die Drohung ab.</span>' : '';
-      coachEl.append(h('div', { class: 'coach-msg hint', html: (hintLevel === 1 ? hintState.html1 : hintState.html) + defends }));
-      if (hintLevel === 1) coachEl.append(h('button', { class: 'btn small', onclick: () => { hintLevel = 2; redraw(); } }, 'Ganzen Zug zeigen'));
-    } else if (hintState?.loading) {
-      coachEl.append(h('div', { class: 'coach-msg hint muted' }, 'Coach analysiert die Stellung …'));
-    } else if (!autoHint) {
-      coachEl.append(h('button', { class: 'btn small', onclick: () => showHint(true) }, icon('bulb', 16), 'Tipp anzeigen'));
+
+    // Hinweise sammeln: [Priorität, Element] – kleinere Zahl = wichtiger
+    const msgs = [];
+    if (lastFeedback) {
+      const fb = h('div', { class: 'coach-msg fb' }, lastFeedback.cls ? clsBadge(lastFeedback.cls) : null, ' ', h('span', { html: lastFeedback.html }));
+      if (lastFeedback.canUndo && !game.result) fb.append(h('div', {}, h('button', { class: 'btn small', onclick: takeback }, icon('undo', 16), 'Zurücknehmen und besser spielen')));
+      const bad = ['inaccuracy', 'mistake', 'blunder', 'miss'].includes(lastFeedback.cls);
+      msgs.push([bad ? 0 : 4, fb]);
+    }
+    if (botNote) msgs.push([5, h('div', { class: 'coach-msg opp', html: botNote })]);
+    if (game.result) msgs.push([1, h('div', { class: 'coach-msg' }, 'Die Partie ist beendet. Lass sie analysieren, um alle Fehler und bessere Züge zu sehen.')]);
+    const myTurn = !game.result && c.turn() === userColor && !thinking;
+    if (myTurn) {
+      if (candMode && cand.html) msgs.push([-1, h('div', { class: 'coach-msg cand', html: cand.html })]); // gerade angefordert: zuerst zeigen
+      if (showThreat && threatInfo && threatInfo.fen === c.fen()) msgs.push([threatInfo.uci ? 1 : 6, h('div', { class: 'coach-msg threat' + (threatInfo.uci ? ' danger' : ''), html: threatInfo.html })]);
+      if (hintState && hintState.fen === c.fen() && hintLevel > 0) {
+        const defends = hintLevel === 2 && showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? '<br><span class="muted">Dieser Zug wehrt auch die Drohung ab.</span>' : '';
+        const el = h('div', { class: 'coach-msg hint', html: (hintLevel === 1 ? hintState.html1 : hintState.html) + defends });
+        if (hintLevel === 1) el.append(h('div', {}, h('button', { class: 'btn small', onclick: () => { hintLevel = 2; redraw(); } }, 'Ganzen Zug zeigen')));
+        msgs.push([3, el]);
+      } else if (hintState?.loading) {
+        msgs.push([3, h('div', { class: 'coach-msg hint muted' }, 'Coach analysiert die Stellung …')]);
+      } else if (!autoHint) {
+        msgs.push([7, h('div', { class: 'coach-msg hint' }, h('button', { class: 'btn small', onclick: () => showHint(true) }, icon('bulb', 16), 'Tipp anzeigen'))]);
+      }
+    }
+    if (!msgs.length) return;
+    msgs.sort((x, y) => x[0] - y[0]);
+    coachIdx = Math.min(coachIdx, msgs.length - 1);
+    coachEl.append(msgs[coachIdx][1]);
+    if (msgs.length > 1) {
+      const go = (d) => { coachIdx = (coachIdx + d + msgs.length) % msgs.length; renderCoach(); };
+      coachEl.append(h('div', { class: 'coach-pager' },
+        h('button', { class: 'icon-btn', 'aria-label': 'Vorheriger Hinweis', onclick: () => go(-1) }, icon('back', 16)),
+        h('span', {}, msgs.map((_, i) => h('span', { class: 'dot' + (i === coachIdx ? ' on' : ''), onclick: () => { coachIdx = i; renderCoach(); } }))),
+        h('span', { class: 'muted small' }, `${coachIdx + 1}/${msgs.length}`),
+        h('button', { class: 'icon-btn', 'aria-label': 'Nächster Hinweis', onclick: () => go(1) }, icon('next', 16))));
     }
   }
 

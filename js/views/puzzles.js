@@ -123,14 +123,16 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   root.append(header(mode === 'rush' ? 'Puzzle-Rush' : 'Taktik-Puzzles', { back: mode === 'rush' ? '#/train' : null }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, mode === 'rush' ? rushBar : null, h('div', { class: 'board-row' }, boardHost)),
-      h('div', { class: 'side-col' }, mode === 'rated' ? h('div', { class: 'card' }, ratingEl, themeSel,
-        h('label', { class: 'switch-row' }, h('div', {}, h('b', {}, 'Lernmodus'), h('div', { class: 'muted small' }, 'Ungewertet: Fehler werden erklärt, du darfst beliebig oft probieren.')),
-          h('input', { type: 'checkbox', checked: learn, onchange: (e) => { learn = e.target.checked; state.learnMode = learn; store.savePuzzleState(state); drawRating(); } }))) : null, info)));
+      // Aufgabe direkt unter dem Brett, Wertung und Filter kompakt darunter
+      h('div', { class: 'side-col' }, info, mode === 'rated' ? h('div', { class: 'card puzzle-bar' }, ratingEl,
+        h('div', { class: 'puzzle-filters' }, themeSel,
+          h('label', { class: 'learn-toggle', title: 'Lernmodus: ungewertet, Fehler werden erklärt, beliebig viele Versuche' }, h('span', { class: 'small' }, 'Lernmodus'),
+            h('input', { type: 'checkbox', class: 'toggle', checked: learn, onchange: (e) => { learn = e.target.checked; state.learnMode = learn; store.savePuzzleState(state); drawRating(); } })))) : null)));
 
   function drawRating() {
     ratingEl.innerHTML = '';
-    ratingEl.append(h('div', {}, 'Deine Puzzle-Wertung: ', h('b', { class: 'big-num' }, state.rating)),
-      h('div', { class: 'muted small' }, `Gelöst: ${Object.values(state.done).filter((x) => x === 1).length} · Serie: ${state.streak} (Rekord ${state.best})`));
+    ratingEl.append(h('div', {}, 'Wertung ', h('b', { class: 'big-num' }, state.rating)),
+      h('div', { class: 'muted small' }, `Gelöst ${Object.values(state.done).filter((x) => x === 1).length} · Serie ${state.streak} · Rekord ${state.best}${learn ? ' · Lernmodus' : ''}`));
   }
 
   async function next() {
@@ -163,7 +165,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     const msg = h('div', { class: 'puzzle-msg' });
     const userColor = new Chess(p.fen).turn() === 'w' ? 'b' : 'w';
     const solveLen = Math.ceil((p.moves.length - 1) / 2);
-    msg.innerHTML = `<span class="turn-dot ${userColor}"></span><b>${userColor === 'w' ? 'Weiß' : 'Schwarz'} am Zug</b>${p.themes.some((t) => t.startsWith('mateIn')) ? ` – <b>Matt in ${solveLen}</b>!` : ` – finde den besten Zug! <span class="muted">(${solveLen} ${solveLen > 1 ? 'Züge' : 'Zug'})</span>`}`;
+    msg.innerHTML = `<span class="turn-dot ${userColor}"></span><b>${userColor === 'w' ? 'Weiß' : 'Schwarz'} am Zug</b>${p.themes.some((t) => t.startsWith('mateIn')) ? ` – <b>Matt in ${solveLen}</b>!` : ` – bester Zug? <span class="muted">(${solveLen} ${solveLen > 1 ? 'Züge' : 'Zug'})</span>`}`;
     const btns = h('div', { class: 'row-btns' });
     const expl = h('div', { class: 'puzzle-expl' });
     const showExplanation = () => { expl.innerHTML = `<div class="section-title" style="margin:12px 0 6px">Erklärung</div>${explainSolution(p.fen, p.moves)}`; };
@@ -172,8 +174,8 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     if (mode === 'rated') {
       btns.append(
         h('button', { class: 'btn small', onclick: () => { countAttempt(false); solver.hint(); } }, icon('bulb', 16), 'Hinweis'),
-        h('button', { class: 'btn small', onclick: () => { countAttempt(false); const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, 'Lösung zeigen'),
-        h('button', { class: 'btn small', onclick: next }, 'Überspringen'));
+        h('button', { class: 'btn small', onclick: () => { countAttempt(false); const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, icon('eye', 16), 'Lösung'),
+        h('button', { class: 'btn small', onclick: next }, icon('next', 16), 'Überspringen'));
     }
     const showNext = () => {
       btns.innerHTML = '';

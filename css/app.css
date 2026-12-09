@@ -694,3 +694,57 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .wdl .d { background: #8b8987; color: #fff; }
 .wdl .b { background: #3a3835; color: #ddd; }
 .game-res { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ================= Kompakte Spielansicht ================= */
+.move-strip { margin: 0 0 2px; min-height: 30px; }
+.movelist.strip, :root[data-style="classic"] .movelist.strip {
+  display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: none; gap: 2px; align-items: center;
+  background: none; scrollbar-width: none; padding: 2px 0; grid-auto-rows: auto;
+}
+.movelist.strip::-webkit-scrollbar { display: none; }
+.movelist.strip .mno { margin: 0 0 0 6px; padding: 0; flex: none; }
+.movelist.strip .mv { flex: none; margin: 0; padding: 3px 7px; }
+.movelist.strip .mv-gap { display: none !important; }
+.movelist.strip > .muted { padding: 3px 4px; }
+.coach-head { margin-bottom: 6px; }
+.coach-head .title { flex: none; }
+.coach-head .status { flex: 1; margin: 0; min-height: 0; font-size: .88em; font-weight: 600; color: var(--text2); justify-content: flex-end; text-align: right; }
+.coach-gear { width: 32px; height: 32px; color: var(--muted); }
+.coach-gear.on { color: var(--accent); background: var(--surface2); }
+.coach-toggles { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 0 8px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.coach-toggles.hidden { display: none; }
+.coach-msg { margin: 4px 0; }
+.coach-pager { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 2px; }
+.coach-pager .icon-btn { width: 30px; height: 30px; }
+.coach-pager .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--surface3); margin: 0 3px; cursor: pointer; }
+.coach-pager .dot.on { background: var(--accent); }
+.game-layout .opening-name { font-size: .88em; margin-bottom: 6px; }
+@media (max-width: 899px) {
+  .playerbar { padding: 4px 2px; }
+  .controls { margin: 6px 0; }
+  .controls .btn { min-height: 46px; padding: 5px 4px 7px; }
+  .controls .btn .ico svg { width: 18px; height: 18px; }
+  .game-layout .side-col .card, .game-layout .coach { padding: 10px 12px; }
+}
+.puzzle-bar .puzzle-rating { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.puzzle-bar .big-num { font-size: 1.25em; }
+.puzzle-filters { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.puzzle-filters .select { flex: 1; min-width: 0; padding: 8px 10px; }
+.learn-toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; flex: none; }
+.learn-toggle input[type=checkbox].toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .25s var(--ease); }
+.learn-toggle input[type=checkbox].toggle:checked { background: var(--accent); }
+.learn-toggle input[type=checkbox].toggle:checked::after { transform: translateX(18px); }
+.game-layout .puzzle-msg { margin-bottom: 4px; }
+.puzzle-src { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+.puzzle-src > span:last-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.game-layout .row-btns { margin-top: 8px; }
+.game-layout .row-btns .btn.small { flex: 1 1 auto; }
+/* Kleine Handys: Brett so groß, dass Spielerleisten, Steuerung und ein Coach-Hinweis in den Bildschirm passen */
+@media (max-width: 899px) {
+  .game-layout:has(.move-strip) .board-row { max-width: max(280px, calc(100dvh - 360px)); margin: 0 auto; }
+  .game-layout:has(.puzzle-msg) .board-row, .game-layout:not(:has(.move-strip)) .board-row { max-width: max(280px, calc(100dvh - 280px)); margin: 0 auto; }
+}
+.coach-head .title { flex: 1 1 auto; min-width: 0; }
+.coach-head .title .opening-name { margin: 0; font-size: .9em; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.coach-head .title .opening-name .ico { display: none; }
+.coach-head .status { flex: none; }

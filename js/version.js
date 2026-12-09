@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.3.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.3.1',
+    date: '2026-12-09',
+    items: [
+      'Weniger scrollen: Puzzle-Aufgabe und Buttons direkt unter dem Brett, Wertung und Filter kompakt darunter',
+      'Spiel mit Coach: Zugliste als Leiste über dem Brett, der Coach zeigt den wichtigsten Hinweis zuerst (weitere mit ‹ ›), Schalter hinter dem Zahnrad',
+      'Auf kleinen Handys passt sich die Brettgröße an, damit Steuerung und Hinweise sichtbar bleiben',
+    ],
+  },
   {
     version: '2.3.0',
     date: '2026-12-09',
