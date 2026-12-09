@@ -63,10 +63,27 @@ jobs:
       - name: APK einsammeln
         run: cp android/app/build/outputs/apk/release/app-release.apk schachtrainer.apk
 
+      # Inhaltspaket: Die App lädt es selbst herunter und braucht dafür keine neue APK.
+      # Version = APP_VERSION aus js/version.js; minNative = WebUpdater.NATIVE_API.
+      - name: Inhaltspaket bauen
+        run: |
+          VERSION=$(grep -oP "APP_VERSION = '\K[^']+" js/version.js)
+          NATIVE=$(grep -oP 'NATIVE_API = \K\d+' android/app/src/main/java/io/github/schachtrainer/WebUpdater.kt)
+          test -n "$VERSION" && test -n "$NATIVE"
+          zip -qr -X web.zip index.html manifest.webmanifest css js engine icons \
+            data/puzzles.json data/threats.json data/repertoire.json data/explorer.json data/master-games.json
+          SHA=$(sha256sum web.zip | cut -d' ' -f1)
+          SIZE=$(stat -c%s web.zip)
+          printf '{"version":"%s","sha256":"%s","size":%s,"minNative":%s}\n' "$VERSION" "$SHA" "$SIZE" "$NATIVE" > web.json
+          cat web.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: schachtrainer-apk
-          path: schachtrainer.apk
+          path: |
+            schachtrainer.apk
+            web.zip
+            web.json
 
       - name: Release veröffentlichen
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -80,9 +97,10 @@ jobs:
             else git log --no-merges --pretty='- %s' -n 15; fi
             echo
             echo "Installation: schachtrainer.apk herunterladen und öffnen. Läuft komplett offline (Stockfish 19 im Gerät), alle Daten bleiben auf dem Handy."
+            echo "Updates: Ab Version 1.0.13 aktualisiert sich die App selbst (web.zip), eine neue APK ist nur noch selten nötig."
           } > release-notes.md
           cat release-notes.md
-          gh release create "apk-v$VERSION_NAME" schachtrainer.apk \
+          gh release create "apk-v$VERSION_NAME" schachtrainer.apk web.zip web.json \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Schachtrainer Android $VERSION_NAME" \

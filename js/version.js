@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.3.1';
+export const APP_VERSION = '2.3.2';
 
 export const CHANGELOG = [
+  {
+    version: '2.3.2',
+    date: '2026-12-09',
+    items: [
+      'Android: Updates kommen jetzt direkt in der App („Jetzt aktualisieren“) – eine neue APK ist nur noch selten nötig',
+    ],
+  },
   {
     version: '2.3.1',
     date: '2026-12-09',

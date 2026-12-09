@@ -31,15 +31,19 @@ import java.io.ByteArrayInputStream
  * https://appassets.androidplatform.net/ – ein sicherer Origin, damit fetch(),
  * Web Worker (Stockfish-WASM), localStorage und IndexedDB wie im Browser laufen.
  * Kein Server, kein Internet; Spieldaten bleiben in der WebView auf dem Gerät.
+ * Neue Inhalte kommen als Paket aus dem GitHub-Release (WebUpdater) – ohne neue APK.
  */
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
 
+    /** Inhalts-Updates ohne neue APK (siehe WebUpdater). */
+    private val updater by lazy { WebUpdater(this) }
+
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
             .setDomain(HOST)
-            .addPathHandler("/", WebAppPathHandler(this))
+            .addPathHandler("/", WebAppPathHandler(this, updater))
             .build()
     }
 
@@ -102,8 +106,19 @@ class MainActivity : Activity() {
     }
 
     private inner class AppBridge {
-        @JavascriptInterface fun versionName(): String = currentVersion
+        @JavascriptInterface fun versionName(): String = "$currentVersion · Inhalte ${updater.activeVersion}"
+        @JavascriptInterface fun contentVersion(): String = updater.activeVersion
         @JavascriptInterface fun checkForUpdate() { runOnUiThread { checkForUpdate(manual = true) } }
+    }
+
+    private fun httpGet(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 6000
+        conn.readTimeout = 8000
+        conn.instanceFollowRedirects = true
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
+        return conn.inputStream.bufferedReader().use { it.readText() }
     }
 
     private fun checkForUpdate(manual: Boolean) {
@@ -112,27 +127,40 @@ class MainActivity : Activity() {
         if (!manual && now - prefs.getLong("lastCheck", 0) < CHECK_INTERVAL_MS) return
         Thread {
             try {
-                val conn = URL(RELEASE_API).openConnection() as HttpURLConnection
-                conn.connectTimeout = 6000
-                conn.readTimeout = 6000
-                conn.setRequestProperty("Accept", "application/vnd.github+json")
-                if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
-                val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                val json = JSONObject(httpGet(RELEASE_API))
                 prefs.edit().putLong("lastCheck", now).apply()
-                val latest = json.optString("tag_name").removePrefix("apk-v")
-                val assets = json.optJSONArray("assets")
-                var apkUrl = json.optString("html_url")
-                if (assets != null) for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    if (a.optString("name").endsWith(".apk")) { apkUrl = a.optString("browser_download_url"); break }
-                }
+                val latestApk = json.optString("tag_name").removePrefix("apk-v")
                 val notes = json.optString("body")
-                val newer = isNewer(latest, currentVersion)
+                var apkUrl = json.optString("html_url")
+                var zipUrl: String? = null
+                var manifestUrl: String? = null
+                json.optJSONArray("assets")?.let { assets ->
+                    for (i in 0 until assets.length()) {
+                        val a = assets.getJSONObject(i)
+                        val name = a.optString("name")
+                        val url = a.optString("browser_download_url")
+                        when {
+                            name.endsWith(".apk") -> apkUrl = url
+                            name == "web.zip" -> zipUrl = url
+                            name == "web.json" -> manifestUrl = url
+                        }
+                    }
+                }
+                val manifest = manifestUrl?.let { updater.parseManifest(httpGet(it)) }
+                val apkNewer = isNewer(latestApk, currentVersion)
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
                     when {
-                        newer && (manual || prefs.getString("skip", null) != latest) -> showUpdateDialog(latest, notes, apkUrl, prefs)
-                        manual -> Toast.makeText(this, "Du hast die neueste Version ($currentVersion).", Toast.LENGTH_LONG).show()
+                        // Neue Inhalte, die mit dieser APK laufen: direkt in der App aktualisieren
+                        manifest != null && zipUrl != null && manifest.minNative <= WebUpdater.NATIVE_API &&
+                            WebUpdater.isNewer(manifest.version, updater.activeVersion) -> {
+                            if (manual || prefs.getString("skip", null) != manifest.version) showContentDialog(manifest, zipUrl!!, notes, prefs)
+                        }
+                        // Neue Inhalte brauchen eine neuere APK (oder altes Release ohne Inhaltspaket)
+                        apkNewer && (manifest == null || manifest.minNative > WebUpdater.NATIVE_API) -> {
+                            if (manual || prefs.getString("skip", null) != latestApk) showUpdateDialog(latestApk, notes, apkUrl, prefs)
+                        }
+                        manual -> Toast.makeText(this, "Du hast die neueste Version (${updater.activeVersion}).", Toast.LENGTH_LONG).show()
                     }
                 }
             } catch (_: Exception) {
@@ -141,15 +169,61 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun showUpdateDialog(latest: String, notes: String, apkUrl: String, prefs: android.content.SharedPreferences) {
-        val text = buildString {
-            append("Version $latest ist verfügbar (installiert: $currentVersion).")
-            val n = notes.trim()
-            if (n.isNotEmpty()) append("\n\nNeu:\n").append(if (n.length > 1500) n.take(1500) + " …" else n)
-            append("\n\nNach dem Herunterladen die APK öffnen und installieren – deine Daten bleiben erhalten.")
-        }
+    private fun shortNotes(notes: String): String {
+        val n = notes.lines().filter { it.startsWith("- ") }.take(12).joinToString("\n")
+        return if (n.isNotEmpty()) "\n\nNeu:\n$n" else ""
+    }
+
+    /** Inhalts-Update: herunterladen, prüfen, entpacken, neu laden – ohne Installation. */
+    private fun showContentDialog(m: WebUpdater.Manifest, zipUrl: String, notes: String, prefs: android.content.SharedPreferences) {
+        val mb = if (m.size > 0) " (%.1f MB)".format(m.size / 1048576.0) else ""
         AlertDialog.Builder(this)
             .setTitle("Update verfügbar")
+            .setMessage("Version ${m.version} ist da (aktuell: ${updater.activeVersion}).${shortNotes(notes)}\n\nDas Update wird direkt in der App installiert$mb – keine neue APK nötig, deine Daten bleiben erhalten.")
+            .setPositiveButton("Jetzt aktualisieren") { _, _ -> runContentUpdate(m, zipUrl) }
+            .setNegativeButton("Später", null)
+            .setNeutralButton("Überspringen") { _, _ -> prefs.edit().putString("skip", m.version).apply() }
+            .show()
+    }
+
+    private fun runContentUpdate(m: WebUpdater.Manifest, zipUrl: String) {
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Update wird geladen")
+            .setMessage("0 %")
+            .setCancelable(false)
+            .show()
+        Thread {
+            try {
+                updater.install(zipUrl, m) { p -> runOnUiThread { dialog.setMessage(if (p >= 100) "Wird installiert …" else "$p %") } }
+                runOnUiThread {
+                    dialog.dismiss()
+                    if (isFinishing) return@runOnUiThread
+                    webView.clearCache(true)
+                    webView.loadUrl(START_URL)
+                    Toast.makeText(this, "Aktualisiert auf Version ${m.version}", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    dialog.dismiss()
+                    if (!isFinishing) AlertDialog.Builder(this)
+                        .setTitle("Update fehlgeschlagen")
+                        .setMessage("Die bisherige Version läuft weiter.\n\n${e.message ?: e.javaClass.simpleName}")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showUpdateDialog(latest: String, notes: String, apkUrl: String, prefs: android.content.SharedPreferences) {
+        val text = buildString {
+            append("Version $latest der App ist verfügbar (installiert: $currentVersion).")
+            append(shortNotes(notes))
+            append("\n\nDiesmal ist eine neue APK nötig: Nach dem Herunterladen öffnen und installieren – deine Daten bleiben erhalten. ")
+            append("Danach kommen Updates direkt in der App.")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("App-Update verfügbar")
             .setMessage(text)
             .setPositiveButton("Herunterladen") { _, _ ->
                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))) } catch (_: ActivityNotFoundException) { }
@@ -211,25 +285,42 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    /** Liefert Assets aus; "/" wird zu index.html, MIME-Typen für .wasm/.webmanifest werden ergänzt. */
-    private class WebAppPathHandler(activity: Activity) : WebViewAssetLoader.PathHandler {
+    /**
+     * Liefert die Web-App aus: zuerst aus einem heruntergeladenen Inhaltspaket (WebUpdater),
+     * sonst aus den APK-Assets. "/" wird zu index.html; MIME-Typen werden gesetzt.
+     */
+    private class WebAppPathHandler(activity: Activity, private val updater: WebUpdater) : WebViewAssetLoader.PathHandler {
         private val assets = WebViewAssetLoader.AssetsPathHandler(activity)
         private val assetManager = activity.assets
 
         override fun handle(path: String): WebResourceResponse {
             val file = if (path.isEmpty() || path.endsWith("/")) path + "index.html" else path
-            if (file == "sw.js" || !exists(file)) return notFound()
-            val response = assets.handle(file) ?: return notFound()
-            when (file.substringAfterLast('.', "")) {
-                "wasm" -> response.mimeType = "application/wasm"
-                "webmanifest" -> response.mimeType = "application/manifest+json"
-                "js", "mjs" -> response.mimeType = "text/javascript"
-                "json" -> response.mimeType = "application/json"
-            }
+            if (file == "sw.js") return notFound()
+            val mime = mimeOf(file)
             // Stockfish ist die single-threaded Build (kein SharedArrayBuffer), daher sind
             // keine COOP/COEP-Header nötig – genau wie bei nginx bzw. GitHub Pages.
+            updater.open(file, mime)?.let { it.responseHeaders = mapOf("Cache-Control" to "no-cache"); return it }
+            if (!exists(file)) return notFound()
+            val response = assets.handle(file) ?: return notFound()
+            response.mimeType = mime
             response.responseHeaders = mapOf("Cache-Control" to "no-cache")
             return response
+        }
+
+        private fun mimeOf(file: String): String = when (file.substringAfterLast('.', "").lowercase()) {
+            "html" -> "text/html"
+            "css" -> "text/css"
+            "js", "mjs" -> "text/javascript"
+            "json" -> "application/json"
+            "wasm" -> "application/wasm"
+            "webmanifest" -> "application/manifest+json"
+            "svg" -> "image/svg+xml"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "ico" -> "image/x-icon"
+            "woff2" -> "font/woff2"
+            "txt" -> "text/plain"
+            else -> "application/octet-stream"
         }
 
         private fun exists(file: String): Boolean = try {
