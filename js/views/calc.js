@@ -82,7 +82,10 @@ export function renderCalc(root) {
     const renderLine = () => {
       lineEl.replaceChildren(...line.map((x) => h('span', { class: 'calc-mv ' + x.who }, x.text)));
     };
+    let finished = false;
     const finish = (ok) => {
+      if (finished) return; // schon aufgelöst (z. B. doppelt auf „Lösung zeigen“ getippt)
+      finished = true;
       job = null; sel = null;
       const s = st.calc;
       if (ok && !failed) { s.solved++; s.streak++; s.best = Math.max(s.best, s.streak); sound.good(); } else { s.streak = 0; if (!ok) sound.bad(); }

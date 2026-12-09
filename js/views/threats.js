@@ -100,7 +100,7 @@ export function renderThreats(root) {
     info.append(h('div', { class: 'defense-box' },
       h('p', {}, h('b', {}, '2. Wie verteidigst du dich?'), ' Spiele den besten Zug gegen die Drohung.'),
       h('div', { class: 'def-msg' }), h('div', { class: 'def-expl' }),
-      h('div', { class: 'row-btns' },
+      h('div', { class: 'row-btns def-btns' },
         h('button', { class: 'btn small', onclick: () => { firstTry = false; board.setShapes([arrow(cur.threats[0], 'red'), { orig: cur.defenses[0].slice(0, 2), brush: 'yellow' }]); } }, icon('bulb', 16), 'Tipp'),
         h('button', { class: 'btn small', onclick: () => finish(false, true) }, icon('eye', 16), 'Lösung zeigen'))));
   }
@@ -127,6 +127,7 @@ export function renderThreats(root) {
       return;
     }
     // Verteidigung
+    if (phase !== 'defense') return;
     const c = new Chess(cur.fen);
     let m;
     try { m = c.move({ from, to, promotion }); } catch { return; }
@@ -150,6 +151,7 @@ export function renderThreats(root) {
   }
 
   function finish(success, viaSolution = false) {
+    if (phase === 'done') return; // schon aufgelöst (z. B. doppelt auf „Lösung zeigen“ getippt)
     phase = 'done';
     const best = cur.defenses[0];
     if (viaSolution) {
@@ -164,9 +166,10 @@ export function renderThreats(root) {
     store.logActivity('threat');
     const others = cur.defenses.slice(1).map((u) => sanDe(uciToSan(cur.fen, u)));
     const reasons = describeMove(cur.fen, best);
-    $('.def-msg').innerHTML = success ? `<p><b style="color:var(--accent)">${clean ? 'Perfekt!' : 'Gut verteidigt.'}</b></p>` : '<p><b>Lösung:</b></p>';
-    $('.def-expl').innerHTML = `<p><b>${sanDe(uciToSan(cur.fen, best))}</b>${reasons.length ? ' – ' + sentence(reasons, 2).replace(/^./, (x) => x.toLowerCase()) : ''}</p>${others.length ? `<p class="muted small">Ebenfalls gut: ${others.join(', ')}</p>` : ''}`;
-    info.append(h('div', { class: 'row-btns' }, h('button', { class: 'btn primary', onclick: next }, 'Nächste Übung', icon('next', 18))));
+    $('.def-msg').innerHTML = success ? `<p><b style="color:var(--accent)">${clean ? 'Perfekt!' : 'Gut verteidigt.'}</b></p>` : '';
+    $('.def-expl').innerHTML = `<p>${success ? '' : 'Lösung: '}<b>${sanDe(uciToSan(cur.fen, best))}</b>${reasons.length ? ' – ' + sentence(reasons, 2).replace(/^./, (x) => x.toLowerCase()) : ''}</p>${others.length ? `<p class="muted small">Ebenfalls gut: ${others.join(', ')}</p>` : ''}`;
+    // Tipp/Lösung durch „Nächste Übung“ ersetzen
+    $('.def-btns').replaceChildren(h('button', { class: 'btn primary', onclick: next }, 'Nächste Übung', icon('next', 18)));
   }
 
   drawStats();

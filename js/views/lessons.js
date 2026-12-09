@@ -188,7 +188,8 @@ export function renderLesson(root, id) {
   }
 
   function showSolution() {
-    if (!task || task.done) return;
+    if (!task || task.done || task.revealing) return;
+    task.revealing = true; // nicht doppelt abspielen
     task.failed = true;
     const rest = task.st.solution.slice(task.k);
     let i = 0;
