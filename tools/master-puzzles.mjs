@@ -16,7 +16,10 @@ const FILE = process.argv[2];
 const WID = +(process.argv[3] || 0);
 const WN = +(process.argv[4] || 1);
 const MIN_ELO = +(process.env.MIN_ELO || 2200);
-const OUT = `data/puzzles-m${WID}.part.json`;
+// MATE_ONLY=1: nur Stellungen, in denen ein Zug ein Matt zuließ (eigene Ausgabedatei)
+const MATE_ONLY = process.env.MATE_ONLY === '1';
+const MARK = MATE_ONLY ? /Checkmate is now unavoidable/ : /Blunder\.|Mistake\.|Checkmate is now unavoidable/;
+const OUT = `data/puzzles-${MATE_ONLY ? 'mm' : 'm'}${WID}.part.json`;
 if (!FILE) { console.log('Aufruf: node tools/master-puzzles.mjs <datei.pgn> [Worker-Nr] [Worker-Anzahl]'); process.exit(1); }
 
 const out = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : [];
@@ -42,7 +45,7 @@ function parseGame(headers, movetext) {
       if (!last) continue;
       const w = evalWin(t);
       if (w !== null) last.win = w;
-      if (/Blunder\.|Mistake\./.test(t)) last.mark = true;
+      if (MARK.test(t)) last.mark = true;
       continue;
     }
     if (/^\d+\.+$/.test(t) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(t) || t.startsWith('$')) continue;
@@ -59,7 +62,7 @@ async function handle(h, movetext, idx) {
   if ((h.Variant || 'Standard') !== 'Standard' || h.FEN) return;
   const we = +h.WhiteElo || 0, be = +h.BlackElo || 0;
   if (Math.min(we, be) < MIN_ELO) return;
-  if (!/Blunder\.|Mistake\./.test(movetext)) return;
+  if (!MARK.test(movetext)) return;
   const moves = parseGame(h, movetext);
   for (let i = 10; i < moves.length; i++) {
     const mv = moves[i];

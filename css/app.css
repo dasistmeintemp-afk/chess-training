@@ -649,3 +649,32 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 :root[data-style="classic"] .movelist .mv.current { background: var(--surface3); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 :root[data-style="classic"] .movelist .mv-gap { display: block; }
 :root[data-style="classic"] .movelist > .muted { grid-column: 1 / -1; padding: 6px 10px; }
+
+/* ================= Fallen-Kurs ================= */
+.trap-chips { display: flex; gap: 6px; margin-top: 4px; }
+.trap-chip { display: inline-flex; align-items: center; gap: 3px; font-size: .72em; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: var(--surface2); color: var(--muted); }
+.trap-chip.ok { background: var(--accent-soft); color: var(--accent); }
+.trap-log { display: flex; flex-direction: column; gap: 8px; }
+.trap-log:empty::before { content: "Die Erklärungen erscheinen hier, während die Züge gespielt werden."; color: var(--muted); font-size: .9em; }
+.trap-note { font-size: .92em; line-height: 1.45; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface2); animation: fadeUp .25s var(--ease) both; }
+.trap-note.good { background: var(--accent-soft); }
+.trap-note.bad { background: var(--danger-soft); }
+
+/* ================= Stufen-Pfad ================= */
+.path-head { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: none; color: inherit; font: inherit; text-align: left; padding: 0 0 10px; cursor: pointer; }
+.path-head .tile-icon { margin: 0; flex: none; }
+.path-head .grow { flex: 1; min-width: 0; }
+.path-stage.passed .path-head .tile-icon { background: var(--accent); }
+.path-stage.current { box-shadow: inset 0 0 0 2px var(--accent); }
+.path-steps { position: relative; margin-top: 12px; display: flex; flex-direction: column; }
+.path-steps.hidden { display: none; }
+.path-step { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-radius: var(--radius-sm); }
+.path-step:hover { background: var(--surface2); }
+.path-step .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.path-step:not(:last-child)::after { content: ""; position: absolute; left: 20px; top: 40px; bottom: -8px; width: 2px; background: var(--surface3); }
+.path-step.done:not(:last-child)::after { background: var(--accent); }
+.path-node { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--surface2); color: var(--muted); border: 2px solid var(--surface3); z-index: 1; }
+.path-step.done .path-node { background: var(--accent); border-color: var(--accent); color: #fff; }
+.path-step.next .path-node { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.path-step.exam .path-node { background: var(--gold); border-color: var(--gold); color: #3a2c00; }
+.path-step.exam.done .path-node { background: var(--accent); border-color: var(--accent); color: #fff; }

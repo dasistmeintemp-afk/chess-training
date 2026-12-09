@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.2.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.2.0',
+    date: '2026-12-09',
+    items: [
+      'Puzzles aus echten Turnierpartien: über 1400 Aufgaben aus Partien von Spielern mit Elo 2200+, mit Angabe der Partie',
+      'Stufen-Pfad: vier Stufen vom Einsteiger zum Fortgeschrittenen, jede mit Prüfung',
+      'Fallen-Kurs: 12 bekannte Eröffnungsfallen selbst stellen und rechtzeitig erkennen',
+      'Neuer Stil „Klassisch“ mit kräftigen grünen Buttons und Zugliste als Tabelle (alter Stil unter Einstellungen → Stil)',
+    ],
+  },
   {
     version: '2.1.0',
     date: '2026-12-09',

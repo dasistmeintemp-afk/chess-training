@@ -21,7 +21,9 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 | **🎓 Coach-Modus** | Wähle vor der Partie eine **Eröffnung** (z. B. Italienisch, Sizilianisch, Londoner System). Der Computer folgt der Linie, und der Coach zeigt dir jeden Buchzug mit **ausführlicher Erklärung, warum er richtig ist**. Nach der Eröffnung zeigt er den besten Zug laut Stockfish mit Pfeil, Begründung in Worten („entwickelt eine Figur“, „Gabel“, „deckt den bedrohten Läufer“ …) und dem Plan. Jeder deiner Züge wird sofort bewertet; bei Fehlern kannst du zurücknehmen. Er warnt auch vor bedrohten Figuren und erklärt die Züge des Gegners. |
 | **🔍 Partieanalyse** | Erst eine schnelle Übersicht in Sekunden, dann die genaue Analyse im Hintergrund. **Fazit in Worten**, Genauigkeit je Partiephase (Eröffnung/Mittelspiel/Endspiel), anklickbare **Schlüsselmomente**, Bewertungsgraph, Klassifizierung jedes Zuges (Brillant … Patzer) mit Erklärung, besserem Zug, bester Variante, „Warum schlecht?“ und **„Nochmal versuchen“**. |
 | **🎯 Fehler-Training** | Deine Fehler aus analysierten Partien landen automatisch hier und werden in wachsenden Abständen wiederholt. Jeder Fehler bekommt eine **Ursache** (Figur hängen gelassen, Matt übersehen, Gabel übersehen …) – die Statistik zeigt dein **Schwächenprofil** mit passenden Übungen. |
-| **🧩 Puzzles** | Über 300 Taktikaufgaben (Wertung 500–2000) mit eigener Puzzle-Wertung, Themenfilter mit Anzahl (Matt, Gabel, Opfer, Endspiel …), Hinweise und Lösung. Nach jedem Puzzle eine **Erklärung** (Fehler des Gegners, jeder Lösungszug, Ergebnis) und bei falschen Zügen die Widerlegung; ungewerteter **Lernmodus**. Mit Stockfish erzeugt, geprüft und nach Schwierigkeit bewertet. |
+| **🧩 Puzzles** | Über 1400 Taktikaufgaben aus echten Turnierpartien (beide Spieler Elo 2200+, Lichess-Broadcast-Datenbank) mit Angabe der Partie, eigener Puzzle-Wertung, Themenfilter (Gabel, Fesselung, Spieß, Abzug, Opfer, Endspiel …), Hinweisen und Lösung. Nach jedem Puzzle eine **Erklärung** und bei falschen Zügen die Widerlegung; ungewerteter **Lernmodus**. Mit Stockfish geprüft und nach Schwierigkeit bewertet. |
+| **🪜 Stufen-Pfad** | Vier Stufen (bis 800, 800–1200, 1200–1600, 1600+) mit Lektionen, Endspielen, Fallen und Puzzles im passenden Bereich; jede Stufe endet mit einer Prüfung (10 Puzzles, 7 richtig), die man auch direkt ablegen kann. |
+| **🪤 Fallen-Kurs** | 12 bekannte Eröffnungsfallen (Schäfermatt, Seekadettenmatt, Elefantenfalle, Arche-Noah-Falle …): selbst stellen und im kritischen Moment erkennen, mit Erklärung zu jedem wichtigen Zug. |
 | **⚡ Puzzle-Rush** | 3 Minuten, so viele Puzzles wie möglich, immer schwerer, 3 Leben. |
 | **📖 Eröffnungstrainer** | 18 Eröffnungen mit Erklärung zu jedem Zug. Modus „Lernen“ und „Üben“, für Weiß oder Schwarz. Geübte Linien werden in wachsenden Abständen zur Wiederholung fällig. **Dein Repertoire**: welche Eröffnungen du in deinen Partien spielst und wie erfolgreich. |
 | **♚ Endspiel-Training** | 12 Lehrstellungen (Damen-/Turmmatt, Opposition, Lucena, Philidor, Läufer+Springer …) gegen volle Engine-Stärke. |
@@ -159,6 +161,8 @@ npm run serve
   `node tools/generate-puzzles.mjs merge` und `npm run rate-puzzles` (Schwierigkeit neu bewerten)
 - `npm run check-data` – prüft Eröffnungen, Endspiele und Puzzles auf legale Züge
 - `node tools/check-lessons.mjs` – prüft alle Lektionen (Legalität, Lösungen mit Stockfish)
+- `node tools/master-puzzles.mjs <datei.pgn> [Worker] [Anzahl]` – Puzzles aus Turnierpartien (Lichess-Broadcast-PGN, CC0); danach `MASTERS_ONLY=1 node tools/generate-puzzles.mjs merge`, `tag-puzzles`, `rate-puzzles`
+- `node tools/check-traps.mjs` – prüft den Fallen-Kurs mit Stockfish
 - `node tools/tag-puzzles.mjs` – erkennt Motive (Fesselung, Spieß, Abzug, Grundreihe …) in allen Puzzles
 - `node tools/build-repertoire.mjs` – berechnet die Nebenvarianten für das Repertoire
 
@@ -182,5 +186,6 @@ tools/            Puzzle-Generator und Datenprüfung (Node.js)
 - [Stockfish](https://stockfishchess.org/) / [stockfish.js](https://github.com/nmrugg/stockfish.js) – GPLv3
 - [chessground](https://github.com/lichess-org/chessground) – GPLv3 (Figuren „cburnett“: CC BY-SA 3.0 / GPLv2+)
 - [chess.js](https://github.com/jhlywa/chess.js) – BSD-2-Clause
+- Puzzle-Stellungen aus der [Lichess-Broadcast-Datenbank](https://database.lichess.org/#broadcasts) – CC0
 
 Dieses Projekt steht daher ebenfalls unter der **GPL-3.0-or-later**.

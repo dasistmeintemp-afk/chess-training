@@ -1,5 +1,5 @@
 // Service Worker: speichert die komplette App inkl. Engine für die Offline-Nutzung.
-const VERSION = 'v2.1.0'; // gleich wie APP_VERSION in js/version.js
+const VERSION = 'v2.2.0'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
 const ASSETS = [
   './',
@@ -30,6 +30,8 @@ const ASSETS = [
   'js/achievements.js',
   'js/program.js',
   'js/repertoire.js',
+  'js/traps.js',
+  'js/path.js',
   'js/lessons.js',
   'js/lessons2.js',
   'js/classics.js',
@@ -48,6 +50,8 @@ const ASSETS = [
   'js/views/program.js',
   'js/views/calc.js',
   'js/views/repertoire.js',
+  'js/views/traps.js',
+  'js/views/path.js',
   'js/views/misc.js',
   'js/views/openings.js',
   'js/views/play.js',
