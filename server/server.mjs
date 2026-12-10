@@ -7,6 +7,7 @@
 //   PUBLIC_DIR=…         Ordner mit der Web-App (Standard: ../ relativ zu dieser Datei bzw. /app/public)
 //   INVITE_CODE=…        Einladungscode für neue Konten (leer = keine Registrierung möglich)
 //   EXTRA_ORIGINS=…      weitere erlaubte Origins (Komma-getrennt); die Android-App ist immer erlaubt
+//   ADMIN_NAMES=…        Kontonamen mit Verwaltungsrechten (Komma-getrennt); sonst das älteste Konto
 //
 // API (JSON):
 //   GET  /api/health                         -> { ok, registration }
@@ -16,7 +17,11 @@
 //   GET  /api/me                              -> { name }
 //   POST /api/password { old, password }      -> { ok }
 //   GET  /api/sync                            -> { rev, data, updated }   (If-None-Match: "<rev>" -> 304)
-//   PUT  /api/sync     { baseRev, data }      -> { rev }   (409, wenn baseRev veraltet ist)
+//   PUT  /api/sync     { baseRev, data }      -> { rev }   (409, wenn baseRev veraltet ist; data.summary -> Rangliste)
+//   GET/POST /api/profile                     -> { name, displayName, showInRanking, admin }
+//   GET  /api/leaderboard?today=JJJJ-MM-TT&week=JJJJ-MM-TT -> [{ displayName, puzzleRating, streak, … }]
+//   Verwaltung (nur Administrator = ältestes Konto oder admin-Flag):
+//   GET  /api/admin/users · DELETE /api/admin/users/<id> · GET/POST /api/admin/invite
 import http from 'node:http';
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
@@ -59,6 +64,34 @@ try {
   console.error(`Sicherung prüfen (z. B. ${ACCOUNTS}.bak) oder die Datei reparieren.`);
   process.exit(1);
 }
+// Servereinstellungen (Einladungscode, auf der Verwaltungsseite änderbar). INVITE_CODE gilt, bis dort einer gesetzt wird.
+const SETTINGS = join(DATA_DIR, 'settings.json');
+let settings = {};
+try { settings = readJson(SETTINGS, {}); } catch (e) { console.error(`${SETTINGS} beschädigt (${e.message}) – verwende INVITE_CODE.`); }
+const inviteCode = () => (typeof settings.invite === 'string' ? settings.invite : INVITE_CODE);
+const newCode = () => Array.from(randomBytes(10), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+/** Administrator: Konto mit admin-Flag, sonst das älteste Konto. */
+const ADMIN_NAMES = (process.env.ADMIN_NAMES || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+function isAdmin(user) {
+  if (ADMIN_NAMES.length) return ADMIN_NAMES.includes(user.key);
+  if (accounts.users.some((u) => u.admin)) return !!user.admin;
+  const oldest = accounts.users.reduce((a, u) => (!a || (u.created || 0) < (a.created || 0) ? u : a), null);
+  return oldest?.id === user.id;
+}
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Zusammenfassung für die Rangliste (vom Gerät berechnet, hier nur geprüft). */
+function cleanSummary(x) {
+  if (!x || typeof x !== 'object') return null;
+  const n = (v, max) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : 0);
+  return {
+    puzzleRating: n(x.puzzleRating, 4000), puzzlesSolved: n(x.puzzlesSolved, 1e7), streak: n(x.streak, 1e5),
+    lastActiveDay: DAY_RE.test(x.lastActiveDay) ? x.lastActiveDay : null, week: DAY_RE.test(x.week) ? x.week : null,
+    weekPuzzles: n(x.weekPuzzles, 1e6), elo: n(x.elo, 4000), eloGames: n(x.eloGames, 1e6),
+    woodpeckerBest: n(x.woodpeckerBest, 1e9), woodpeckerSize: n(x.woodpeckerSize, 1e4), lessonsDone: n(x.lessonsDone, 1e4),
+  };
+}
+const profileOf = (u) => ({ name: u.name, displayName: u.displayName || u.name, showInRanking: u.showInRanking !== false, admin: isAdmin(u) });
+
 /** Fortschritt eines Nutzers; bei beschädigter Datei die Sicherung. */
 function readUserDoc(id) {
   const empty = { rev: 0, data: null, updated: 0 };
@@ -141,7 +174,7 @@ async function api(req, res, path) {
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
   const ip = clientIp(req);
 
-  if (path === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true, registration: !!INVITE_CODE });
+  if (path === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true, registration: !!inviteCode() });
 
   if ((path === '/api/register' || path === '/api/login') && req.method === 'POST') {
     if (limited(`ip:${ip}`, 20, 15 * 60000)) return send(res, 429, { error: 'Zu viele Versuche – bitte in 15 Minuten erneut.' });
@@ -150,8 +183,8 @@ async function api(req, res, path) {
     const pw = String(b.password || '');
     if (path === '/api/register') {
       hit(`ip:${ip}`);
-      if (!INVITE_CODE) return send(res, 403, { error: 'Registrierung ist auf diesem Server ausgeschaltet.' });
-      const inv = Buffer.from(String(b.invite || '')); const want = Buffer.from(INVITE_CODE);
+      if (!inviteCode()) return send(res, 403, { error: 'Registrierung ist auf diesem Server ausgeschaltet.' });
+      const inv = Buffer.from(String(b.invite || '').trim()); const want = Buffer.from(inviteCode());
       if (inv.length !== want.length || !timingSafeEqual(inv, want)) return send(res, 403, { error: 'Einladungscode stimmt nicht.' });
       if (!validName(name)) return send(res, 400, { error: 'Name: 2–24 Zeichen (Buchstaben, Ziffern, Leerzeichen, - _ .).' });
       if (pw.length < 8) return send(res, 400, { error: 'Das Passwort braucht mindestens 8 Zeichen.' });
@@ -172,7 +205,69 @@ async function api(req, res, path) {
   const user = authUser(req);
   if (!user) return send(res, 401, { error: 'Nicht angemeldet.' });
 
-  if (path === '/api/me' && req.method === 'GET') return send(res, 200, { name: user.name });
+  if (path === '/api/me' && req.method === 'GET') return send(res, 200, profileOf(user));
+
+  if (path === '/api/profile') {
+    if (req.method === 'GET') return send(res, 200, profileOf(user));
+    if (req.method === 'POST') {
+      const b = await readBody(req, MAX_AUTH_BYTES);
+      if (b.displayName !== undefined) {
+        const dn = String(b.displayName).trim();
+        if (!validName(dn)) return send(res, 400, { error: 'Anzeigename: 2–24 Zeichen (Buchstaben, Ziffern, Leerzeichen, - _ .).' });
+        user.displayName = dn;
+      }
+      if (b.showInRanking !== undefined) user.showInRanking = !!b.showInRanking;
+      saveAccounts();
+      return send(res, 200, profileOf(user));
+    }
+  }
+
+  if (path === '/api/leaderboard' && req.method === 'GET') {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const today = DAY_RE.test(q.get('today') || '') ? q.get('today') : null;
+    const week = DAY_RE.test(q.get('week') || '') ? q.get('week') : null;
+    const yesterday = today ? new Date(Date.parse(`${today}T12:00:00Z`) - 86400000).toISOString().slice(0, 10) : null;
+    const rows = accounts.users.filter((u) => u.showInRanking !== false && u.summary).map((u) => {
+      const sm = u.summary;
+      // Serie verfällt, wenn zuletzt vor gestern trainiert wurde; Wochenwert nur für die laufende Woche
+      const streakAlive = !today || (sm.lastActiveDay && sm.lastActiveDay >= yesterday);
+      return {
+        displayName: u.displayName || u.name, me: u.id === user.id, updated: u.lastSync || 0,
+        puzzleRating: sm.puzzleRating, puzzlesSolved: sm.puzzlesSolved, streak: streakAlive ? sm.streak : 0,
+        weekPuzzles: !week || sm.week === week ? sm.weekPuzzles : 0, elo: sm.eloGames ? sm.elo : null, eloGames: sm.eloGames,
+        woodpeckerBest: sm.woodpeckerBest || null, woodpeckerSize: sm.woodpeckerSize || null, lessonsDone: sm.lessonsDone,
+      };
+    });
+    return send(res, 200, rows);
+  }
+
+  if (path.startsWith('/api/admin/')) {
+    if (!isAdmin(user)) return send(res, 403, { error: 'Nur für den Administrator.' });
+    if (path === '/api/admin/users' && req.method === 'GET') {
+      return send(res, 200, accounts.users.map((u) => ({ id: u.id, name: u.name, displayName: u.displayName || u.name, created: u.created, lastSync: u.lastSync || null, admin: isAdmin(u), me: u.id === user.id })));
+    }
+    const m = /^\/api\/admin\/users\/([0-9a-f]{16})$/.exec(path);
+    if (m && req.method === 'DELETE') {
+      if (m[1] === user.id) return send(res, 400, { error: 'Das eigene Konto kann hier nicht gelöscht werden.' });
+      if (!accounts.users.some((u) => u.id === m[1])) return send(res, 404, { error: 'Konto nicht gefunden.' });
+      accounts.users = accounts.users.filter((u) => u.id !== m[1]);
+      accounts.tokens = accounts.tokens.filter((t) => t.user !== m[1]);
+      saveAccounts();
+      // Fortschritt nicht sofort vernichten, sondern beiseitelegen
+      try { if (existsSync(userFile(m[1]))) renameSync(userFile(m[1]), `${userFile(m[1])}.geloescht`); } catch { /* egal */ }
+      return send(res, 200, { ok: true });
+    }
+    if (path === '/api/admin/invite') {
+      if (req.method === 'GET') return send(res, 200, { code: inviteCode() });
+      if (req.method === 'POST') {
+        const b = await readBody(req, MAX_AUTH_BYTES);
+        if (typeof b.code === 'string' && !/^[\w-]{6,40}$/.test(b.code)) return send(res, 400, { error: 'Eigener Code: 6–40 Zeichen (Buchstaben, Ziffern, - _).' });
+        settings.invite = b.disable ? '' : typeof b.code === 'string' ? b.code : newCode();
+        writeJson(SETTINGS, settings, true);
+        return send(res, 200, { code: inviteCode() });
+      }
+    }
+  }
 
   if (path === '/api/logout' && req.method === 'POST') {
     const h = sha((req.headers.authorization || '').slice(7));
@@ -207,6 +302,11 @@ async function api(req, res, path) {
       }
       const next = { rev: doc.rev + 1, data: d, updated: Date.now() };
       writeJson(userFile(user.id), next, true);
+      // Rangliste: Zusammenfassung des Geräts übernehmen
+      const sm = cleanSummary(d.summary);
+      if (sm) user.summary = sm;
+      user.lastSync = Date.now();
+      saveAccounts();
       return send(res, 200, { rev: next.rev }, { ETag: `"${next.rev}"` });
     }
   }
@@ -265,4 +365,4 @@ const server = http.createServer(async (req, res) => {
 // Sauber beenden (docker stop / Update): keine neuen Anfragen, laufende abschließen
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
 
-server.listen(PORT, () => console.log(`Schachtrainer läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${INVITE_CODE ? 'mit Einladungscode' : 'aus'}`));
+server.listen(PORT, () => console.log(`Schachtrainer läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${inviteCode() ? 'mit Einladungscode' : 'aus'}`));

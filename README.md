@@ -109,6 +109,12 @@ Stufen-Pfad, Fallen, Trainingsprogramm, Serie und Erfolge. Gerätebezogen bleibe
   (bei Änderungen auf beiden Geräten werden die Daten vereinigt, nicht überschrieben).
 - Die **Webseite** nutzt automatisch den eigenen Server. In der **Android-App** einmal die HTTPS-Adresse
   des Servers eintragen (z. B. die per Cloudflare-Tunnel erreichbare Domain).
+- **Familie:** Rangliste (Puzzle-Wertung, Serie, Woche, Elo, Woodpecker – nur Zahlen, Anzeige abschaltbar,
+  Anzeigename frei wählbar). Der **Administrator** (das zuerst angelegte Konto, oder per `ADMIN_NAMES`) hat unter
+  *Einstellungen → Synchronisierung → Verwaltung & Einladen* einen Einladungslink mit QR-Code
+  (`…/#/beitreten?code=…`, der Code ist dann schon eingetragen), kann den Code erneuern, selbst festlegen oder die
+  Registrierung ausschalten und Konten löschen (der Fortschritt wird dabei nur beiseitegelegt). Ein dort gesetzter
+  Code ersetzt `INVITE_CODE` aus dem Container und liegt in `sync/settings.json`.
 - Sicherheit: Passwörter mit scrypt gehasht, Anmelde-Token nur als Hash gespeichert, Begrenzung von
   Fehlversuchen, Registrierung nur mit Einladungscode. Für den Zugriff von außen gehört HTTPS davor
   (Cloudflare-Tunnel, Tailscale, Reverse-Proxy).
@@ -253,6 +259,7 @@ tools/            Puzzle-Generator und Datenprüfung (Node.js)
 - [Stockfish](https://stockfishchess.org/) / [stockfish.js](https://github.com/nmrugg/stockfish.js) – GPLv3
 - [chessground](https://github.com/lichess-org/chessground) – GPLv3 (Figuren „cburnett“: CC BY-SA 3.0 / GPLv2+)
 - [chess.js](https://github.com/jhlywa/chess.js) – BSD-2-Clause
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) – MIT
 - Puzzle-Stellungen aus der [Lichess-Broadcast-Datenbank](https://database.lichess.org/#broadcasts) – CC0
 
 Dieses Projekt steht daher ebenfalls unter der **GPL-3.0-or-later**.

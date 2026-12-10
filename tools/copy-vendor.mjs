@@ -10,3 +10,4 @@ c('node_modules/chessground/assets/chessground.cburnett.css', 'css/chessground.c
 c('node_modules/stockfish/bin/stockfish-19-lite-single.js', 'engine/stockfish.js');
 c('node_modules/stockfish/bin/stockfish-19-lite-single.wasm', 'engine/stockfish.wasm');
 c('node_modules/stockfish/Copying.txt', 'engine/COPYING.txt');
+c('node_modules/qrcode-generator/dist/qrcode.mjs', 'js/vendor/qrcode.js');

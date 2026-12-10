@@ -872,3 +872,17 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .wp-row { display: grid; grid-template-columns: 5.5em 1fr 1fr 1fr; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .wp-row.head { font-size: .75em; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .wp-row:last-child { border-bottom: none; }
+
+/* Familie: Rangliste, Verwaltung */
+.rank-row .rank-pos { width: 2.2em; text-align: center; font-weight: 800; font-size: 1.1em; color: var(--muted); flex: none; }
+.rank-row .rank-pos.top1, .rank-row .rank-pos.top2, .rank-row .rank-pos.top3 { font-size: 1.4em; }
+.rank-row .rank-val { font-weight: 800; font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.rank-row.me { box-shadow: inset 0 0 0 2px var(--accent); }
+.invite-qr { width: 200px; max-width: 70%; margin: 8px auto; background: #fff; padding: 8px; border-radius: 8px; }
+.invite-qr svg { display: block; width: 100%; height: auto; }
+.invite-link { font-family: ui-monospace, monospace; font-size: .85em; padding: 8px 10px; background: var(--bg2); border-radius: 6px; overflow-wrap: anywhere; }
+.admin-user { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.admin-user:last-child { border-bottom: none; }
+.admin-badge { margin-left: 8px; font-size: .7em; font-weight: 800; padding: 1px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); vertical-align: middle; }
+.profile-row { display: flex; gap: 8px; align-items: center; }
+.profile-row .select { flex: 1; }

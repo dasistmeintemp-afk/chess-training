@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.8.0';
+export const APP_VERSION = '2.9.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.9.0',
+    date: '2026-12-10',
+    items: [
+      'Familien-Rangliste: Puzzle-Wertung, Serie, Puzzles dieser Woche, Elo und Woodpecker im Vergleich (Training → Rangliste)',
+      'Einladen per Link oder QR-Code – der Code ist beim Öffnen schon eingetragen',
+      'Verwaltung für den Administrator: Konten ansehen und löschen, Einladungscode erneuern oder selbst festlegen',
+      'Anzeigename und Sichtbarkeit in der Rangliste unter Einstellungen → Synchronisierung',
+    ],
+  },
   {
     version: '2.8.0',
     date: '2026-12-10',

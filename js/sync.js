@@ -4,7 +4,7 @@
 // Zusammenführen (drei Stände): Basis = Stand der letzten Synchronisation, lokal, Server.
 // Hat sich nur eine Seite geändert, gilt diese. Haben sich beide geändert, wird je Datenart
 // zusammengeführt (Partien vereinigen, gelöste Puzzles vereinigen, Zähler: Maximum …).
-import { store, safeSetItem, readJSON } from './storage.js';
+import { store, safeSetItem, readJSON, localDay } from './storage.js';
 
 const PREFIX = 'sct.';
 const STATE_KEY = 'sct.sync';
@@ -195,19 +195,20 @@ export function syncNow() {
         const local = collectLocal();
         const kv = mergeKV(base?.kv, local.kv, remote.kv || {});
         const games = mergeGames(local.games, remote.games || [], kv['sct.deleted']);
-        const merged = { v: 1, kv, games };
+        const merged = { v: 1, kv, games, summary: computeSummary() };
         const changed = !eq(kv, local.kv) || !eq(gameHashes(games), gameHashes(local.games));
         if (changed) await applyLocal(merged, local);
         const gh = gameHashes(games);
         let newRev = rev;
-        if (rev === 0 || !eq(kv, remote.kv) || !eq(gh, remoteGh)) {
+        const sumHash = hash(JSON.stringify(merged.summary));
+        if (rev === 0 || !eq(kv, remote.kv) || !eq(gh, remoteGh) || sumHash !== s.sumHash) {
           const put = await call(s, '/sync', { method: 'PUT', body: { baseRev: rev, data: merged }, timeout: 90000 });
           if (put.status === 409) { base = null; continue; } // jemand war schneller: neu laden und zusammenführen
           if (!put.ok) throw new Error(await errorText(put));
           newRev = (await put.json()).rev;
         }
         safeSetItem(BASE_KEY, JSON.stringify({ kv, gh }));
-        saveState({ ...s, rev: newRev, lastSync: Date.now(), error: null });
+        saveState({ ...s, rev: newRev, lastSync: Date.now(), error: null, sumHash });
         notify();
         return { changed };
       }
@@ -237,3 +238,48 @@ export function setupSync(onRemoteChange) {
 
 /** Nur für die Tests (tests/unit/sync-merge.test.mjs). */
 export const __test = { mergeKV, mergeGames, MERGERS };
+
+
+// ---------- Rangliste, Profil, Verwaltung ----------
+/** Montag der laufenden Woche (JJJJ-MM-TT, Ortszeit). */
+export function weekStartDay(d = new Date()) { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return localDay(x); }
+
+/** Kennzahlen dieses Geräts für die Rangliste (nur Zahlen, keine Partien oder Fehler). */
+export function computeSummary() {
+  const ps = store.puzzleState();
+  const act = store.activity();
+  const days = Object.keys(act).filter((d) => Object.values(act[d] || {}).some((n) => n > 0)).sort();
+  const week = weekStartDay();
+  const weekPuzzles = Object.entries(act).filter(([d]) => d >= week).reduce((sum, [, a]) => sum + (+a?.puzzle || 0), 0);
+  const pr = store.playerRating();
+  const wp = readJSON('sct.woodpecker', { sets: [] });
+  const set = (wp.sets || []).find((x) => x.id === wp.active);
+  const finished = (set?.cycles || []).filter((c) => c.finished);
+  const best = finished.length ? Math.min(...finished.map((c) => c.elapsed)) : 0;
+  const lessons = readJSON('sct.lessons', {});
+  return {
+    puzzleRating: ps.rating, puzzlesSolved: Object.values(ps.done).filter((x) => x === 1).length,
+    streak: store.streak(), lastActiveDay: days[days.length - 1] || null, week, weekPuzzles,
+    elo: pr.r, eloGames: pr.games, woodpeckerBest: best, woodpeckerSize: best ? set.size : 0,
+    lessonsDone: Object.values(lessons).filter((l) => l?.done).length,
+  };
+}
+
+/** JSON-Aufruf mit Anmeldung; wirft verständliche Fehler. */
+async function apiJson(path, { method = 'GET', body } = {}) {
+  const s = syncState();
+  if (!s.token || !s.server) throw new Error('Bitte zuerst unter Einstellungen → Synchronisierung anmelden.');
+  const res = await call(s, path, { method, body });
+  if (res.status === 401) throw new Error('Anmeldung abgelaufen – bitte erneut anmelden.');
+  if (!res.ok) throw new Error(await errorText(res));
+  return res.json();
+}
+export const getProfile = () => apiJson('/profile');
+export const saveProfile = (p) => apiJson('/profile', { method: 'POST', body: p });
+export const getLeaderboard = () => apiJson(`/leaderboard?today=${localDay()}&week=${weekStartDay()}`);
+export const adminUsers = () => apiJson('/admin/users');
+export const adminDeleteUser = (id) => apiJson(`/admin/users/${id}`, { method: 'DELETE' });
+export const adminInvite = () => apiJson('/admin/invite');
+export const adminNewInvite = (disable = false, code) => apiJson('/admin/invite', { method: 'POST', body: code ? { code } : { disable } });
+/** Einladungslink für die Webseite des Servers. */
+export const inviteLink = (code) => `${String(syncState().server || location.origin).replace(/\/+$/, '')}/#/beitreten?code=${encodeURIComponent(code)}`;

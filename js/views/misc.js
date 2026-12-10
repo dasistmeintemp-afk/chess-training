@@ -9,7 +9,7 @@ import { nextLesson, lessonProgress } from './lessons.js';
 import { LESSONS } from '../lessons.js';
 import { achievementStatus, newAchievements } from '../achievements.js';
 import { APP_VERSION } from '../version.js';
-import { syncState, login, logout, syncNow, checkServer } from '../sync.js';
+import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile } from '../sync.js';
 import { getEngine, canMultiThread } from '../engine.js';
 import { fullEngineSupport, fullEngineStatus, downloadFullEngine, removeFullEngine, FULL_SIZE_MB } from '../fullengine.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
@@ -146,6 +146,7 @@ export function renderTraining(root) {
         tile('#/vision', 'eye', 'g-purple', 'Brettvision', 'Koordinaten blind finden'),
         tile('#/openings', 'book', 'g-orange', 'Eröffnungen', dueOpenings().length ? `${dueOpenings().length} Linie(n) wiederholen` : '18 Linien, jeder Zug erklärt', dueOpenings().length ? `${dueOpenings().length}` : null),
         tile('#/woodpecker', 'zap', 'g-gold', 'Woodpecker', 'Fester Puzzle-Satz, jedes Mal schneller'),
+        tile('#/rangliste', 'trophy', 'g-gold', 'Rangliste', 'Vergleich mit deiner Familie'),
         tile('#/explorer', 'search', 'g-blue', 'Eröffnungs-Explorer', 'Was die Meister spielen – 70.000 Partien'),
         tile('#/traps', 'alert', 'g-red', 'Fallen-Kurs', 'Eröffnungsfallen stellen und erkennen'),
         tile('#/endgames', 'crown', 'g-purple', 'Endspiele', '14 Lehrstellungen'),
@@ -466,6 +467,7 @@ function syncCard() {
           h('div', { class: 'grow' }, h('b', {}, `Angemeldet als ${s.name}`), h('div', { class: 'muted small sync-server' }, s.server))),
         status,
         h('p', { class: 'muted small' }, 'Partien, Puzzles, Lektionen und dein ganzer Fortschritt werden automatisch abgeglichen (beim Start, alle paar Minuten und beim Verlassen). Einstellungen wie Farben bleiben pro Gerät.'),
+        profileBox(),
         h('div', { class: 'row-btns' }, btnSync,
           h('button', { class: 'btn small', onclick: async () => {
             if (!(await modal('Abmelden?', 'Die Daten auf diesem Gerät bleiben erhalten. Auf dem Server bleibt dein Stand gespeichert.', [{ label: 'Abbrechen', value: false }, { label: 'Abmelden', value: true, class: 'danger' }]))) return;
@@ -550,4 +552,21 @@ function engineCard() {
   };
   draw();
   return card;
+}
+
+
+/** Profil für die Familie: Anzeigename, Sichtbarkeit in der Rangliste, Verwaltung (Administrator). */
+function profileBox() {
+  const box = h('div', { class: 'profile-box' }, h('div', { class: 'muted small' }, 'Profil wird geladen …'));
+  getProfile().then((p) => {
+    const dn = h('input', { class: 'select', type: 'text', value: p.displayName, maxlength: 24, placeholder: 'Anzeigename' });
+    const show = h('input', { type: 'checkbox', class: 'toggle', checked: p.showInRanking, onchange: (e) => saveProfile({ showInRanking: e.target.checked }).then(() => toast(e.target.checked ? 'Du erscheinst in der Rangliste' : 'Du bist in der Rangliste ausgeblendet')).catch((err) => toast(err.message)) });
+    box.replaceChildren(
+      h('div', { class: 'section-title', style: 'margin:10px 0 6px' }, 'Familie'),
+      h('div', { class: 'profile-row' }, dn, h('button', { class: 'btn small', onclick: () => saveProfile({ displayName: dn.value.trim() }).then(() => toast('Anzeigename gespeichert')).catch((e) => toast(e.message)) }, 'Speichern')),
+      h('label', { class: 'switch-row' }, h('div', {}, h('b', {}, 'In der Rangliste zeigen'), h('div', { class: 'muted small' }, 'Nur Zahlen wie Puzzle-Wertung und Serie – keine Partien.')), show),
+      h('div', { class: 'row-btns' }, h('a', { class: 'btn small', href: '#/rangliste' }, icon('trophy', 16), 'Rangliste'),
+        p.admin ? h('a', { class: 'btn small', href: '#/verwaltung' }, icon('settings', 16), 'Verwaltung & Einladen') : null));
+  }).catch(() => { box.replaceChildren(); });
+  return box;
 }

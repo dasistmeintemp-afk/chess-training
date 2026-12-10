@@ -17,6 +17,7 @@ import { renderRepertoire, renderRepertoireTrain } from './views/repertoire.js';
 import { renderTrapList, renderTrapDetail, renderTrapTrainer } from './views/traps.js';
 import { renderPath, renderPathExam } from './views/path.js';
 import { renderWoodpecker, renderWoodpeckerRun } from './views/woodpecker.js';
+import { renderLeaderboard, renderAdmin, renderJoin } from './views/family.js';
 import { renderExplorer, renderMasterGame } from './views/explorer.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast } from './ui.js';
@@ -45,6 +46,9 @@ const routes = [
   [/^repertoire\/train$/, renderRepertoireTrain, 'train', false],
   [/^explorer$/, renderExplorer, 'train', false],
   [/^master\/(\d+)(?:\/(\d+))?$/, renderMasterGame, 'train', false],
+  [/^rangliste$/, renderLeaderboard, 'stats', true],
+  [/^verwaltung$/, renderAdmin, 'home', true],
+  [/^beitreten(?:\?(.*))?$/, renderJoin, 'home', true],
   [/^woodpecker$/, renderWoodpecker, 'train', true],
   [/^woodpecker\/run$/, renderWoodpeckerRun, 'train', false],
   [/^path$/, renderPath, 'train', true],
@@ -86,6 +90,7 @@ const NAV_EXTRA = [
   ['#/explorer', 'search', 'Explorer'],
   ['#/analysis', 'flask', 'Analyse'],
   ['#/games', 'library', 'Meine Partien'],
+  ['#/rangliste', 'trophy', 'Rangliste'],
 ];
 
 function drawTabs(active) {

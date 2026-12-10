@@ -21,6 +21,7 @@
     "@playwright/test": "1.63.0",
     "chess.js": "^1.4.0",
     "chessground": "^9.2.1",
+    "qrcode-generator": "2.0.4",
     "stockfish": "^19.0.1"
   }
 }
