@@ -3,14 +3,14 @@ import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
 import { header } from '../components.js';
-import { store } from '../storage.js';
+import { store, safeSetItem, readJSON } from '../storage.js';
 import { evalPosition } from '../analysis.js';
 import { winPctFor, formatScore, getEngine } from '../engine.js';
 import { describeMove, sentence, pvToSan, uciToSan, explainWrongMove, uciToMove } from '../explain.js';
 
 const KEY = 'sct.threats';
-const loadState = () => { try { return { solved: 0, attempts: 0, streak: 0, best: 0, done: {}, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { solved: 0, attempts: 0, streak: 0, best: 0, done: {} }; } };
-const saveState = (s) => localStorage.setItem(KEY, JSON.stringify(s));
+const loadState = () => { try { return { solved: 0, attempts: 0, streak: 0, best: 0, done: {}, ...readJSON(KEY, {}) }; } catch { return { solved: 0, attempts: 0, streak: 0, best: 0, done: {} }; } };
+const saveState = (s) => safeSetItem(KEY, JSON.stringify(s));
 
 /** Stellung mit gewechseltem Zugrecht (Nullzug), um die Drohung des Gegners zu prüfen. */
 export function nullMoveFen(fen) {

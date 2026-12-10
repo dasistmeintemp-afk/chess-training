@@ -126,6 +126,8 @@ class MainActivity : Activity() {
     private inner class AppBridge {
         @JavascriptInterface fun versionName(): String = "$currentVersion · Inhalte ${updater.activeVersion}"
         @JavascriptInterface fun contentVersion(): String = updater.activeVersion
+        /** Die Web-App ist gestartet (Rückfallschutz für Inhalts-Updates, siehe WebUpdater). */
+        @JavascriptInterface fun confirmStarted() { updater.confirmStarted() }
         @JavascriptInterface fun checkForUpdate() { runOnUiThread { checkForUpdate(manual = true) } }
 
         // Starke Engine
@@ -213,7 +215,7 @@ class MainActivity : Activity() {
                     when {
                         // Neue Inhalte, die mit dieser APK laufen: direkt in der App aktualisieren
                         manifest != null && zipUrl != null && manifest.minNative <= WebUpdater.NATIVE_API &&
-                            WebUpdater.isNewer(manifest.version, updater.activeVersion) -> {
+                            WebUpdater.isNewer(manifest.version, updater.activeVersion) && manifest.version != updater.badVersion -> {
                             if (manual || prefs.getString("skip", null) != manifest.version) showContentDialog(manifest, zipUrl!!, notes, prefs)
                         }
                         // Neue Inhalte brauchen eine neuere APK (oder altes Release ohne Inhaltspaket)

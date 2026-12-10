@@ -4,14 +4,14 @@ import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
 import { header, MoveList, EvalBar } from '../components.js';
 import { CLASSICS, getClassic, noteKey } from '../classics.js';
-import { store } from '../storage.js';
+import { store, safeSetItem, readJSON } from '../storage.js';
 import { evalPosition } from '../analysis.js';
 import { winPctFor, getEngine } from '../engine.js';
 import { describeMove, sentence, uciToMove } from '../explain.js';
 
 const KEY = 'sct.classics';
-const loadState = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-const saveState = (s) => localStorage.setItem(KEY, JSON.stringify(s));
+const loadState = () => readJSON(KEY, {});
+const saveState = (s) => safeSetItem(KEY, JSON.stringify(s));
 
 export function renderClassicsList(root) {
   const st = loadState();

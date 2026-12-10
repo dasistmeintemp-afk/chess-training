@@ -6,7 +6,7 @@ import { header, EvalBar } from '../components.js';
 import { getEngine, formatScore } from '../engine.js';
 import { pvToSan, uciToSan, describeMove, sentence, uciToMove } from '../explain.js';
 import { detectOpening } from '../openings.js';
-import { store, uid } from '../storage.js';
+import { store, uid, readJSON } from '../storage.js';
 import { playFromPosition } from './play.js';
 
 const START = new Chess().fen();
@@ -77,7 +77,7 @@ export function renderAnalysisBoard(root, fenParam) {
   let engineOn = true;
   let tree; let cur;
   // Zustand wiederherstellen (wenn keine Stellung übergeben wurde)
-  const saved = !fenParam && (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; } })();
+  const saved = !fenParam && (() => { return readJSON(SAVE_KEY, null); })();
   if (fenParam) {
     let f = START;
     try { f = new Chess(fenParam).fen(); } catch { toast('Ungültige FEN'); }

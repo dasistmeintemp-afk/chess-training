@@ -1,6 +1,7 @@
 // Updates: neue Version erkennen, Hinweis anzeigen, nach dem Neuladen „Was ist neu“.
 import { h, icon, modal } from './ui.js';
 import { APP_VERSION, CHANGELOG } from './version.js';
+import { safeSetItem } from './storage.js';
 
 let registration = null;
 let banner = null;
@@ -62,7 +63,7 @@ export async function checkForUpdate() {
 export function showWhatsNew() {
   const KEY = 'sct.seenVersion';
   const seen = localStorage.getItem(KEY);
-  localStorage.setItem(KEY, APP_VERSION);
+  safeSetItem(KEY, APP_VERSION);
   if (!seen || seen === APP_VERSION) return; // Erstinstallation oder nichts Neues
   const fresh = CHANGELOG.filter((c) => cmp(c.version, seen) > 0);
   if (!fresh.length) return;

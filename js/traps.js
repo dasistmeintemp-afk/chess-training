@@ -1,3 +1,4 @@
+import { safeSetItem, readJSON } from './storage.js';
 // Fallen-Kurs: bekannte Eröffnungsfallen zum Selberstellen und zum Erkennen.
 // moves: SAN (englische Figurenbuchstaben), side: die Seite, die die Falle stellt,
 // bait: Index (0-basiert) des Fehlers, mit dem die andere Seite in die Falle tappt.
@@ -153,14 +154,14 @@ export const getTrap = (id) => TRAPS.find((t) => t.id === id);
 export const trapMoves = (t) => t.moves.split(' ');
 
 const KEY = 'sct.traps';
-export const trapProgress = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+export const trapProgress = () => readJSON(KEY, {});
 export function saveTrapResult(id, mode, ok) {
   const p = trapProgress();
   const e = p[id] || {};
   e[mode] = Math.max(e[mode] || 0, ok ? 1 : 0);
   e.last = Date.now();
   p[id] = e;
-  localStorage.setItem(KEY, JSON.stringify(p));
+  safeSetItem(KEY, JSON.stringify(p));
 }
 /** Eine Falle gilt als gelernt, wenn man sie stellen und erkennen kann. */
 export const trapDone = (id, p = trapProgress()) => !!(p[id]?.set && p[id]?.avoid);

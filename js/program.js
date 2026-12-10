@@ -1,10 +1,10 @@
 // Persönliches Trainingsprogramm: Ziel, Einstufung, Wochenplan, Wochenbericht.
-import { store } from './storage.js';
+import { store, safeSetItem, readJSON } from './storage.js';
 import { MOTIFS } from './analysis.js';
 
 const KEY = 'sct.program';
-export const loadProgram = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
-export const saveProgram = (p) => localStorage.setItem(KEY, JSON.stringify(p));
+export const loadProgram = () => { const p = readJSON(KEY, {}); return Object.keys(p).length ? p : null; };
+export const saveProgram = (p) => safeSetItem(KEY, JSON.stringify(p));
 export const resetProgram = () => localStorage.removeItem(KEY);
 
 // ---------- Datum / Woche (lokal, Montag als Wochenbeginn) ----------

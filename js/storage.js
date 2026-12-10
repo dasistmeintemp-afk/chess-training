@@ -64,15 +64,41 @@ function persistGames(changed, removedId) {
   } else save('games', gamesCache.slice(0, 150));
 }
 
-function load(key, fallback) {
+function load(key, fallback) { return readJSON(PREFIX + key, fallback); }
+
+const plainObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+/**
+ * Gespeicherte JSON-Daten lesen – robust gegen beschädigte Einträge: Passt die Form nicht zum
+ * Standardwert (Liste statt Objekt, Text statt Zahl …), wird der Standardwert verwendet.
+ */
+export function readJSON(key, fallback) {
   try {
-    const v = localStorage.getItem(PREFIX + key);
-    return v ? JSON.parse(v) : fallback;
+    const raw = localStorage.getItem(key);
+    if (raw === null || raw === '') return fallback;
+    const v = JSON.parse(raw);
+    if (fallback === null || fallback === undefined) return v;
+    if (Array.isArray(fallback)) return Array.isArray(v) ? v : fallback;
+    if (plainObj(fallback)) return plainObj(v) ? v : fallback;
+    return typeof v === typeof fallback ? v : fallback;
   } catch { return fallback; }
 }
-function save(key, value) {
-  try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); }
-  catch (e) { console.warn('Speichern fehlgeschlagen', e); alert('Speicher voll – bitte alte Partien löschen oder ein Backup exportieren.'); }
+const num = (x, d) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+function save(key, value) { safeSetItem(PREFIX + key, JSON.stringify(value)); }
+
+const isQuota = (e) => e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014);
+/**
+ * localStorage.setItem, das bei vollem Speicher nicht abstürzt: erst Platz schaffen
+ * (die Sync-Basis wird beim nächsten Abgleich neu aufgebaut), dann erneut versuchen.
+ * Klappt es nicht, meldet es die App (Ereignis „storage-full“). Rückgabe: gespeichert?
+ */
+export function safeSetItem(key, value) {
+  try { localStorage.setItem(key, value); return true; } catch (e) {
+    if (!isQuota(e)) { console.warn('Speichern fehlgeschlagen', key, e); return false; }
+    try { localStorage.removeItem('sct.syncbase'); localStorage.setItem(key, value); return true; } catch { /* weiterhin voll */ }
+    console.warn('Speicher voll', key);
+    try { self.dispatchEvent(new CustomEvent('storage-full')); } catch { /* egal */ }
+    return false;
+  }
 }
 
 export const DEFAULT_SETTINGS = {
@@ -123,7 +149,10 @@ export const store = {
   },
 
   // Eigene Spielstärke aus gewerteten Partien
-  playerRating() { return load('rating', { r: 800, games: 0, history: [] }); },
+  playerRating() {
+    const s = load('rating', {});
+    return { ...s, r: num(s.r, 800), games: num(s.games, 0), history: Array.isArray(s.history) ? s.history : [] };
+  },
   /** Wertung nach einer gewerteten Partie anpassen. score: 1 / 0.5 / 0. Gibt die Änderung zurück. */
   updatePlayerRating(oppElo, score, gameId) {
     const st = this.playerRating();
@@ -139,11 +168,17 @@ export const store = {
   },
 
   // Puzzles: Wertung + gelöste IDs
-  puzzleState() { return load('puzzles', { rating: 800, rd: 300, history: [], done: {}, streak: 0, best: 0 }); },
+  puzzleState() {
+    const s = load('puzzles', {});
+    return {
+      ...s, rating: num(s.rating, 800), rd: num(s.rd, 300), streak: num(s.streak, 0), best: num(s.best, 0),
+      history: Array.isArray(s.history) ? s.history : [], done: plainObj(s.done) ? s.done : {},
+    };
+  },
   savePuzzleState(s) { save('puzzles', s); },
 
   // Eigene Fehler (Spaced Repetition)
-  mistakes() { return load('mistakes', []); },
+  mistakes() { return load('mistakes', []).filter((m) => plainObj(m) && typeof m.fen === 'string'); },
   saveMistakes(m) { save('mistakes', m.slice(-500)); },
 
   openingProgress() { return load('openings', {}); },
@@ -152,7 +187,7 @@ export const store = {
   endgameProgress() { return load('endgames', {}); },
   saveEndgameProgress(p) { save('endgames', p); },
 
-  activity() { return load('activity', {}); },
+  activity() { return load('activity', {}); }, // readJSON sorgt für ein Objekt
   /** Zählt Trainingsaktivität für die Tages-Serie. */
   logActivity(kind) {
     const a = this.activity();
@@ -170,7 +205,7 @@ export const store = {
     return n;
   },
 
-  currentGame() { return load('current', null); },
+  currentGame() { const g = load('current', null); return plainObj(g) && Array.isArray(g.moves) ? g : null; },
   saveCurrentGame(g) { save('current', g); },
   clearCurrentGame() { localStorage.removeItem(PREFIX + 'current'); },
 
@@ -191,7 +226,7 @@ export const store = {
     for (const [k, v] of Object.entries(obj.data || {})) {
       if (!k.startsWith(PREFIX)) continue;
       if (k === PREFIX + 'games') { games = games.concat(JSON.parse(v)); continue; }
-      localStorage.setItem(k, v);
+      safeSetItem(k, v);
     }
     games = games.map(packGame);
     const have = new Map(gamesCache.map((g) => [g.id, g]));

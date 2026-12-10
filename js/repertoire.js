@@ -1,12 +1,13 @@
 // Eröffnungsrepertoire: Auswahl (Weiß / gegen 1.e4 / gegen 1.d4), Karten zur Wiederholung, Buchzüge.
 import { Chess } from './vendor/chess.js';
 import { LINES, getLine, strip } from './openings.js';
+import { safeSetItem, readJSON } from './storage.js';
 
 const KEY = 'sct.repertoire';
 const DAY = 86400000;
 export const REP_INTERVALS = [0, 1, 3, 7, 16, 35, 90];
-export const loadRep = () => { try { return { white: null, vsE4: null, vsD4: null, cards: {}, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { white: null, vsE4: null, vsD4: null, cards: {} }; } };
-export const saveRep = (r) => localStorage.setItem(KEY, JSON.stringify(r));
+export const loadRep = () => { try { return { white: null, vsE4: null, vsD4: null, cards: {}, ...readJSON(KEY, {}) }; } catch { return { white: null, vsE4: null, vsD4: null, cards: {} }; } };
+export const saveRep = (r) => safeSetItem(KEY, JSON.stringify(r));
 
 let DEV = null;
 export async function loadDeviations() {

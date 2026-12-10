@@ -1,0 +1,29 @@
+// Service Worker: Jede Datei der Liste muss existieren (sonst scheitert jedes Update),
+// und jede JS-Datei der App muss in der Liste stehen (sonst fehlt sie offline).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const sw = readFileSync('sw.js', 'utf8');
+const assets = [...sw.matchAll(/^ {2}'([^']+)',$/gm)].map((m) => m[1]).filter((a) => a !== './');
+const version = /const VERSION = 'v([^']+)'/.exec(sw)[1];
+
+test('alle Dateien der Offline-Liste existieren', () => {
+  const missing = assets.filter((a) => !existsSync(a));
+  assert.deepEqual(missing, []);
+});
+
+test('alle JS-Dateien und Daten der App sind offline verfügbar', () => {
+  const js = [];
+  const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.js')) js.push(p); } };
+  walk('js');
+  const notCached = js.filter((f) => !assets.includes(f));
+  assert.deepEqual(notCached, []);
+  for (const f of ['engine/stockfish.js', 'engine/stockfish.wasm', 'engine/stockfish-mt.js', 'engine/stockfish-mt.wasm', 'index.html']) assert.ok(assets.includes(f), f);
+});
+
+test('Service-Worker-Version entspricht der App-Version', () => {
+  const app = /APP_VERSION = '([^']+)'/.exec(readFileSync('js/version.js', 'utf8'))[1];
+  assert.equal(version, app);
+});

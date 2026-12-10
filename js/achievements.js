@@ -1,11 +1,11 @@
 // Erfolge (Abzeichen) – werden aus den gespeicherten Daten berechnet.
-import { store } from './storage.js';
+import { store, safeSetItem, readJSON } from './storage.js';
 import { getBot } from './bots.js';
 import { LESSONS, CATEGORIES } from './lessons.js';
 
-const lessonsDone = () => { try { return JSON.parse(localStorage.getItem('sct.lessons')) || {}; } catch { return {}; } };
-const threats = () => { try { return JSON.parse(localStorage.getItem('sct.threats')) || {}; } catch { return {}; } };
-const classics = () => { try { return JSON.parse(localStorage.getItem('sct.classics')) || {}; } catch { return {}; } };
+const lessonsDone = () => readJSON('sct.lessons', {});
+const threats = () => readJSON('sct.threats', {});
+const classics = () => readJSON('sct.classics', {});
 
 function ctx() {
   const games = store.games().filter((g) => !g.imported && g.result);
@@ -63,9 +63,9 @@ export function achievementStatus() {
 /** Liefert neu freigeschaltete Erfolge (seit dem letzten Aufruf) und merkt sie sich. */
 export function newAchievements() {
   let seen;
-  try { seen = new Set(JSON.parse(localStorage.getItem(SEEN)) || []); } catch { seen = new Set(); }
+  seen = new Set(readJSON(SEEN, []));
   const st = achievementStatus();
   const fresh = st.filter((a) => a.done && !seen.has(a.id));
-  if (fresh.length) localStorage.setItem(SEEN, JSON.stringify([...seen, ...fresh.map((a) => a.id)]));
+  if (fresh.length) safeSetItem(SEEN, JSON.stringify([...seen, ...fresh.map((a) => a.id)]));
   return fresh;
 }

@@ -2,7 +2,7 @@
 import { Board } from '../board.js';
 import { h, icon, sound, haptic, fmtTime } from '../ui.js';
 import { header } from '../components.js';
-import { store } from '../storage.js';
+import { store, safeSetItem, readJSON } from '../storage.js';
 
 const KEY = 'sct.vision';
 const FILES = 'abcdefgh';
@@ -11,7 +11,7 @@ const randSq = () => FILES[Math.floor(Math.random() * 8)] + (1 + Math.floor(Math
 export function renderVision(root) {
   let mode = 'find'; let color = 'w'; let coords = false;
   let running = false; let target = null; let score = 0; let errors = 0; let left = 30000; let timer = null;
-  const best = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+  const best = () => readJSON(KEY, {});
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, {});
   board.cg.set({ fen: '8/8/8/8/8/8/8/8', movable: { color: undefined }, draggable: { enabled: false }, selectable: { enabled: false }, drawable: { enabled: false }, coordinates: false });
@@ -93,7 +93,7 @@ export function renderVision(root) {
     board.cg.setAutoShapes([]); bigTarget.textContent = ''; opts.replaceChildren();
     const b = best(); const k = `${mode}-${color}-${coords ? 'c' : 'n'}`;
     const rec = score > (b[k] || 0);
-    if (rec) { b[k] = score; localStorage.setItem(KEY, JSON.stringify(b)); }
+    if (rec) { b[k] = score; safeSetItem(KEY, JSON.stringify(b)); }
     store.logActivity('vision');
     sound.end();
     drawCtrl();

@@ -41,7 +41,16 @@ class WebUpdater(private val context: Context) {
     val activeVersion: String get() = contentRoot?.name ?: bundledVersion
 
     init {
-        val v = prefs.getString("active", null)
+        var v = prefs.getString("active", null)
+        // Rückfallschutz: Ein neues Inhaltspaket muss sich beim Start melden (confirmStarted).
+        // Bleibt die Meldung bei 3 Starts hintereinander aus, wird es verworfen und übersprungen.
+        if (v != null && prefs.getString("confirmed", null) != v) {
+            val attempts = prefs.getInt("bootAttempts", 0) + 1
+            if (attempts >= 3) {
+                prefs.edit().putString("bad", v).remove("active").putInt("bootAttempts", 0).apply()
+                v = null
+            } else prefs.edit().putInt("bootAttempts", attempts).apply()
+        }
         val dir = v?.let { File(baseDir, it) }
         contentRoot = if (dir != null && File(dir, "index.html").isFile && isNewer(v, bundledVersion)) dir else null
         // Aufräumen: alles außer dem aktiven Ordner (z. B. nach einer neueren APK)
@@ -56,6 +65,14 @@ class WebUpdater(private val context: Context) {
         if (!f.isFile || !f.canonicalPath.startsWith(root.canonicalPath + File.separator)) return null
         return WebResourceResponse(mime, if (mime.startsWith("text/") || mime.endsWith("json") || mime.endsWith("javascript")) "utf-8" else null, FileInputStream(f))
     }
+
+    /** Die Web-App ist mit den aktiven Inhalten erfolgreich gestartet. */
+    fun confirmStarted() {
+        if (prefs.getString("confirmed", null) != activeVersion) prefs.edit().putString("confirmed", activeVersion).putInt("bootAttempts", 0).apply()
+    }
+
+    /** Version, die beim Start gescheitert ist (wird nicht erneut installiert). */
+    val badVersion: String? get() = prefs.getString("bad", null)
 
     fun parseManifest(json: String): Manifest? = try {
         val o = org.json.JSONObject(json)
@@ -115,7 +132,7 @@ class WebUpdater(private val context: Context) {
             val target = File(baseDir, m.version)
             target.deleteRecursively()
             if (!tmpDir.renameTo(target)) throw IllegalStateException("Konnte Paket nicht aktivieren")
-            prefs.edit().putString("active", m.version).apply()
+            prefs.edit().putString("active", m.version).remove("confirmed").putInt("bootAttempts", 0).apply()
             val old = contentRoot
             contentRoot = target
             if (old != null && old != target) old.deleteRecursively()

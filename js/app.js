@@ -18,7 +18,7 @@ import { renderTrapList, renderTrapDetail, renderTrapTrainer } from './views/tra
 import { renderPath, renderPathExam } from './views/path.js';
 import { renderExplorer, renderMasterGame } from './views/explorer.js';
 import { getEngine } from './engine.js';
-import { h, icon, applyTheme } from './ui.js';
+import { h, icon, applyTheme, toast } from './ui.js';
 import { initStorage } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
 import { setupSync } from './sync.js';
@@ -109,9 +109,18 @@ function render() {
     root.replaceChildren();
     root.classList.remove('view-enter');
     document.body.classList.toggle('no-tabs', !showTabs);
-    drawTabs(tab);
-    const c = fn(root, ...m.slice(1));
-    cleanup = typeof c === 'function' ? c : null;
+    try {
+      drawTabs(tab);
+      const c = fn(root, ...m.slice(1));
+      cleanup = typeof c === 'function' ? c : null;
+    } catch (e) {
+      // Fehlergrenze: statt einer leeren Seite einen Ausweg anbieten
+      console.error('Ansicht', path, e);
+      root.replaceChildren(h('main', { class: 'page' }, h('section', { class: 'card' },
+        h('h3', {}, icon('alert', 20), 'Hier ist etwas schiefgegangen'),
+        h('p', { class: 'muted small' }, `Die Ansicht konnte nicht geladen werden (${e.message}). Deine Daten sind nicht betroffen.`),
+        h('div', { class: 'row-btns' }, h('a', { class: 'btn primary', href: '#/' }, 'Zur Startseite'), h('button', { class: 'btn', onclick: () => location.reload() }, 'Neu laden')))));
+    }
     window.scrollTo(0, 0);
     if (!document.startViewTransition) { void root.offsetWidth; root.classList.add('view-enter'); }
     return;
@@ -120,9 +129,29 @@ function render() {
 }
 
 function route() {
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(render);
-  else render();
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const t = document.startViewTransition(render);
+    // bei schnellem Wechsel bricht der Browser den vorigen Übergang ab – das ist harmlos
+    for (const p of [t.ready, t.finished, t.updateCallbackDone]) p?.catch(() => {});
+  } else render();
 }
+
+// Unerwartete Fehler sichtbar machen, ohne den Nutzer mit Meldungen zu überschwemmen
+let lastErrorToast = 0;
+const reportError = (msg) => {
+  if (Date.now() - lastErrorToast < 10000) return;
+  lastErrorToast = Date.now();
+  toast(msg, 4000);
+};
+addEventListener('error', (e) => { console.error(e.error || e.message); if (e.error) reportError('Ein Fehler ist aufgetreten – falls etwas hängt, bitte die Seite wechseln.'); });
+addEventListener('unhandledrejection', (e) => {
+  // harmlos: abgebrochene Seitenübergänge und Abbrüche durch Seitenwechsel
+  if (['AbortError', 'InvalidStateError'].includes(e.reason?.name) || /Transition was skipped/.test(String(e.reason?.message || e.reason))) return;
+  console.error(e.reason);
+  reportError('Ein Fehler ist aufgetreten – falls etwas hängt, bitte die Seite wechseln.');
+});
+addEventListener('engine-problem', (e) => reportError(e.detail));
+addEventListener('storage-full', () => reportError('Der Speicher ist voll – alte Partien löschen (Meine Partien) oder ein Backup exportieren.'));
 
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -142,3 +171,5 @@ setupSync(() => {
 });
 showWhatsNew();
 maybeShowWeeklyReport();
+// Android-App: erfolgreichen Start melden (sonst kehrt die App nach 3 Fehlstarts zur vorigen Version zurück)
+setTimeout(() => { try { window.AndroidApp?.confirmStarted?.(); } catch { /* ältere App */ } }, 2000);

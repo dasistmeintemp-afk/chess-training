@@ -4,7 +4,7 @@
 // Zusammenführen (drei Stände): Basis = Stand der letzten Synchronisation, lokal, Server.
 // Hat sich nur eine Seite geändert, gilt diese. Haben sich beide geändert, wird je Datenart
 // zusammengeführt (Partien vereinigen, gelöste Puzzles vereinigen, Zähler: Maximum …).
-import { store } from './storage.js';
+import { store, safeSetItem, readJSON } from './storage.js';
 
 const PREFIX = 'sct.';
 const STATE_KEY = 'sct.sync';
@@ -16,29 +16,42 @@ const EXCLUDE = new Set([STATE_KEY, BASE_KEY, 'sct.seenVersion', 'sct.current', 
 const isApp = () => location.hostname === 'appassets.androidplatform.net';
 export function syncState() {
   let s = {};
-  try { s = JSON.parse(localStorage.getItem(STATE_KEY)) || {}; } catch { /* leer */ }
+  s = readJSON(STATE_KEY, {});
   // Webseite: standardmäßig der eigene Server (gleiche Adresse)
   if (!s.server && !isApp() && /^https?:$/.test(location.protocol)) s.server = location.origin;
   return s;
 }
-const saveState = (s) => localStorage.setItem(STATE_KEY, JSON.stringify(s));
+const saveState = (s) => safeSetItem(STATE_KEY, JSON.stringify(s));
 const apiUrl = (s, path) => `${String(s.server || '').replace(/\/+$/, '')}/api${path}`;
 
-async function call(s, path, { method = 'GET', body, headers = {} } = {}) {
-  const res = await fetch(apiUrl(s, path), {
-    method,
-    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(s.token ? { Authorization: `Bearer ${s.token}` } : {}), ...headers },
-    body: body ? JSON.stringify(body) : undefined,
-    cache: 'no-store',
-  });
+const NOT_OURS = 'Der Server antwortet unerwartet – vielleicht blockiert ein Schutz (z. B. Cloudflare) die Anfrage, oder die Adresse stimmt nicht.';
+async function call(s, path, { method = 'GET', body, headers = {}, timeout = 20000 } = {}) {
+  let res;
+  try {
+    res = await fetch(apiUrl(s, path), {
+      method,
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(s.token ? { Authorization: `Bearer ${s.token}` } : {}), ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeout), // nie endlos hängen (schlechtes Netz)
+    });
+  } catch (e) {
+    if (e.name === 'TimeoutError' || e.name === 'AbortError') throw new Error('Der Server antwortet nicht (Zeitüberschreitung).');
+    throw e;
+  }
+  // Antwortet etwas anderes als unser Server (Schutzseite, falsche Adresse), gibt es kein JSON
+  if (res.status !== 304 && res.status !== 204 && !(res.headers.get('content-type') || '').includes('application/json')) throw new Error(NOT_OURS);
   return res;
 }
 async function errorText(res) { try { return (await res.json()).error || `Fehler ${res.status}`; } catch { return `Fehler ${res.status}`; } }
 
 // ---------- Anmeldung ----------
 export async function checkServer(server) {
-  const res = await fetch(`${String(server).replace(/\/+$/, '')}/api/health`, { cache: 'no-store' });
-  if (!res.ok) throw new Error('Kein Schachtrainer-Server unter dieser Adresse.');
+  let res;
+  try { res = await fetch(`${String(server).replace(/\/+$/, '')}/api/health`, { cache: 'no-store', signal: AbortSignal.timeout(15000) }); } catch (e) {
+    throw new Error(e.name === 'TimeoutError' ? 'Der Server antwortet nicht (Zeitüberschreitung).' : 'Server nicht erreichbar – Adresse prüfen.');
+  }
+  if (!res.ok || !(res.headers.get('content-type') || '').includes('application/json')) throw new Error('Kein Schachtrainer-Server unter dieser Adresse (oder ein Schutz wie Cloudflare blockiert die Anfrage).');
   return res.json();
 }
 export async function login(server, name, password, invite = null) {
@@ -146,7 +159,10 @@ function collectLocal() {
   return { kv, games: store.games() };
 }
 function applyLocal(merged, local) {
-  for (const [k, v] of Object.entries(merged.kv)) if (!eq(v, local.kv[k])) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+  for (const [k, v] of Object.entries(merged.kv)) {
+    if (eq(v, local.kv[k])) continue;
+    if (!safeSetItem(k, typeof v === 'string' ? v : JSON.stringify(v))) throw new Error('Der Speicher auf diesem Gerät ist voll – Synchronisierung abgebrochen.');
+  }
   for (const k of Object.keys(local.kv)) if (!(k in merged.kv)) localStorage.removeItem(k);
   return store.replaceGames(merged.games);
 }
@@ -164,7 +180,8 @@ export function syncNow() {
     const s = syncState();
     if (!s.token || !s.server) return { changed: false };
     let base = null;
-    try { base = JSON.parse(localStorage.getItem(BASE_KEY)); } catch { /* keine Basis */ }
+    base = readJSON(BASE_KEY, null);
+    if (!base || typeof base.kv !== 'object' || base.kv === null || typeof base.gh !== 'object' || base.gh === null) base = null;
     try {
       for (let attempt = 0; attempt < 4; attempt++) {
         const res = await call(s, '/sync', { headers: base && s.rev ? { 'If-None-Match': `"${s.rev}"` } : {} });
@@ -184,12 +201,12 @@ export function syncNow() {
         const gh = gameHashes(games);
         let newRev = rev;
         if (rev === 0 || !eq(kv, remote.kv) || !eq(gh, remoteGh)) {
-          const put = await call(s, '/sync', { method: 'PUT', body: { baseRev: rev, data: merged } });
+          const put = await call(s, '/sync', { method: 'PUT', body: { baseRev: rev, data: merged }, timeout: 90000 });
           if (put.status === 409) { base = null; continue; } // jemand war schneller: neu laden und zusammenführen
           if (!put.ok) throw new Error(await errorText(put));
           newRev = (await put.json()).rev;
         }
-        localStorage.setItem(BASE_KEY, JSON.stringify({ kv, gh }));
+        safeSetItem(BASE_KEY, JSON.stringify({ kv, gh }));
         saveState({ ...s, rev: newRev, lastSync: Date.now(), error: null });
         notify();
         return { changed };

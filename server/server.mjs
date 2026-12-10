@@ -18,7 +18,7 @@
 //   GET  /api/sync                            -> { rev, data, updated }   (If-None-Match: "<rev>" -> 304)
 //   PUT  /api/sync     { baseRev, data }      -> { rev }   (409, wenn baseRev veraltet ist)
 import http from 'node:http';
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { extname, join, normalize, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,10 +38,36 @@ mkdirSync(join(DATA_DIR, 'users'), { recursive: true });
 
 // ---------- Ablage ----------
 const ACCOUNTS = join(DATA_DIR, 'accounts.json');
-function readJson(file, fallback) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; } }
-function writeJson(file, obj) { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(obj)); renameSync(tmp, file); }
-let accounts = readJson(ACCOUNTS, { users: [], tokens: [] });
-const saveAccounts = () => writeJson(ACCOUNTS, accounts);
+/** Liest JSON. Fehlt die Datei: fallback. Ist sie beschädigt: Fehler (nie stillschweigend überschreiben). */
+function readJson(file, fallback) {
+  if (!existsSync(file)) return fallback;
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+/** Atomar schreiben (temporäre Datei + Umbenennen); optional die vorige Version als .bak behalten. */
+function writeJson(file, obj, keepBackup = false) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(obj));
+  if (keepBackup && existsSync(file)) { try { copyFileSync(file, `${file}.bak`); } catch { /* egal */ } }
+  renameSync(tmp, file);
+}
+let accounts;
+try {
+  accounts = readJson(ACCOUNTS, { users: [], tokens: [] });
+  if (!Array.isArray(accounts.users) || !Array.isArray(accounts.tokens)) throw new Error('unerwarteter Aufbau');
+} catch (e) {
+  console.error(`FEHLER: ${ACCOUNTS} ist beschädigt (${e.message}). Der Server startet nicht, damit keine Konten verloren gehen.`);
+  console.error(`Sicherung prüfen (z. B. ${ACCOUNTS}.bak) oder die Datei reparieren.`);
+  process.exit(1);
+}
+/** Fortschritt eines Nutzers; bei beschädigter Datei die Sicherung. */
+function readUserDoc(id) {
+  const empty = { rev: 0, data: null, updated: 0 };
+  try { return readJson(userFile(id), empty); } catch (e) {
+    console.error(`Fortschritt ${id} beschädigt (${e.message}) – verwende die Sicherung.`);
+    try { return readJson(`${userFile(id)}.bak`, empty); } catch { return empty; }
+  }
+}
+const saveAccounts = () => writeJson(ACCOUNTS, accounts, true);
 const userFile = (id) => join(DATA_DIR, 'users', `${id}.json`);
 
 // ---------- Passwörter & Token ----------
@@ -166,7 +192,7 @@ async function api(req, res, path) {
   }
 
   if (path === '/api/sync') {
-    const doc = readJson(userFile(user.id), { rev: 0, data: null, updated: 0 });
+    const doc = readUserDoc(user.id);
     if (req.method === 'GET') {
       const etag = `"${doc.rev}"`;
       if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-store' }); res.end(); return; }
@@ -175,9 +201,12 @@ async function api(req, res, path) {
     if (req.method === 'PUT') {
       const b = await readBody(req, MAX_SYNC_BYTES);
       if (+b.baseRev !== doc.rev) return send(res, 409, { error: 'Veraltet', rev: doc.rev });
-      if (!b.data || typeof b.data !== 'object') return send(res, 400, { error: 'Keine Daten' });
-      const next = { rev: doc.rev + 1, data: b.data, updated: Date.now() };
-      writeJson(userFile(user.id), next);
+      const d = b.data;
+      if (!d || typeof d !== 'object' || Array.isArray(d) || (d.kv !== undefined && (typeof d.kv !== 'object' || Array.isArray(d.kv))) || (d.games !== undefined && !Array.isArray(d.games))) {
+        return send(res, 400, { error: 'Ungültige Daten' });
+      }
+      const next = { rev: doc.rev + 1, data: d, updated: Date.now() };
+      writeJson(userFile(user.id), next, true);
       return send(res, 200, { rev: next.rev }, { ETag: `"${next.rev}"` });
     }
   }
@@ -233,4 +262,7 @@ const server = http.createServer(async (req, res) => {
     if (!e.status) console.error(e);
   }
 });
+// Sauber beenden (docker stop / Update): keine neuen Anfragen, laufende abschließen
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
+
 server.listen(PORT, () => console.log(`Schachtrainer läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${INVITE_CODE ? 'mit Einladungscode' : 'aus'}`));

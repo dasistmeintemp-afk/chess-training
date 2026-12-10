@@ -4,14 +4,14 @@ import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, playMoveSound, sound, toast } from '../ui.js';
 import { header, progressBar } from '../components.js';
 import { CATEGORIES, LESSONS, getLesson } from '../lessons.js';
-import { store } from '../storage.js';
+import { store, safeSetItem, readJSON } from '../storage.js';
 import { evalPosition } from '../analysis.js';
 import { winPctFor, formatScore, getEngine } from '../engine.js';
 import { explainWrongMove } from '../explain.js';
 
 const KEY = 'sct.lessons';
-export const lessonProgress = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-const saveProgress = (p) => localStorage.setItem(KEY, JSON.stringify(p));
+export const lessonProgress = () => readJSON(KEY, {});
+const saveProgress = (p) => safeSetItem(KEY, JSON.stringify(p));
 const strip = (san) => san.replace(/[+#!?]/g, '');
 
 /** Nächste unerledigte Lektion (für „Weiter lernen“). */

@@ -2,7 +2,7 @@
 // Jede Stufe bündelt Lektionen, Endspiele, Fallen und Puzzles im passenden Wertungsbereich
 // und endet mit einer Prüfung (10 Puzzles, 7 richtig). Wer die Prüfung besteht, hat die Stufe geschafft –
 // man kann sie also auch direkt ablegen und eine Stufe überspringen.
-import { store } from './storage.js';
+import { store, safeSetItem, readJSON } from './storage.js';
 import { getLesson } from './lessons.js';
 import { getTrap, trapDone, trapProgress } from './traps.js';
 import { ENDGAMES } from './endgames.js';
@@ -57,12 +57,12 @@ export const STAGES = [
 ];
 
 const KEY = 'sct.path';
-export const pathState = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { exams: {} }; } catch { return { exams: {} }; } };
+export const pathState = () => { const s = readJSON(KEY, { exams: {} }); if (!s.exams || typeof s.exams !== 'object' || Array.isArray(s.exams)) s.exams = {}; return s; };
 export function saveExam(stageId, score, passed) {
   const s = pathState();
   const prev = s.exams[stageId] || {};
   s.exams[stageId] = { best: Math.max(prev.best || 0, score), passed: !!(prev.passed || passed), last: Date.now() };
-  localStorage.setItem(KEY, JSON.stringify(s));
+  safeSetItem(KEY, JSON.stringify(s));
 }
 
 /** Anzahl gelöster Puzzles im Wertungsbereich (braucht die geladenen Puzzles). */
@@ -72,7 +72,7 @@ export function solvedInRange(puzzles, min, max) {
 }
 
 const LESSON_KEY = 'sct.lessons';
-const lessonDone = (id) => { try { return !!JSON.parse(localStorage.getItem(LESSON_KEY))?.[id]?.done; } catch { return false; } };
+const lessonDone = (id) => !!readJSON(LESSON_KEY, {})[id]?.done;
 
 /** Beschreibung eines Schritts: Titel, Ziel-Link, Symbol, erledigt? */
 export function stepInfo(step, puzzles = []) {

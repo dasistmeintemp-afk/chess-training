@@ -3,14 +3,14 @@ import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, sound, playMoveSound, haptic, COLOR_NAME, PIECE_NAME } from '../ui.js';
 import { header } from '../components.js';
-import { store } from '../storage.js';
+import { store, safeSetItem, readJSON } from '../storage.js';
 import { loadPuzzles } from './puzzles.js';
 import { uciToMove } from '../explain.js';
 
 const KEY = 'sct.calc';
 const FILES = 'abcdefgh';
-const loadState = () => { try { return { calc: { solved: 0, streak: 0, best: 0 }, visual: { level: 2, solved: 0, streak: 0, best: 0 }, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { calc: { solved: 0, streak: 0, best: 0 }, visual: { level: 2, solved: 0, streak: 0, best: 0 } }; } };
-const saveState = (s) => localStorage.setItem(KEY, JSON.stringify(s));
+const loadState = () => { try { return { calc: { solved: 0, streak: 0, best: 0 }, visual: { level: 2, solved: 0, streak: 0, best: 0 }, ...readJSON(KEY, {}) }; } catch { return { calc: { solved: 0, streak: 0, best: 0 }, visual: { level: 2, solved: 0, streak: 0, best: 0 } }; } };
+const saveState = (s) => safeSetItem(KEY, JSON.stringify(s));
 const ART = { p: 'der Bauer', n: 'der Springer', b: 'der Läufer', r: 'der Turm', q: 'die Dame', k: 'der König' };
 
 export function renderCalc(root) {

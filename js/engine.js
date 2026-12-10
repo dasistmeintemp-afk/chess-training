@@ -38,13 +38,54 @@ export class Engine {
     this.current = null;
     this.options = {};
     this.generation = 0;
+    this.lastOut = Date.now(); // letzte Ausgabe der Engine (Wächter)
+    this.dead = false;         // Worker abgestürzt
+    this.restarts = 0;
+    this.broken = false;       // startet auch nach mehreren Versuchen nicht
     this.ready = this._start();
+    this.ready.catch((e) => this._problem(`Die Engine konnte nicht starten (${e.message}).`));
+  }
+
+  /** Hinweis an die App (app.js zeigt ihn als Meldung an). */
+  _problem(msg) {
+    console.error('Engine:', msg);
+    try { self.dispatchEvent(new CustomEvent('engine-problem', { detail: msg })); } catch { /* egal */ }
+  }
+
+  /** Abgestürzte oder hängende Engine neu starten (höchstens 3-mal). */
+  _restart(reason) {
+    try { this.worker.terminate(); } catch { /* egal */ }
+    this.listeners.clear();
+    this.options = {};
+    this.current = null;
+    this.dead = false;
+    if (++this.restarts > 3) {
+      this.broken = true;
+      this._problem('Die Engine stürzt wiederholt ab. Bitte die App neu starten.');
+      return;
+    }
+    console.warn('Engine-Neustart:', reason);
+    this.ready = this._start();
+    this.ready.catch((e) => this._problem(`Die Engine konnte nicht neu starten (${e.message}).`));
+  }
+
+  /** Wie waitFor, bricht aber ab, wenn die Engine abstürzt oder zu lange schweigt. */
+  waitLive(pred, silenceMs = 30000) {
+    return new Promise((resolve, reject) => {
+      const f = (l) => { if (pred(l)) { done(); resolve(l); } };
+      const iv = setInterval(() => {
+        if (this.dead || Date.now() - this.lastOut > silenceMs) { done(); reject(new Error(this.dead ? 'abgestürzt' : 'antwortet nicht')); }
+      }, 1000);
+      const done = () => { this.listeners.delete(f); clearInterval(iv); };
+      this.listeners.add(f);
+    });
   }
 
   _start() {
     const boot = (url) => new Promise((resolve, reject) => {
       this.worker = new Worker(url);
       this.worker.onmessage = (e) => {
+        this.lastOut = Date.now();
         const line = typeof e.data === 'string' ? e.data : String(e.data);
         for (const l of [...this.listeners]) l(line);
       };
@@ -64,6 +105,8 @@ export class Engine {
         this.url = this.fallbackUrl; this.threads = 1; this.fallbackUrl = null;
         await boot(this.url);
       }
+      // ab jetzt: Absturz merken (der Wächter startet die Engine dann neu)
+      this.worker.onerror = (e) => { console.error('Engine-Absturz', e); this.dead = true; };
       if (this.threads > 1) this.send(`setoption name Threads value ${this.threads}`);
       this.send(`setoption name Hash value ${this.hash}`);
       await this.isready();
@@ -76,7 +119,7 @@ export class Engine {
     return `Stockfish 19${full ? '' : ' lite'}${this.threads > 1 ? ` · ${this.threads} Kerne` : ''}`;
   }
 
-  send(cmd) { this.worker.postMessage(cmd); }
+  send(cmd) { this.lastOut = Date.now(); this.worker.postMessage(cmd); }
 
   waitFor(pred) {
     return new Promise((res) => {
@@ -85,7 +128,7 @@ export class Engine {
     });
   }
 
-  async isready() { this.send('isready'); await this.waitFor((l) => l === 'readyok'); }
+  async isready() { const w = this.waitLive((l) => l === 'readyok', 20000); this.send('isready'); await w; }
 
   setOption(name, value) {
     if (this.options[name] === value) return;
@@ -110,8 +153,16 @@ export class Engine {
   analyse(opts) {
     const gen = this.generation;
     const job = async () => {
-      await this.ready;
+      if (this.broken) return null;
+      try { await this.ready; } catch { return null; }
       if (gen !== this.generation) return null;
+      try { return await run(); } catch (e) {
+        // Absturz oder Hänger: Aufgabe sauber beenden, Engine neu starten, Warteschlange läuft weiter
+        this._restart(e.message);
+        return null;
+      }
+    };
+    const run = async () => {
       const { fen, moves = [], depth, movetime, infinite, multipv = 1, options = {}, onInfo } = opts;
       // Seite am Zug in der Zielstellung bestimmen
       let turn = fen.split(' ')[1];
@@ -150,7 +201,7 @@ export class Engine {
       else if (movetime && depth) this.send(`go depth ${depth} movetime ${movetime}`);
       else if (movetime) this.send(`go movetime ${movetime}`);
       else this.send(`go depth ${depth || 14}`);
-      const bm = await this.waitFor((l) => l.startsWith('bestmove'));
+      const bm = await this.waitLive((l) => l.startsWith('bestmove'));
       this.listeners.delete(onLine);
       this.current = null;
       const result = { bestmove: bm.split(' ')[1], lines: lines.filter(Boolean), turn };

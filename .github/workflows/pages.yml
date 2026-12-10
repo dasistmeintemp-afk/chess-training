@@ -1,8 +1,9 @@
 # Veröffentlicht die App über GitHub Pages (HTTPS, kostenlos).
+# Nur manuell (Actions → GitHub Pages → Run workflow), weil Pages im Repository nicht eingeschaltet ist
+# und ein automatischer Lauf sonst bei jedem Push fehlschlägt. Zum Aktivieren: Settings → Pages →
+# Source: GitHub Actions, dann hier wieder „push: branches: [main]“ ergänzen.
 name: GitHub Pages
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

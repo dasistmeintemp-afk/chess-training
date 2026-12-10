@@ -25,3 +25,12 @@ test('Fortschritt von zwei Geräten wird zusammengeführt', async ({ browser }) 
   await a.getByRole('button', { name: 'Jetzt synchronisieren' }).click();
   await expect.poll(() => lessons(a)).toBe('fork,pin');
 });
+
+test('falsche Server-Adresse: verständliche Meldung', async ({ page }) => {
+  await page.goto('/#/settings');
+  await page.locator('.sync-form input[type=url]').fill('http://localhost:4173/keine-api');
+  await page.locator('.sync-form input[placeholder="Name"]').fill('Irgendwer');
+  await page.locator('.sync-form input[type=password]').fill('geheim1234');
+  await page.locator('.sync-form button[type=submit]').click();
+  await expect(page.locator('.sync-form')).toContainText('Kein Schachtrainer-Server');
+});
