@@ -197,6 +197,21 @@ Die APK liegt dann unter `android/app/build/outputs/apk/release/app-release.apk`
 
 Reine statische Dateien, kein Build-Schritt nötig.
 
+### Tests
+
+```bash
+npm test
+```
+
+- **Unit-Tests** (`tests/unit`, `node --test`): Zusammenführung bei der Synchronisierung und die Server-API
+  (Einladungscode, Anmeldung, Versionskonflikte, CORS, Isolations-Header, Schutz vor Durchprobieren).
+- **Browser-Tests** (`tests/e2e`, Playwright, Desktop- und Handy-Größe): Navigation durch alle Bereiche, Partie mit
+  Coach bis zur Analyse, Puzzles (lösen, Widerlegung, Weiterspielen), Explorer-Training, Fallen-Kurs, „Was droht?“,
+  Stufen-Pfad, Mehrkern-Engine, Offline-Betrieb und Synchronisierung zwischen zwei Geräten. Sie starten den echten
+  Server mit leerem Datenordner. Jede Seite wird zusätzlich auf JavaScript-Fehler geprüft.
+- Auf GitHub laufen Datenprüfung, Fallen-Prüfung (Stockfish) und alle Tests bei jedem Push (Workflow *Tests*).
+  APK und Docker-Image werden auf `main` erst gebaut und veröffentlicht, wenn die Tests erfolgreich waren.
+
 ```bash
 npm install
 ```

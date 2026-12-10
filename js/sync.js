@@ -217,3 +217,6 @@ export function setupSync(onRemoteChange) {
   document.addEventListener('visibilitychange', run);
   addEventListener('online', run);
 }
+
+/** Nur für die Tests (tests/unit/sync-merge.test.mjs). */
+export const __test = { mergeKV, mergeGames, MERGERS };

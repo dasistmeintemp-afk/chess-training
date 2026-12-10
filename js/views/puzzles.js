@@ -126,7 +126,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   let learn = !!state.learnMode;
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, {});
-  const boardIntoView = () => { const r = board.wrap.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) board.wrap.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const boardIntoView = () => { const r = board.wrap.getBoundingClientRect(); const head = document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0; if (r.top < head || r.bottom > innerHeight) board.wrap.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const flash = (good) => { board.wrap.classList.remove('flash-good', 'flash-bad'); void board.wrap.offsetWidth; board.wrap.classList.add(good ? 'flash-good' : 'flash-bad'); setTimeout(() => board.wrap.classList.remove('flash-good', 'flash-bad'), 700); };
   const info = h('div', { class: 'card' });
   const ratingEl = h('div', { class: 'puzzle-rating' });

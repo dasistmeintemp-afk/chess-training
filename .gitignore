@@ -3,3 +3,5 @@ data/puzzles-*.part.json
 sync-data/
 data-sync/
 engine-full/
+playwright-report/
+test-results/

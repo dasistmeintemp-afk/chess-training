@@ -9,10 +9,16 @@
     "puzzles": "node tools/generate-puzzles.mjs",
     "check-data": "node tools/check-data.mjs",
     "rate-puzzles": "node tools/rate-puzzles.mjs",
-    "serve": "npx --yes http-server -p 8080 -c-1 ."
+    "serve": "npx --yes http-server -p 8080 -c-1 .",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --test \"tests/unit/*.test.mjs\"",
+    "test:e2e": "playwright test",
+    "check-traps": "node tools/check-traps.mjs",
+    "check-lessons": "node tools/check-lessons.mjs"
   },
   "license": "GPL-3.0-or-later",
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "chess.js": "^1.4.0",
     "chessground": "^9.2.1",
     "stockfish": "^19.0.1"

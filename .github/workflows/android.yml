@@ -3,15 +3,11 @@
 name: Android APK
 
 on:
-  push:
+  # Veröffentlichung: erst wenn die Tests auf main erfolgreich waren
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
     branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "deploy/**"
-      - "Dockerfile"
-      - "docker-compose.yml"
-      - ".github/workflows/docker.yml"
-      - ".github/workflows/pages.yml"
   pull_request:
   workflow_dispatch:
 
@@ -20,6 +16,8 @@ permissions:
 
 jobs:
   build:
+    # bei workflow_run nur nach erfolgreichen Tests eines Pushs
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     env:
       VERSION_CODE: ${{ github.run_number }}
@@ -27,6 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }} # genau der getestete Stand
           fetch-depth: 0 # für die Änderungsliste seit dem letzten Release
 
       - uses: actions/setup-java@v4
@@ -91,7 +90,7 @@ jobs:
             web.json
 
       - name: Release veröffentlichen
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -107,7 +106,7 @@ jobs:
           cat release-notes.md
           gh release create "apk-v$VERSION_NAME" schachtrainer.apk web.zip web.json \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
+            --target "$(git rev-parse HEAD)" \
             --title "Schachtrainer Android $VERSION_NAME" \
             --latest \
             --notes-file release-notes.md

@@ -2,7 +2,10 @@
 # (ghcr.io/<besitzer>/chess-training:latest) – praktisch für Unraid.
 name: Docker-Image
 on:
-  push:
+  # erst wenn die Tests auf main erfolgreich waren
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 permissions:
@@ -10,9 +13,12 @@ permissions:
   packages: write
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
