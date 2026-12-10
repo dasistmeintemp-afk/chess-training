@@ -16,12 +16,14 @@ import { renderCalc } from './views/calc.js';
 import { renderRepertoire, renderRepertoireTrain } from './views/repertoire.js';
 import { renderTrapList, renderTrapDetail, renderTrapTrainer } from './views/traps.js';
 import { renderPath, renderPathExam } from './views/path.js';
+import { renderWoodpecker, renderWoodpeckerRun } from './views/woodpecker.js';
 import { renderExplorer, renderMasterGame } from './views/explorer.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast } from './ui.js';
 import { initStorage } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
 import { setupSync } from './sync.js';
+import { dueReviews } from './puzzlereview.js';
 import { initFullEngine } from './fullengine.js';
 
 // [Muster, Renderer, Tab, Tab-Leiste sichtbar]
@@ -43,6 +45,8 @@ const routes = [
   [/^repertoire\/train$/, renderRepertoireTrain, 'train', false],
   [/^explorer$/, renderExplorer, 'train', false],
   [/^master\/(\d+)(?:\/(\d+))?$/, renderMasterGame, 'train', false],
+  [/^woodpecker$/, renderWoodpecker, 'train', true],
+  [/^woodpecker\/run$/, renderWoodpeckerRun, 'train', false],
   [/^path$/, renderPath, 'train', true],
   [/^path\/exam\/(\w+)$/, renderPathExam, 'train', false],
   [/^traps$/, renderTrapList, 'train', true],
@@ -86,6 +90,7 @@ const NAV_EXTRA = [
 
 function drawTabs(active) {
   const due = dueMistakes().length + dueOpenings().length;
+  const duePuzzles = dueReviews().length;
   const path = location.hash.replace(/^#\/?/, '');
   const ALIAS = { lesson: 'lessons', master: 'explorer', review: 'games' };
   const first = path.split('/')[0];
@@ -93,7 +98,7 @@ function drawTabs(active) {
   tabbar.replaceChildren(
     h('a', { class: 'nav-logo', href: '#/' }, h('span', { class: 'logo' }, icon('knight', 18)), h('span', {}, 'Schachtrainer')),
     ...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active && !NAV_EXTRA.some(([hr]) => extraActive(hr)) ? ' active' : ''), href },
-      icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : null)),
+      icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : id === 'puzzles' && duePuzzles ? h('span', { class: 'dot' }, duePuzzles) : null)),
     h('div', { class: 'nav-sep' }),
     ...NAV_EXTRA.map(([href, ic, label]) => h('a', { class: 'tab nav-extra' + (extraActive(href) ? ' active' : ''), href }, icon(ic, 20), h('span', {}, label))),
     h('a', { class: 'tab nav-extra nav-settings' + (path === 'settings' ? ' active' : ''), href: '#/settings' }, icon('settings', 20), h('span', {}, 'Einstellungen')));

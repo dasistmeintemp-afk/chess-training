@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.7.2';
+export const APP_VERSION = '2.8.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.8.0',
+    date: '2026-12-10',
+    items: [
+      'Puzzle-Wiederholung: verpatzte Puzzles kommen nach 1, 3, 7 und 16 Tagen wieder (Filter „Wiederholen“, Zähler am Puzzle-Tab)',
+      'Woodpecker-Methode: fester Puzzle-Satz in mehreren Durchgängen mit Uhr – jedes Mal schneller (Training → Woodpecker)',
+    ],
+  },
   {
     version: '2.7.2',
     date: '2026-12-10',

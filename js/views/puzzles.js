@@ -7,6 +7,7 @@ import { store } from '../storage.js';
 import { uciToMove, pvToSan, explainSolution, explainWrongMove } from '../explain.js';
 import { evalPosition } from '../analysis.js';
 import { formatScore, getEngine } from '../engine.js';
+import { reviewFailed, reviewResult, dueReviews, REVIEW_DAYS } from '../puzzlereview.js';
 
 let PUZZLES = null;
 export async function loadPuzzles() {
@@ -16,7 +17,7 @@ export async function loadPuzzles() {
 }
 
 export const THEMES = {
-  all: 'Alle Themen', mate: 'Matt', mateIn1: 'Matt in 1', mateIn2: 'Matt in 2', mateIn3: 'Matt in 3+', backRank: 'Grundreihe', fork: 'Gabel', pin: 'Fesselung', skewer: 'Spieß', discovered: 'Abzug', hanging: 'Hängende Figur schlagen',
+  all: 'Alle Themen', review: 'Wiederholen', mate: 'Matt', mateIn1: 'Matt in 1', mateIn2: 'Matt in 2', mateIn3: 'Matt in 3+', backRank: 'Grundreihe', fork: 'Gabel', pin: 'Fesselung', skewer: 'Spieß', discovered: 'Abzug', hanging: 'Hängende Figur schlagen',
   sacrifice: 'Opfer', material: 'Materialgewinn', check: 'Mit Schach', endgame: 'Endspiel', middlegame: 'Mittelspiel', opening: 'Frühe Partiephase', promotion: 'Umwandlung',
 };
 
@@ -121,6 +122,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   let destroyed = false;
   let theme = THEMES[initialTheme] ? initialTheme : 'all';
   let current = null; let solver = null; let attemptCounted = false;
+  let isReview = false; let reviewOutcome = null; // Wiederholung eines verpatzten Puzzles?
   let rush = null;
   const state = store.puzzleState();
   let learn = !!state.learnMode;
@@ -133,7 +135,12 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   const themeSel = h('select', { class: 'select', onchange: (e) => { theme = e.target.value; next(); } },
     Object.entries(THEMES).map(([k, v]) => h('option', { value: k, selected: k === theme }, v)));
   // Anzahl je Thema nachtragen, sobald die Puzzles geladen sind
-  loadPuzzles().then((all) => { for (const o of themeSel.options) { const n = all.filter((x) => hasTheme(x, o.value)).length; o.textContent = `${THEMES[o.value]} (${n})`; o.disabled = !n; } });
+  loadPuzzles().then((all) => {
+    for (const o of themeSel.options) {
+      if (o.value === 'review') { const n = dueReviews().length; o.textContent = `Wiederholen (${n} fällig)`; o.disabled = !n && theme !== 'review'; continue; }
+      const n = all.filter((x) => hasTheme(x, o.value)).length; o.textContent = `${THEMES[o.value]} (${n})`; o.disabled = !n;
+    }
+  });
   const rushBar = h('div', { class: 'rush-bar' });
 
   root.append(header(mode === 'rush' ? 'Puzzle-Rush' : 'Taktik-Puzzles', { back: mode === 'rush' ? '#/train' : null }),
@@ -161,6 +168,18 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
       pool = all.filter((p) => Math.abs(p.rating - target) < 150 && !rush.seen.has(p.id));
       if (pool.length < 3) pool = all.filter((p) => !rush.seen.has(p.id) && p.rating >= target - 300);
     } else {
+      // Fällige Wiederholungen: als eigenes Thema oder eingestreut (etwa jedes dritte Puzzle)
+      const due = dueReviews();
+      const byId = new Map(all.map((p) => [p.id, p]));
+      const duePz = due.map((id) => byId.get(id)).filter(Boolean);
+      if (theme === 'review' || (theme === 'all' && duePz.length && (Math.random() < 0.34 || duePz.length >= 10))) {
+        if (duePz.length) {
+          current = duePz[0]; isReview = true; reviewOutcome = null; attemptCounted = false;
+          start();
+          return;
+        }
+        if (theme === 'review') { info.innerHTML = '<p><b>Keine Wiederholungen fällig.</b> Verpatzte Puzzles kommen nach 1, 3, 7 und 16 Tagen wieder.</p>'; return; }
+      }
       const cand = all.filter((p) => hasTheme(p, theme) && state.done[p.id] !== 1);
       for (const w of [120, 250, 450, 9999]) {
         pool = cand.filter((p) => Math.abs(p.rating - state.rating) <= w);
@@ -171,7 +190,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     if (!pool.length) { info.innerHTML = '<p>Alle Puzzles in dieser Kategorie gelöst!</p>'; return; }
     current = pool[Math.floor(Math.random() * pool.length)];
     rush?.seen.add(current.id);
-    attemptCounted = false;
+    attemptCounted = false; isReview = false; reviewOutcome = null;
     start();
   }
 
@@ -186,7 +205,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     const expl = h('div', { class: 'puzzle-expl' });
     const showExplanation = () => { expl.innerHTML = `<div class="section-title" style="margin:12px 0 6px">Erklärung</div>${explainSolution(p.fen, p.moves)}`; };
     const src = p.src ? h('div', { class: 'puzzle-src' }, icon('book', 14), h('span', {}, `${p.src.w}${p.src.we ? ` (${p.src.we})` : ''} – ${p.src.b}${p.src.be ? ` (${p.src.be})` : ''}`), h('span', { class: 'muted' }, ` · ${p.src.ev}${p.src.y && !String(p.src.ev).includes(p.src.y) ? ` ${p.src.y}` : ''}`)) : null;
-    info.append(...[msg, src, mode === 'rated' ? h('div', { class: 'muted small' }, `Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}`) : null, btns, expl].filter(Boolean));
+    info.append(...[msg, src, mode === 'rated' ? h('div', { class: 'muted small' }, isReview ? h('span', { class: 'review-tag' }, '↻ Wiederholung') : null, `${isReview ? ' ' : ''}Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}${isReview ? ' · zählt nicht für die Wertung' : ''}`) : null, btns, expl].filter(Boolean));
     if (mode === 'rated') {
       btns.append(
         h('button', { class: 'btn small', onclick: () => { countAttempt(false); solver.hint(); } }, icon('bulb', 16), 'Hinweis'),
@@ -314,6 +333,8 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         drawRating();
         flash(true);
         msg.innerHTML = clean ? `<b style="color:var(--accent)">Gelöst!</b> ${d != null ? `(${d >= 0 ? '+' : ''}${d})` : ''}` : '<b style="color:var(--accent)">Gelöst</b> (mit Hilfe).';
+        const rn = reviewNote();
+        if (rn) msg.append(h('div', { class: 'muted small' }, rn));
         showNext();
         showExplanation();
       },
@@ -330,6 +351,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         explainWrongMove(failFen, m.from + m.to + (m.promotion || ''), best, (f) => evalPosition(f, { depth: 12, multipv: 1 }), formatScore)
           .then((html) => { if (!destroyed && current === p) expl.innerHTML = html; });
         if (learn) {
+          countAttempt(false); // Wiederholung planen (Lernmodus ändert die Wertung nicht)
           flash(false);
           msg.innerHTML = `<b style="color:var(--danger)">${sanDe(m.san)}</b> funktioniert nicht – lies die Erklärung und versuch es nochmal.`;
           setTimeout(() => { if (!destroyed && current === p) solver.retryFromCurrent(); }, 900);
@@ -341,6 +363,8 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         drawRating();
         flash(false);
         msg.innerHTML = `<b style="color:var(--danger)">${sanDe(m.san)}</b> ist nicht die Lösung. ${d != null ? `(${d})` : ''}`;
+        const rn = reviewNote();
+        if (rn) msg.append(h('div', { class: 'muted small' }, rn));
         btns.innerHTML = '';
         btns.append(h('button', { class: 'btn primary', onclick: () => { solver.retryFromCurrent(); msg.textContent = 'Versuch es nochmal!'; boardIntoView(); } }, 'Nochmal versuchen'),
           h('button', { class: 'btn small', onclick: () => { const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, 'Lösung zeigen'),
@@ -350,9 +374,21 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     });
   }
 
+  /** Text zur Wiederholung nach dem Puzzle. */
+  function reviewNote() {
+    if (reviewOutcome === 'mastered') return '↻ Gemeistert – dieses Puzzle kommt nicht mehr wieder.';
+    if (reviewOutcome === 'next') return '↻ Richtig – nächste Wiederholung in ein paar Tagen.';
+    if (reviewOutcome === 'again' || reviewOutcome === 'failed') return `↻ Kommt in ${REVIEW_DAYS[0]} Tag zur Wiederholung.`;
+    return null;
+  }
+
   function countAttempt(win) {
-    if (attemptCounted || mode !== 'rated' || learn) return null;
+    if (attemptCounted || mode !== 'rated') return null;
     attemptCounted = true;
+    // Wiederholungen: nur der Wiederholungsplan ändert sich, nicht die Wertung
+    if (isReview) { reviewOutcome = reviewResult(current.id, win); return null; }
+    if (!win) { reviewFailed(current.id); reviewOutcome = 'failed'; }
+    if (learn) return null;
     const d = updateRating(state, current.rating, win);
     state.done[current.id] = win ? 1 : 0;
     state.history.push({ t: Date.now(), r: state.rating });

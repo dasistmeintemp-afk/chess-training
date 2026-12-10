@@ -863,3 +863,12 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .engine-card .engine-full .mini-bar { flex: 1 1 160px; }
 /* Beim Hineinscrollen das Brett nicht unter der festen Kopfzeile verstecken */
 .board-wrap { scroll-margin-top: calc(66px + env(safe-area-inset-top)); }
+.review-tag { display: inline-block; font-weight: 700; color: var(--accent); }
+
+/* Woodpecker */
+.wp-stats { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.wp-clock { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-variant-numeric: tabular-nums; font-size: 1.15em; }
+.wp-table { display: flex; flex-direction: column; }
+.wp-row { display: grid; grid-template-columns: 5.5em 1fr 1fr 1fr; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.wp-row.head { font-size: .75em; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.wp-row:last-child { border-bottom: none; }
