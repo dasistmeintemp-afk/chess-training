@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.7.1';
+export const APP_VERSION = '2.7.2';
 
 export const CHANGELOG = [
+  {
+    version: '2.7.2',
+    date: '2026-12-10',
+    items: [
+      'Puzzles: Das Brett rutscht beim automatischen Scrollen nicht mehr unter die Kopfzeile',
+      'Hinter den Kulissen: automatische Tests vor jeder Veröffentlichung',
+    ],
+  },
   {
     version: '2.7.1',
     date: '2026-12-10',
