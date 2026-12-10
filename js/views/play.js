@@ -99,12 +99,14 @@ export function renderSetup(root) {
   const styleDesc = h('p', { class: 'muted small' }, STYLES[style]?.desc || '');
   root.append(
     header('Neue Partie', { back: null }),
-    h('main', { class: 'page' },
+    h('main', { class: 'page setup-page' },
       cur && !cur.result ? h('a', { class: 'list-item', href: '#/game', style: { marginBottom: '12px' } }, avatar(getBot(cur.botId), true),
         h('div', { class: 'grow' }, h('b', {}, 'Laufende Partie fortsetzen'), h('div', { class: 'muted small' }, `gegen ${getBot(cur.botId).name} · ${Math.ceil(cur.moves.length / 2)} Züge`)), icon('next', 20, 'chev')) : null,
+      h('div', { class: 'setup-left' },
       h('section', { class: 'card' }, h('h3', {}, icon('user', 18), 'Gegner'), botGrid, botDesc),
       h('section', { class: 'card' }, h('h3', {}, icon('zap', 18), 'Spielstil des Gegners'),
-        seg(Object.entries(STYLES).map(([k, v]) => [k, v.label]), () => style, (v) => { style = v; styleDesc.textContent = STYLES[v].desc; }), styleDesc),
+        seg(Object.entries(STYLES).map(([k, v]) => [k, v.label]), () => style, (v) => { style = v; styleDesc.textContent = STYLES[v].desc; }), styleDesc)),
+      h('div', { class: 'setup-right' },
       h('section', { class: 'card' }, h('h3', {}, 'Deine Farbe'),
         seg([['w', 'Weiß', h('span', { class: 'turn-dot w' })], ['r', 'Zufall', icon('dice', 16)], ['b', 'Schwarz', h('span', { class: 'turn-dot b' })]], () => color, (v) => { color = v; })),
       h('section', { class: 'card' }, h('h3', {}, icon('clock', 18), 'Bedenkzeit'),
@@ -133,7 +135,7 @@ export function renderSetup(root) {
           store.saveCurrentGame(game);
           location.hash = '#/game';
         },
-      }, icon('play', 18), 'Partie starten'),
+      }, icon('play', 18), 'Partie starten')),
     ));
   drawBots();
   drawOpeningInfo();
@@ -198,16 +200,30 @@ export function renderGame(root) {
   const topBar = playerBar(avatar(bot, true), bot.name, `(${bot.elo})`, game.time ? clockTop : null);
   const bottomBar = playerBar(userAvatar(true), 'Du', COLOR_NAME[userColor], game.time ? clockBottom : null);
 
+  const moveStrip = h('div', { class: 'move-strip' }, moveList.el);
+  const movesCard = h('div', { class: 'card moves-card' });
+  const boardCol = h('div', { class: 'board-col' },
+    moveStrip,
+    topBar,
+    h('div', { class: 'board-row' }, game.help ? evalBar.el : null, boardHost),
+    bottomBar,
+    controls);
+  const sideCol = h('div', { class: 'side-col' }, game.help ? coachEl : h('div', { class: 'card' }, openingEl, statusEl), movesCard);
   root.append(
     header(`${game.rated ? 'Gewertet · ' : ''}Partie gegen ${bot.name}`, { back: '#/' }),
-    h('main', { class: 'game-layout' },
-      h('div', { class: 'board-col' },
-        h('div', { class: 'move-strip' }, moveList.el),
-        topBar,
-        h('div', { class: 'board-row' }, game.help ? evalBar.el : null, boardHost),
-        bottomBar,
-        controls),
-      h('div', { class: 'side-col' }, game.help ? coachEl : h('div', {}, openingEl, statusEl))));
+    h('main', { class: 'game-layout' }, boardCol, sideCol));
+  // Großer Bildschirm: Zugliste (als Tabelle) und Steuerung im rechten Panel wie bei chess.com;
+  // Handy: Zugliste als Leiste über dem Brett, Steuerung darunter.
+  const wide = matchMedia('(min-width: 1024px)');
+  const arrange = () => {
+    const w = wide.matches;
+    moveList.horizontal = !w;
+    moveList.el.classList.toggle('strip', !w);
+    if (w) { movesCard.append(moveList.el); sideCol.append(movesCard, controls); } else { moveStrip.append(moveList.el); boardCol.append(controls); }
+    movesCard.hidden = !w; moveStrip.hidden = w;
+  };
+  arrange();
+  wide.onchange = () => { arrange(); if (!destroyed) redraw(); };
 
   function updateClocks() {
     if (!game.time) return;
@@ -677,5 +693,5 @@ export function renderGame(root) {
   if (chess().turn() === botColor) botTurn();
   else { detectThreat(); if (game.help && autoHint) showHint(false); }
 
-  return () => { destroyed = true; clearInterval(clockTimer); stopEngines(); board.destroy(); };
+  return () => { destroyed = true; wide.onchange = null; clearInterval(clockTimer); stopEngines(); board.destroy(); };
 }

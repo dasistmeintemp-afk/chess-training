@@ -754,3 +754,102 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .explore .row-btns { margin-top: 2px; }
 .explore-eval { font-size: .95em; }
 .explore-line { overflow-wrap: anywhere; }
+
+/* =====================================================================
+   Großer Bildschirm (ab 1024 px): Seitenleiste links, großes Brett,
+   Panel rechts – Aufbau wie bei großen Schach-Webseiten.
+   ===================================================================== */
+.nav-logo, .nav-extra, .nav-sep { display: none; }
+@media (min-width: 1024px) {
+  :root { --side-w: 212px; }
+  body { padding-left: var(--side-w); }
+  #app, body.no-tabs #app { padding-bottom: 24px; }
+
+  /* Seitenleiste */
+  .tabbar, :root[data-style="classic"] .tabbar {
+    position: fixed; top: 0; bottom: 0; left: 0; right: auto; width: var(--side-w); max-width: none; height: auto;
+    transform: none; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 2px;
+    padding: 14px 10px 14px; border-radius: 0; border: none; border-right: 1px solid var(--border); box-shadow: none; overflow-y: auto;
+    background: var(--header-bg); backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  body.no-tabs .tabbar, body.no-tabs .tabbar[class] { transform: none; }
+  .nav-logo { display: flex; align-items: center; gap: 10px; padding: 6px 10px 18px; font-weight: 800; font-size: 1.22em; color: var(--text); letter-spacing: -.01em; }
+  .nav-logo .logo { width: 34px; height: 34px; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; box-shadow: inset 0 -3px 0 var(--accent2); }
+  .tab, :root[data-style="classic"] .tab { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 12px; font-size: .98em; font-weight: 700; color: var(--text2); border-radius: 8px; transition: background .15s, color .15s; }
+  .tab:hover { background: var(--surface2); color: var(--text); }
+  .tab.active, :root[data-style="classic"] .tab.active { background: var(--surface2); color: var(--text); }
+  .tab.active .ico { transform: none; color: var(--accent); }
+  .tab.active::before, :root[data-style="classic"] .tab.active::before { top: 9px; bottom: 9px; left: 0; width: 3px; height: auto; border-radius: 0 3px 3px 0; background: var(--accent); animation: none; z-index: 0; }
+  .tab .dot { position: static; margin-left: auto; }
+  .nav-extra { display: flex; font-size: .9em !important; padding: 8px 12px !important; }
+  .nav-sep { display: block; height: 1px; background: var(--border); margin: 10px 8px; }
+  .nav-settings { margin-top: auto; }
+
+  /* Kopfzeile: Logo steht in der Seitenleiste */
+  .topbar { padding-left: 20px; padding-right: 20px; }
+  .topbar.home h1 .logo { display: none; }
+  .topbar h1 { text-align: left; font-size: 1.2em; }
+
+  /* Inhaltsseiten breiter */
+  .page { max-width: 1140px; padding: 22px 28px; }
+  .tiles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .tile { min-height: 132px; padding: 16px; }
+
+  /* Startseite: Hauptspalte + rechte Spalte */
+  .home-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 22px; align-items: start; }
+  .home-side { position: sticky; top: 78px; display: flex; flex-direction: column; gap: 12px; }
+  .home-side > * { margin: 0; }
+  .home-side .stat-row { grid-template-columns: 1fr; gap: 8px; margin: 0; }
+  .home-side .stat { flex-direction: row; justify-content: flex-start; gap: 12px; text-align: left; padding: 12px 16px; }
+  .home-side .stat b { font-size: 1.3em; min-width: 3.2em; }
+  .home-side .section-title { margin: 8px 4px 0; }
+  .home-side .tiles { grid-template-columns: 1fr; gap: 8px; }
+  .home-side .tile { flex-direction: row; align-items: center; min-height: 0; gap: 12px; padding: 12px 14px; }
+  .home-side .tile-icon { margin: 0; flex: none; }
+  .home-side .tile-sub { display: none; }
+  .hero { padding: 28px 30px; }
+  .hero h2 { font-size: 1.7em; }
+
+  /* Brett-Ansichten: Brett so groß wie die Höhe erlaubt, Panel rechts */
+  .game-layout { flex-direction: row; justify-content: center; align-items: flex-start; gap: 22px; max-width: none; padding: 16px 24px; }
+  .board-col {
+    --x: 112px;
+    flex: 0 0 auto; margin: 0; position: static; max-width: none;
+    width: clamp(360px, min(calc(100dvh - var(--x)), calc(100vw - var(--side-w) - 520px)), 880px);
+  }
+  .board-col:has(> .controls) { --x: 184px; }
+  .board-col:has(> .playerbar) { --x: 196px; }
+  .board-col:has(> .playerbar):has(> .controls) { --x: 262px; }
+  .board-col:has(.rush-bar) { --x: 170px; }
+  .side-col { flex: 0 1 440px; min-width: 330px; max-width: 460px; position: sticky; top: 72px; max-height: calc(100dvh - 88px); overflow-y: auto; scrollbar-width: thin; }
+  .side-col .controls { margin: 4px 0 12px; }
+  .moves-card .movelist { max-height: min(360px, 38dvh); }
+  .playerbar { padding: 6px 2px; }
+}
+@media (min-width: 1024px) {
+  .setup-page { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: 0 18px; align-items: start; }
+  .setup-page > .list-item { grid-column: 1 / -1; }
+  .setup-right { position: sticky; top: 78px; }
+  .setup-right .btn.big { margin-bottom: 0; }
+  /* Statistik & Co.: Karten nicht über die volle Breite strecken */
+  .stat-row { gap: 14px; }
+}
+@media (min-width: 1024px) {
+  .topbar.home { display: none; } /* Logo und Einstellungen stehen in der Seitenleiste */
+  .home-page { padding-top: 26px; }
+}
+@media (min-width: 1024px) { .home-side { top: 26px; } }
+/* Handy/Tablet: Startseite in der gewohnten Reihenfolge (Spalten aufgelöst) */
+@media (max-width: 1023px) {
+  .home-page { display: flex; flex-direction: column; }
+  .home-main, .home-side { display: contents; }
+  .home-page .hero { order: 1; }
+  .home-page .plan { order: 2; }
+  .home-page .program-cta { order: 3; }
+  .home-page .stat-row { order: 4; }
+  .home-main > .section-title { order: 5; }
+  .home-main > .tiles { order: 6; }
+  .home-page .tools-title { order: 7; }
+  .home-page .tools { order: 8; }
+  .home-page .offline-note { order: 9; }
+}

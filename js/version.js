@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.4.1';
+export const APP_VERSION = '2.5.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.5.0',
+    date: '2026-12-10',
+    items: [
+      'Webseite für große Bildschirme: Seitenleiste links, Brett so groß wie möglich, Zugliste, Coach und Steuerung im Panel rechts',
+      'Startseite mit zwei Spalten, „Neue Partie“ mit Gegnerwahl links und Einstellungen rechts',
+      'Auf dem Handy bleibt alles wie gewohnt',
+    ],
+  },
   {
     version: '2.4.1',
     date: '2026-12-10',

@@ -90,9 +90,23 @@ export function renderHome(root) {
   root.append(
     h('header', { class: 'topbar home' }, h('h1', {}, h('span', { class: 'logo' }, icon('knight', 18)), 'Schachtrainer'),
       h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 22))),
-    h('main', { class: 'page' },
+    h('main', { class: 'page home-page' },
+      h('div', { class: 'home-main' },
       hero,
       dailyPlan(),
+      h('div', { class: 'section-title' }, 'Trainieren'),
+      h('div', { class: 'tiles' },
+        tile(nextLesson() ? `#/lesson/${nextLesson().id}` : '#/lessons', 'cap', 'g-teal', 'Lektionen', nextLesson() ? `Weiter: ${nextLesson().title}` : 'Alle Lektionen geschafft'),
+        tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Dein Weg in vier Stufen'),
+        tile('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer, 250–3200 Elo, mit Coach'),
+        tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Taktik mit eigener Wertung'),
+        tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', 'Deine eigenen Fehler üben', due ? `${due}` : null),
+        tile('#/threats', 'alert', 'g-orange', 'Was droht?', 'Drohungen erkennen und abwehren'),
+        tile('#/openings', 'book', 'g-orange', 'Eröffnungen', 'Linien lernen mit Erklärungen'),
+        tile('#/endgames', 'crown', 'g-purple', 'Endspiele', 'Technik gegen die Engine'),
+        tile('#/rush', 'zap', 'g-gold', 'Puzzle-Rush', '3 Minuten, so viele wie möglich'),
+        tile('#/classics', 'trophy', 'g-gold', 'Meisterpartien', 'Lerne von den Großen'))),
+      h('aside', { class: 'home-side' },
       (() => {
         const pg = loadProgram();
         if (!pg?.goal) return h('a', { class: 'list-item program-cta', href: '#/program' }, h('div', { class: 'lead g-blue' }, icon('target', 18)), h('div', { class: 'grow' }, h('b', {}, 'Trainingsprogramm starten'), h('div', { class: 'muted small' }, 'Einstufung, Ziel und ein Wochenplan, der sich an dich anpasst')), icon('next', 20, 'chev'));
@@ -105,23 +119,12 @@ export function renderHome(root) {
         h('div', { class: 'stat' }, icon('flame', 20), h('b', {}, streak), h('span', {}, 'Tage Serie')),
         h('div', { class: 'stat' }, icon('puzzle', 20), h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung')),
         h('div', { class: 'stat' }, icon('trophy', 20), h('b', {}, pr.games ? pr.r : '–'), h('span', {}, pr.games ? (pr.games < 10 ? 'Elo (vorläufig)' : 'Deine Elo') : 'Elo: gewertet spielen'))),
-      h('div', { class: 'section-title' }, 'Trainieren'),
-      h('div', { class: 'tiles' },
-        tile(nextLesson() ? `#/lesson/${nextLesson().id}` : '#/lessons', 'cap', 'g-teal', 'Lektionen', nextLesson() ? `Weiter: ${nextLesson().title}` : 'Alle Lektionen geschafft'),
-        tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Dein Weg in vier Stufen'),
-        tile('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer, 250–3200 Elo, mit Coach'),
-        tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Taktik mit eigener Wertung'),
-        tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', 'Deine eigenen Fehler üben', due ? `${due}` : null),
-        tile('#/threats', 'alert', 'g-orange', 'Was droht?', 'Drohungen erkennen und abwehren'),
-        tile('#/openings', 'book', 'g-orange', 'Eröffnungen', 'Linien lernen mit Erklärungen'),
-        tile('#/endgames', 'crown', 'g-purple', 'Endspiele', 'Technik gegen die Engine'),
-        tile('#/rush', 'zap', 'g-gold', 'Puzzle-Rush', '3 Minuten, so viele wie möglich'),
-        tile('#/classics', 'trophy', 'g-gold', 'Meisterpartien', 'Lerne von den Großen')),
-      h('div', { class: 'section-title' }, 'Werkzeuge'),
-      h('div', { class: 'tiles' },
+      h('div', { class: 'section-title tools-title' }, 'Werkzeuge'),
+      h('div', { class: 'tiles tools' },
         tile('#/analysis', 'flask', 'g-teal', 'Analysebrett', 'Stellungen & PGN untersuchen'),
+        tile('#/explorer', 'search', 'g-blue', 'Eröffnungs-Explorer', 'Was die Meister spielen'),
         tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Analysen')),
-      h('p', { class: 'muted small center', style: { marginTop: '18px' } }, 'Läuft komplett offline · Stockfish 19 im Gerät')));
+      h('p', { class: 'muted small center offline-note', style: { marginTop: '18px' } }, 'Läuft komplett offline · Stockfish 19 im Gerät'))));
 }
 
 export function renderTraining(root) {

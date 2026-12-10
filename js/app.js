@@ -73,10 +73,28 @@ const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Navigation' });
 document.body.append(tabbar);
 let cleanup = null;
 
+// Zusätzliche Einträge der Seitenleiste (nur auf großen Bildschirmen sichtbar)
+const NAV_EXTRA = [
+  ['#/path', 'flag', 'Stufen-Pfad'],
+  ['#/lessons', 'cap', 'Lektionen'],
+  ['#/explorer', 'search', 'Explorer'],
+  ['#/analysis', 'flask', 'Analyse'],
+  ['#/games', 'library', 'Meine Partien'],
+];
+
 function drawTabs(active) {
   const due = dueMistakes().length + dueOpenings().length;
-  tabbar.replaceChildren(...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active ? ' active' : ''), href },
-    icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : null)));
+  const path = location.hash.replace(/^#\/?/, '');
+  const ALIAS = { lesson: 'lessons', master: 'explorer', review: 'games' };
+  const first = path.split('/')[0];
+  const extraActive = (href) => path && href.slice(2) === (ALIAS[first] || first);
+  tabbar.replaceChildren(
+    h('a', { class: 'nav-logo', href: '#/' }, h('span', { class: 'logo' }, icon('knight', 18)), h('span', {}, 'Schachtrainer')),
+    ...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active && !NAV_EXTRA.some(([hr]) => extraActive(hr)) ? ' active' : ''), href },
+      icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : null)),
+    h('div', { class: 'nav-sep' }),
+    ...NAV_EXTRA.map(([href, ic, label]) => h('a', { class: 'tab nav-extra' + (extraActive(href) ? ' active' : ''), href }, icon(ic, 20), h('span', {}, label))),
+    h('a', { class: 'tab nav-extra nav-settings' + (path === 'settings' ? ' active' : ''), href: '#/settings' }, icon('settings', 20), h('span', {}, 'Einstellungen')));
 }
 
 function render() {
