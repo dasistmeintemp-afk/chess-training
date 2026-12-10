@@ -6,7 +6,7 @@ import { header } from '../components.js';
 import { store } from '../storage.js';
 import { uciToMove, pvToSan, explainSolution, explainWrongMove } from '../explain.js';
 import { evalPosition } from '../analysis.js';
-import { formatScore } from '../engine.js';
+import { formatScore, getEngine } from '../engine.js';
 
 let PUZZLES = null;
 export async function loadPuzzles() {
@@ -231,17 +231,24 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         ex.best = null;
         if (over) { evalLine.innerHTML = c.isCheckmate() ? '<b>Matt.</b>' : '<b>Remis.</b>'; return; }
         const tok = ++ex.token;
-        evalLine.innerHTML = '<span class="muted">Stockfish rechnet …</span>';
-        const r = await evalPosition(cur.fen, { depth: 14, multipv: 1 });
-        if (destroyed || current !== p || tok !== ex.token || !r) return;
+        const forMe = c.turn() === userColor;
+        const replying = ex.auto && !forMe;
+        evalLine.innerHTML = `<span class="muted">${replying ? 'Gegner überlegt …' : 'Stockfish rechnet …'}</span>`;
+        // Kurze Bedenkzeit statt fester Tiefe (auf Handys sonst sekundenlang); ältere Anfragen abbrechen
+        const eng = getEngine();
+        eng.cancelAll();
+        const slow = setTimeout(() => { if (tok === ex.token && !destroyed) evalLine.innerHTML = '<span class="muted">Stockfish antwortet nicht. Tippe auf „Zurück“ oder starte die App neu.</span>'; }, 10000);
+        const res = await eng.analyse({ fen: cur.fen, movetime: replying ? 700 : 1500, depth: 18, multipv: 1 });
+        clearTimeout(slow);
+        if (destroyed || current !== p || tok !== ex.token || !res) return;
+        const r = { score: res.lines[0]?.score || { cp: 0 }, best: res.bestmove && res.bestmove !== '(none)' ? res.bestmove : null };
         ex.best = r.best;
         let bestSan = '';
         try { bestSan = r.best ? sanDe(new Chess(cur.fen).move(uciToMove(r.best)).san) : ''; } catch { /* egal */ }
-        const forMe = c.turn() === userColor;
         evalLine.innerHTML = `Bewertung <b>${formatScore(r.score)}</b> <span class="muted">(${verdict(r.score)})</span>${bestSan ? ` · ${forMe ? 'dein bester Zug' : 'beste Antwort'}: <b>${bestSan}</b>` : ''}`;
         drawArrow();
         // Gegner antwortet automatisch mit dem besten Zug
-        if (ex.auto && !forMe && r.best) {
+        if (replying && r.best) {
           setTimeout(() => {
             if (destroyed || current !== p || tok !== ex.token) return;
             const c2 = new Chess(cur.fen); const m = c2.move(uciToMove(r.best));
@@ -249,7 +256,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
             ex.stack.push({ fen: c2.fen(), last: [m.from, m.to], san: m.san });
             ex.showBest = false;
             draw();
-          }, 450);
+          }, 150);
         }
       };
       board.opts.onMove = ({ from, to, promotion }) => {
@@ -272,6 +279,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
       const reset = () => { ex.token++; ex.stack.length = 1; ex.showBest = false; draw(); };
       const leave = () => {
         ex.token++;
+        getEngine().cancelAll();
         solver.resume();
         board.opts.onMove = solverOnMove;
         btns.replaceChildren(...prevBtns);

@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.4.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.4.1',
+    date: '2026-12-10',
+    items: [
+      'Puzzles – Weiterspielen: Der Gegner antwortet jetzt nach etwa einer Sekunde (vorher auf Handys teils sehr lange, die Buttons wirkten wirkungslos)',
+      'Mehrfaches Tippen stapelt keine Engine-Berechnungen mehr; Hinweis, falls Stockfish nicht antwortet',
+    ],
+  },
   {
     version: '2.4.0',
     date: '2026-12-09',
