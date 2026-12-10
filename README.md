@@ -171,11 +171,18 @@ bleiben `localStorage` und IndexedDB erhalten. Wichtig: Für jedes Update `APP_V
 erhöhen. Braucht neuer Web-Code eine neue native Funktion, `NATIVE_API` in `WebUpdater.kt`
 erhöhen – dann bieten ältere Apps stattdessen die neue APK an.
 
-**Signierung:** Ohne weitere Einstellungen wird mit dem Schlüssel `android/schachtrainer.keystore`
-aus dem Repo signiert (öffentlich bekanntes Passwort – reicht für den Eigengebrauch). Für einen
-privaten Schlüssel unter *Settings → Secrets and variables → Actions* anlegen:
-`KEYSTORE_BASE64` (Keystore als Base64), `KEYSTORE_PASSWORD` und optional `KEYSTORE_ALIAS`.
-Achtung: Ein Schlüsselwechsel erfordert einmal Deinstallieren (vorher Backup exportieren!).
+**Signierung:** Veröffentlichte APKs werden mit einem privaten Schlüssel signiert, der nur als
+GitHub-Secret existiert (*Settings → Secrets and variables → Actions*): `KEYSTORE_BASE64` (Keystore als
+Base64), `KEYSTORE_PASSWORD` und `KEYSTORE_ALIAS` (z. B. `schachtrainer`). Fehlen sie, bricht der Release-Build
+auf `main` ab. Den Schlüssel und das Passwort gut sichern: Ohne denselben Schlüssel lässt Android kein Update zu
+(dann hilft nur Deinstallieren, vorher synchronisieren oder Backup exportieren). Lokale Test-Builds ohne
+Schlüssel verwenden den Android-Debug-Schlüssel.
+
+Schlüssel erzeugen, z. B. im Unraid-Terminal (der Schlüssel verlässt den Server nicht):
+
+```bash
+mkdir -p /mnt/user/appdata/schachtrainer/signing && cd /mnt/user/appdata/schachtrainer/signing && docker run --rm -it -v "$PWD":/out eclipse-temurin:17-jre keytool -genkeypair -keystore /out/release.keystore -alias schachtrainer -keyalg RSA -keysize 4096 -validity 20000 -dname "CN=Schachtrainer" && base64 -w0 release.keystore > keystore-base64.txt
+```
 
 **Lokal bauen** (Android Studio oder JDK 17 + Android SDK):
 

@@ -20,24 +20,23 @@ android {
     }
 
     signingConfigs {
-        // Privater Schlüssel aus den CI-Secrets, wenn vorhanden (SIGNING_KEYSTORE ...);
-        // sonst der feste Schlüssel im Repo. So hat jede Build dieselbe Signatur und
-        // Updates lassen sich ohne Deinstallieren (und ohne Datenverlust) installieren.
-        create("shared") {
-            val privateKey = System.getenv("SIGNING_KEYSTORE")
-            storeFile = if (privateKey.isNullOrEmpty()) rootProject.file("schachtrainer.keystore") else file(privateKey)
-            storePassword = System.getenv("SIGNING_PASSWORD") ?: "schachtrainer"
-            keyAlias = System.getenv("SIGNING_ALIAS") ?: "schachtrainer"
-            keyPassword = System.getenv("SIGNING_PASSWORD") ?: "schachtrainer"
+        // Privater Schlüssel aus den CI-Secrets (SIGNING_KEYSTORE, SIGNING_PASSWORD, SIGNING_ALIAS).
+        // Jede veröffentlichte Version braucht denselben Schlüssel, sonst lässt Android kein Update zu.
+        // Ohne ihn (lokale Test-Builds) wird der Android-Debug-Schlüssel verwendet.
+        val privateKey = System.getenv("SIGNING_KEYSTORE")
+        if (!privateKey.isNullOrEmpty()) {
+            create("release") {
+                storeFile = file(privateKey)
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = System.getenv("SIGNING_ALIAS") ?: "schachtrainer"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
+            }
         }
     }
 
     buildTypes {
-        debug {
-            signingConfig = signingConfigs.getByName("shared")
-        }
         release {
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }

@@ -36,8 +36,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Optional: eigener Signierschlüssel (Repository-Secrets KEYSTORE_BASE64,
-      # KEYSTORE_PASSWORD, KEYSTORE_ALIAS). Ohne sie wird der Schlüssel im Repo benutzt.
+      # Signierschlüssel aus den Repository-Secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEYSTORE_ALIAS.
+      # Releases (main) werden nur damit gebaut; andere Builds ohne Secrets nutzen den Debug-Schlüssel.
       - name: Privater Signierschlüssel
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -52,6 +52,11 @@ jobs:
               echo "SIGNING_ALIAS=${KEYSTORE_ALIAS:-schachtrainer}"
             } >> "$GITHUB_ENV"
             echo "Signiere mit dem privaten Schlüssel."
+          elif [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "::error::Kein Signierschlüssel: Repository-Secrets KEYSTORE_BASE64 und KEYSTORE_PASSWORD fehlen (siehe README, Abschnitt Signierung)."
+            exit 1
+          else
+            echo "Kein privater Schlüssel – Test-Build mit dem Debug-Schlüssel (nicht zur Veröffentlichung)."
           fi
 
       - name: APK bauen
