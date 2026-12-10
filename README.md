@@ -86,7 +86,8 @@ Updates später mit `git pull` und erneut `docker compose up -d --build`. Die Sy
 - **Starke Engine (optional):** Stockfish 19 mit großem Netz (ca. 95 MB) unter *Einstellungen → Engine*.
   Webseite: vom eigenen Server (das Docker-Image lädt die Dateien beim Bauen vom offiziellen
   Stockfish.js-Release und prüft die SHA-256-Summen), gespeichert in einem eigenen Cache, der Updates übersteht.
-  Android-App: direkt vom offiziellen Release, ebenfalls geprüft. Genutzt nur für Partieanalyse und Analysebrett;
+  Android-App: direkt vom offiziellen Release, ebenfalls geprüft – als Einkern-Variante, weil die Android-WebView
+  kein `SharedArrayBuffer` bietet (deshalb rechnet die App auch sonst auf einem Kern). Genutzt nur für Partieanalyse und Analysebrett;
   Gegner, Coach und Puzzles bleiben bei der schnellen lite-Engine.
 - **Gegner:** bis 1700 Elo ein menschliches Fehlermodell (Kandidatenzüge mit zur Stärke passender Rechentiefe,
   gewichtete Auswahl, gelegentliches „Übersehen“), darüber Stockfishs `UCI_Elo`. Eröffnungen spielen alle

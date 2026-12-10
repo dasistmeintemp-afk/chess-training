@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.7.0';
+export const APP_VERSION = '2.7.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.7.1',
+    date: '2026-12-10',
+    items: [
+      'Starke Engine jetzt auch in der Android-App (als Einkern-Variante; die Android-WebView unterstützt keine Mehrkern-Engines)',
+      'Klarere Hinweise in den Engine-Einstellungen',
+    ],
+  },
   {
     version: '2.7.0',
     date: '2026-12-10',

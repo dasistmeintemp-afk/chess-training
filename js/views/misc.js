@@ -521,7 +521,7 @@ function engineCard() {
     await main.ready.catch(() => {});
     const sup = fullEngineSupport();
     const st = await fullEngineStatus();
-    const info = h('div', { class: 'muted small' }, `Gegner, Coach und Puzzles: ${main.label}${canMultiThread() ? '' : ' (ein Kern – mehrere Kerne gibt es über den Schachtrainer-Server bzw. die neueste App)'}`);
+    const info = h('div', { class: 'muted small' }, `Gegner, Coach und Puzzles: ${main.label}${canMultiThread() ? '' : location.hostname === 'appassets.androidplatform.net' ? ' (die Android-App rechnet auf einem Kern; mehrere Kerne gibt es auf der Webseite über deinen Server)' : ' (ein Kern – mehrere Kerne gibt es, wenn die Seite über den Schachtrainer-Server geöffnet wird)'}`);
     const rows = [h('b', {}, 'Rechenleistung'), info];
     const fullRow = h('div', { class: 'engine-full' });
     rows.push(h('div', { class: 'switch-row', style: 'cursor:default' }, h('div', {}, h('b', {}, 'Starke Engine für Analysen'),

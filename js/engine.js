@@ -169,7 +169,8 @@ export class Engine {
 // Die starke Engine (großes Netz, ca. 100 MB) wird nur auf Wunsch geladen und nur für Analysen genutzt.
 export const SINGLE_URL = 'engine/stockfish.js';
 export const MT_URL = 'engine/stockfish-mt.js';
-export const FULL_URL = 'engine-full/stockfish-19.js';
+export const FULL_URL = 'engine-full/stockfish-19.js';           // Mehrkern
+export const FULL_SINGLE_URL = 'engine-full/stockfish-19-single.js'; // Einkern (z. B. Android-App)
 // Merker pro Gerät (nicht synchronisiert): Mehrkern-Engine ist hier schon einmal gescheitert
 const MT_FAIL_KEY = 'local.mtFailed';
 const mtFailed = () => { try { return localStorage.getItem(MT_FAIL_KEY) === '1'; } catch { return false; } };
@@ -184,7 +185,7 @@ export function setFullEngineReady(ok) {
   // laufende Analyse-Engine neu erzeugen, damit sie die passende Variante nutzt
   if (pool.analysis) { try { pool.analysis.cancelAll(); pool.analysis.worker.terminate(); } catch { /* egal */ } delete pool.analysis; }
 }
-export const fullEngineActive = () => fullReady && canMultiThread();
+export const fullEngineActive = () => fullReady;
 
 // Mehrere unabhängige Engines (je ein Web Worker):
 // 'main' für Gegner und Analysebrett, 'coach' für die Bewertungen im Coach-Modus, 'analysis' für Partieanalysen.
@@ -194,7 +195,9 @@ export function getEngine(name = 'main') {
   const mt = canMultiThread() && cores() > 1;
   const threads = !mt ? 1 : name === 'coach' ? Math.min(2, cores() - 1) : Math.min(name === 'analysis' ? 6 : 4, Math.max(1, cores() - 1));
   if (name === 'analysis' && fullEngineActive()) {
-    pool[name] = new Engine(FULL_URL, bigDevice() ? 128 : 64, Math.max(1, threads), mt ? MT_URL : SINGLE_URL);
+    pool[name] = mt
+      ? new Engine(FULL_URL, bigDevice() ? 128 : 64, Math.max(1, threads), MT_URL)
+      : new Engine(FULL_SINGLE_URL, 64, 1, SINGLE_URL);
   } else {
     const hash = name === 'coach' ? 16 : bigDevice() ? 64 : 32;
     pool[name] = mt ? new Engine(MT_URL, hash, threads, SINGLE_URL) : new Engine(SINGLE_URL, hash, 1);

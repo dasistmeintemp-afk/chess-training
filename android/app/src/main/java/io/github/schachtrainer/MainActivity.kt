@@ -129,9 +129,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun checkForUpdate() { runOnUiThread { checkForUpdate(manual = true) } }
 
         // Starke Engine
-        @JavascriptInterface fun engineFullStatus(): String = engineFull.status()
-        @JavascriptInterface fun downloadEngineFull() { engineFull.start() }
-        @JavascriptInterface fun deleteEngineFull() { engineFull.delete() }
+        @JavascriptInterface fun engineFullVariants(): String = "single,mt"
+        @JavascriptInterface fun engineFullStatus(variant: String): String = engineFull.status(variant)
+        @JavascriptInterface fun downloadEngineFull(variant: String) { engineFull.start(variant) }
+        @JavascriptInterface fun deleteEngineFull(variant: String) { engineFull.delete(variant) }
 
         // Backup exportieren: „Speichern unter“ des Systems
         @JavascriptInterface fun saveFile(name: String, content: String) {

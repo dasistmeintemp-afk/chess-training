@@ -132,7 +132,7 @@ class WebUpdater(private val context: Context) {
          * Erhöhen, wenn neue Web-Inhalte eine neuere APK brauchen; der Build schreibt
          * den Wert als minNative in web.json.
          */
-        const val NATIVE_API = 3 // 3: COOP/COEP (Mehrkern-Engine), starke Engine, Datei-Dialoge
+        const val NATIVE_API = 4 // 3: COOP/COEP, starke Engine, Datei-Dialoge · 4: starke Engine als Einkern-Variante
 
         /** Vergleicht Versionen wie "2.10.0" > "2.9.3". */
         fun isNewer(a: String, b: String): Boolean {

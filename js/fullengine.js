@@ -6,17 +6,27 @@ import { canMultiThread, setFullEngineReady } from './engine.js';
 
 export const FULL_CACHE = 'engine-full-19'; // gleich wie in sw.js
 export const FULL_SIZE_MB = 95;
-const FILES = [
-  { path: 'engine-full/stockfish-19.js', size: 33326, sha256: '623ee70a10d6dc202375127b49e2e1822635f9ab07693ae7be28e50a787f6218', type: 'text/javascript' },
-  { path: 'engine-full/stockfish-19.wasm', size: 99076105, sha256: 'a599d78d72e0722d8895be84aca8b492d12e8bba3cdfcbcbc4a64017888c6667', type: 'application/wasm' },
-];
+// Zwei Varianten: Mehrkern (braucht cross-origin isolation, z. B. Webseite über den Schachtrainer-Server)
+// und Einkern (läuft überall, z. B. in der Android-App – deren WebView kennt kein SharedArrayBuffer).
+const VARIANTS = {
+  mt: [
+    { path: 'engine-full/stockfish-19.js', size: 33326, sha256: '623ee70a10d6dc202375127b49e2e1822635f9ab07693ae7be28e50a787f6218', type: 'text/javascript' },
+    { path: 'engine-full/stockfish-19.wasm', size: 99076105, sha256: 'a599d78d72e0722d8895be84aca8b492d12e8bba3cdfcbcbc4a64017888c6667', type: 'application/wasm' },
+  ],
+  single: [
+    { path: 'engine-full/stockfish-19-single.js', size: 28130, sha256: '8071dee87312f74805a859de933e1a1ef465579ab1a51fbd597388cdce9d444d', type: 'text/javascript' },
+    { path: 'engine-full/stockfish-19-single.wasm', size: 99169054, sha256: '991bede2f253ebb08ff01fcc48270f4b9c8e66b12d5bd5f8d6f52eb3e3b3a740', type: 'application/wasm' },
+  ],
+};
+/** Variante für dieses Gerät. */
+export const fullVariant = () => (canMultiThread() ? 'mt' : 'single');
+const files = () => VARIANTS[fullVariant()];
 const app = () => window.AndroidApp;
 const isApp = () => location.hostname === 'appassets.androidplatform.net';
 
 /** Kann die starke Engine auf diesem Gerät genutzt werden? Gibt einen Grund zurück, falls nicht. */
 export function fullEngineSupport() {
-  if (!canMultiThread()) return { ok: false, why: isApp() ? 'Dafür ist die neueste App-Version (APK) nötig.' : 'Die Seite muss über den Schachtrainer-Server (mit HTTPS) geöffnet werden.' };
-  if (isApp()) return app()?.downloadEngineFull ? { ok: true } : { ok: false, why: 'Dafür ist die neueste App-Version (APK) nötig.' };
+  if (isApp()) return app()?.engineFullVariants ? { ok: true } : { ok: false, why: 'Dafür ist die neueste App-Version (APK) nötig – bitte unter „Nach Updates suchen“ installieren.' };
   if (!('caches' in self) || !navigator.serviceWorker?.controller) return { ok: false, why: 'Offline-Speicher ist hier nicht verfügbar (Seite neu laden).' };
   return { ok: true };
 }
@@ -24,14 +34,14 @@ export function fullEngineSupport() {
 /** Status: 'ready' | 'none' | 'downloading' (mit progress 0..1). */
 export async function fullEngineStatus() {
   if (isApp()) {
-    const s = String(app()?.engineFullStatus?.() || 'none');
+    const s = String(app()?.engineFullStatus?.(fullVariant()) || 'none');
     if (s.startsWith('downloading')) return { state: 'downloading', progress: (+s.split(':')[1] || 0) / 100 };
     if (s.startsWith('error')) return { state: 'none', error: s.slice(6) };
     return { state: s === 'ready' ? 'ready' : 'none' };
   }
   if (!('caches' in self)) return { state: 'none' };
   const c = await caches.open(FULL_CACHE);
-  const all = await Promise.all(FILES.map((f) => c.match(f.path)));
+  const all = await Promise.all(files().map((f) => c.match(f.path)));
   return { state: all.every(Boolean) ? 'ready' : 'none' };
 }
 
@@ -45,7 +55,7 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 /** Lädt die starke Engine. onProgress(0..1). */
 export async function downloadFullEngine(onProgress = () => {}) {
   if (isApp()) {
-    app().downloadEngineFull();
+    app().downloadEngineFull(fullVariant());
     // Der native Teil lädt im Hintergrund; Fortschritt abfragen
     for (;;) {
       await new Promise((r) => setTimeout(r, 500));
@@ -55,12 +65,13 @@ export async function downloadFullEngine(onProgress = () => {}) {
       onProgress(s.progress || 0);
     }
   } else {
+    const FILES = files();
     const total = FILES.reduce((a, f) => a + f.size, 0);
     let done = 0;
     const cache = await caches.open(FULL_CACHE);
     for (const f of FILES) {
       const res = await fetch(f.path, { cache: 'no-store' });
-      if (!res.ok) throw new Error(res.status === 404 ? 'Der Server bietet die starke Engine nicht an.' : `Download fehlgeschlagen (${res.status})`);
+      if (!res.ok) throw new Error(res.status === 404 ? (fullVariant() === 'single' ? 'Der Server bietet hier nur die Mehrkern-Variante an – bitte die Seite direkt über den Schachtrainer-Server öffnen.' : 'Der Server bietet die starke Engine nicht an (Container aktualisieren).') : `Download fehlgeschlagen (${res.status})`);
       const reader = res.body.getReader();
       const chunks = [];
       for (;;) {
@@ -79,7 +90,7 @@ export async function downloadFullEngine(onProgress = () => {}) {
 }
 
 export async function removeFullEngine() {
-  if (isApp()) app()?.deleteEngineFull?.();
+  if (isApp()) app()?.deleteEngineFull?.(fullVariant());
   else if ('caches' in self) await caches.delete(FULL_CACHE);
   setFullEngineReady(false);
 }
