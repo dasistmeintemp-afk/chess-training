@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.11.0';
+export const APP_VERSION = '2.11.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.11.1',
+    date: '2026-12-10',
+    items: [
+      'Fast doppelt so viele Puzzles: jetzt über 2500 Aufgaben aus Turnierpartien (Elo 2200+), alle mit Stockfish geprüft und neu nach Schwierigkeit bewertet – dein bisheriger Fortschritt bleibt erhalten',
+    ],
+  },
   {
     version: '2.11.0',
     date: '2026-12-10',
