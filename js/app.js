@@ -1,6 +1,6 @@
 // Einstieg: Hash-Router mit Seitenübergängen, Tab-Leiste, Service Worker.
 import { renderHome, renderGames, renderStats, renderSettings, renderTraining } from './views/misc.js';
-import { renderSetup, renderGame } from './views/play.js';
+import { renderSetup, renderGame, shownGame } from './views/play.js';
 import { renderReview } from './views/review.js';
 import { renderPuzzles } from './views/puzzles.js';
 import { renderMistakes, dueMistakes } from './views/mistakes.js';
@@ -23,7 +23,7 @@ import { renderOnline, renderOnlineGame } from './views/online.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast } from './ui.js';
-import { initStorage } from './storage.js';
+import { initStorage, store } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
 import { setupSync } from './sync.js';
 import { dueReviews } from './puzzlereview.js';
@@ -184,6 +184,12 @@ setupUpdates();
 // (nicht mitten in einer Partie oder Aufgabe)
 setupSync(() => {
   const r = location.hash.replace(/^#\/?/, '').split('/')[0];
+  if (r === 'game') {
+    // laufende Partie wurde auf einem anderen Gerät weitergespielt -> neu laden
+    const cur = store.currentGame();
+    if (cur && !cur.result && (cur.id !== shownGame.id || cur.moves.length !== shownGame.n)) render();
+    return;
+  }
   if (['', 'stats', 'train', 'program', 'path', 'lessons', 'games', 'settings', 'traps', 'repertoire', 'mistakes', 'openings', 'endgames'].includes(r)) render();
 });
 // Online-Partien: Herausforderungen und „Du bist am Zug“ im Hintergrund beobachten

@@ -165,11 +165,23 @@ export function renderTraining(root) {
         tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Partieanalysen'))));
 }
 
+const GAME_KIND = (g) => (g.imported ? 'import' : g.online || String(g.botId || '').startsWith('online:') ? 'online' : 'bot');
+const GAME_FILTERS = [['all', 'Alle'], ['bot', 'Computer'], ['online', 'Online'], ['import', 'Importiert']];
 export function renderGames(root) {
   const list = h('div', { class: 'list' });
+  let filter = store.settings().gamesFilter || 'all';
+  const filterEl = h('div', { class: 'seg games-filter' });
   const draw = () => {
     list.replaceChildren();
-    const games = store.games();
+    const all = store.games();
+    const counts = { all: all.length };
+    for (const g of all) counts[GAME_KIND(g)] = (counts[GAME_KIND(g)] || 0) + 1;
+    if (filter !== 'all' && !counts[filter]) filter = 'all';
+    filterEl.replaceChildren(...GAME_FILTERS.filter(([k]) => k === 'all' || counts[k]).map(([k, l]) => h('button', {
+      class: k === filter ? 'active' : '', onclick: () => { filter = k; store.saveSettings({ ...store.settings(), gamesFilter: k }); draw(); },
+    }, l, h('span', { class: 'muted small' }, ` ${counts[k] || 0}`))));
+    filterEl.hidden = Object.keys(counts).length <= 2; // nur eine Art -> kein Filter nötig
+    const games = filter === 'all' ? all : all.filter((g) => GAME_KIND(g) === filter);
     if (!games.length) list.append(h('div', { class: 'card center' }, h('p', { class: 'muted' }, 'Noch keine Partien.'), h('a', { class: 'btn primary', href: '#/play' }, 'Partie spielen')));
     for (const g of games) {
       const bot = getBot(g.botId);
@@ -180,7 +192,7 @@ export function renderGames(root) {
       const acc = g.analysis?.accuracy?.[g.userColor];
       list.append(h('div', { class: 'list-item' }, lead,
         h('a', { href: `#/review/${g.id}`, class: 'grow' },
-          h('div', {}, h('b', {}, g.imported ? 'Importierte Partie' : `vs. ${bot.name} (${bot.elo})`), g.help ? h('span', { class: 'muted small' }, ' · Coach') : ''),
+          h('div', {}, h('b', {}, g.imported ? 'Importierte Partie' : `vs. ${bot.name} (${bot.elo})`), g.help ? h('span', { class: 'muted small' }, ' · Coach') : '', GAME_KIND(g) === 'online' ? h('span', { class: 'muted small' }, ' · Online') : ''),
           h('div', { class: 'muted small' }, `${fmtDate(g.startedAt)} · ${COLOR_NAME[g.userColor]} · ${Math.ceil(g.moves.length / 2)} Züge${g.reason ? ' · ' + g.reason : ''}`),
           h('div', { class: 'muted small' }, g.opening || '', g.ratingChange != null ? h('span', { class: 'rc ' + (g.ratingChange >= 0 ? 'up' : 'down') }, ` · ${g.ratingChange >= 0 ? '+' : ''}${g.ratingChange} Elo`) : null)),
         acc != null ? h('b', { style: { color: accColor(acc) } }, acc.toFixed(0) + '%') : h('span', { class: 'muted small' }, 'neu'),
@@ -191,7 +203,7 @@ export function renderGames(root) {
     }
   };
   draw();
-  root.append(header('Meine Partien', { back: '#/train' }), h('main', { class: 'page' }, list));
+  root.append(header('Meine Partien', { back: '#/train' }), h('main', { class: 'page' }, filterEl, list));
 }
 
 /** Einfaches Liniendiagramm (eine Reihe) mit Tooltip pro Punkt. */
@@ -429,9 +441,11 @@ export function renderSettings(root) {
               b.disabled = false;
             },
           }, icon('refresh', 16), 'Nach Updates suchen'))),
-      h('section', { class: 'card small muted' },
-        h('p', {}, 'Engine: Stockfish 19 (lite, WebAssembly) – GPLv3. Figuren: cburnett (CC BY-SA 3.0 / GPLv2+). Brett: chessground (GPLv3). Regeln: chess.js (BSD-2).'),
-        h('p', {}, 'Die App funktioniert vollständig offline.'))));
+      h('section', { class: 'card small muted licenses' },
+        h('h3', {}, 'Lizenzen & Dank'),
+        h('p', {}, 'Engine: Stockfish 19 (WebAssembly-Version von stockfish.js) – GPLv3. Brett: chessground von Lichess (GPLv3), Figuren „cburnett“ (CC BY-SA 3.0 / GPLv2+). Regeln: chess.js (BSD-2). QR-Codes: qrcode-generator (MIT).'),
+        h('p', {}, 'Puzzles, Eröffnungs-Explorer und Beispielpartien stammen aus Turnierpartien der Lichess-Broadcast-Datenbank (database.lichess.org, CC0). Vielen Dank an Lichess, das diese Daten frei zur Verfügung stellt.'),
+        h('p', {}, 'Der Schachtrainer selbst steht unter der GPL-3.0-or-later. Die App funktioniert vollständig offline; online geht nur, was du einschaltest (Synchronisierung, Online-Partien).'))));
 }
 
 function exportData() {

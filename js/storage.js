@@ -206,7 +206,7 @@ export const store = {
   },
 
   currentGame() { const g = load('current', null); return plainObj(g) && Array.isArray(g.moves) ? g : null; },
-  saveCurrentGame(g) { save('current', g); },
+  saveCurrentGame(g) { save('current', { ...g, savedAt: Date.now() }); },
   clearCurrentGame() { localStorage.removeItem(PREFIX + 'current'); },
 
   /** Backup als JSON-Text (inkl. aller Partien). */

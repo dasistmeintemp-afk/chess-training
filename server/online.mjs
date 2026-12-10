@@ -9,6 +9,8 @@
 //   GET  /api/online/game/<id>?rev=N             -> Partie (wartet bis zu 25 s auf eine neue Version)
 //   POST /api/online/game/<id>/accept|decline|cancel|resign|abort
 //   POST /api/online/game/<id>/move { uci, ply } · POST /api/online/game/<id>/draw { action: 'offer'|'accept'|'decline' }
+//   POST /api/online/game/<id>/takeback { action: 'offer'|'accept'|'decline' }   (nur ungewertete Partien)
+//   POST /api/online/game/<id>/rematch          -> neue Herausforderung (Farben getauscht) oder Annahme der Gegen-Revanche
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -99,12 +101,12 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
   }
   function finish(g, result, reason, now = Date.now()) {
     if (g.tc.mode === 'live' && g.status === 'active') g.clock = clocks(g, now);
-    g.status = 'finished'; g.result = result; g.reason = reason; g.ended = now; g.drawOffer = null;
+    g.status = 'finished'; g.result = result; g.reason = reason; g.ended = now; g.drawOffer = null; g.takebackOffer = null;
     rate(g);
     save(g);
   }
   function abort(g, reason = 'abgebrochen') {
-    g.status = 'aborted'; g.reason = reason; g.ended = Date.now(); g.drawOffer = null;
+    g.status = 'aborted'; g.reason = reason; g.ended = Date.now(); g.drawOffer = null; g.takebackOffer = null;
     save(g);
   }
   /** Zeit abgelaufen? (Uhr oder Fernschach-Frist) */
@@ -132,10 +134,22 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
       white: side(g.white, g.names?.w, 'w'), black: side(g.black, g.names?.b, 'b'),
       tc: g.tc, rated: g.rated, moves: g.moves, sans: g.sans, times: g.times, turn: turn(g),
       clock: clocks(g, now), serverNow: now, lastMoveAt: g.lastMoveAt, deadline: g.deadline || null, expires: g.expires || null,
-      drawOffer: g.drawOffer || null, result: g.result || null, reason: g.reason || null,
+      drawOffer: g.drawOffer || null, takebackOffer: g.takebackOffer || null, rematch: g.rematch || null, rematchOf: g.rematchOf || null, result: g.result || null, reason: g.reason || null,
       ratings: g.ratings || null, ratingChange: g.ratingChange || null,
       created: g.created, started: g.started || null, ended: g.ended || null,
     };
+  }
+  /** Bilanz von a gegen b (gewonnen, remis, verloren) */
+  function record(a, b) {
+    const r = { w: 0, d: 0, l: 0 };
+    if (a === b) return r;
+    for (const g of games.values()) {
+      if (g.status !== 'finished' || !g.result) continue;
+      const ca = colorOf(g, a);
+      if (!ca || colorOf(g, b) !== other(ca)) continue;
+      if (g.result === '1/2-1/2') r.d++; else if ((g.result === '1-0') === (ca === 'w')) r.w++; else r.l++;
+    }
+    return r;
   }
   const involved = (uid) => [...games.values()].filter((g) => g.white === uid || g.black === uid);
   function list(uid) {
@@ -155,6 +169,28 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
     set.add(fire); map.set(key, set);
     const timer = setTimeout(fire, LONG_POLL_MS);
     res.on('close', () => { if (!done) { done = true; clearTimeout(timer); set.delete(fire); } });
+  }
+
+  function newChallenge(from, to, color, tc, rated, extra = {}) {
+    const now = Date.now();
+    const g = {
+      id: randomBytes(8).toString('hex'), rev: 0, status: 'challenge', createdBy: from, created: now,
+      white: color === 'w' ? from : to, black: color === 'w' ? to : from,
+      tc, rated, moves: [], sans: [], times: [], drawOffer: null,
+      expires: now + (tc.mode === 'live' ? LIVE_CHALLENGE_MS : CORR_CHALLENGE_MS), ...extra,
+    };
+    g.names = { w: nameOf(g.white), b: nameOf(g.black) };
+    games.set(g.id, g);
+    save(g);
+    return g;
+  }
+  function startGame(g, now = Date.now()) {
+    g.status = 'active'; g.started = now; g.lastMoveAt = now;
+    g.ratings = { w: ratingOf(userById(g.white)), b: ratingOf(userById(g.black)) };
+    g.names = { w: nameOf(g.white), b: nameOf(g.black) };
+    if (g.tc.mode === 'live') g.clock = { w: g.tc.base, b: g.tc.base };
+    else g.deadline = now + g.tc.days * 86400000;
+    delete g.expires;
   }
 
   function validTc(tc) {
@@ -182,7 +218,7 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
       const now = Date.now();
       send(res, 200, getAccounts().users.map((u) => ({
         id: u.id, displayName: u.displayName || u.name, rating: ratingOf(u), games: u.onlineGames || 0,
-        online: now - (lastSeen.get(u.id) || 0) < ONLINE_MS, me: u.id === user.id,
+        online: now - (lastSeen.get(u.id) || 0) < ONLINE_MS, me: u.id === user.id, record: record(user.id, u.id),
       })));
       return true;
     }
@@ -206,22 +242,12 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
       const open = involved(user.id).filter((g) => g.status === 'challenge' || g.status === 'active').length;
       if (open >= MAX_OPEN) return send(res, 429, { error: `Höchstens ${MAX_OPEN} offene Partien gleichzeitig.` }), true;
       const color = b.color === 'w' || b.color === 'b' ? b.color : randomBytes(1)[0] % 2 ? 'w' : 'b';
-      const now = Date.now();
-      const g = {
-        id: randomBytes(8).toString('hex'), rev: 0, status: 'challenge', createdBy: user.id, created: now,
-        white: color === 'w' ? user.id : opp.id, black: color === 'w' ? opp.id : user.id,
-        colorChoice: b.color === 'w' || b.color === 'b' ? b.color : 'random',
-        tc, rated: b.rated !== false, moves: [], sans: [], times: [], drawOffer: null,
-        expires: now + (tc.mode === 'live' ? LIVE_CHALLENGE_MS : CORR_CHALLENGE_MS),
-      };
-      g.names = { w: nameOf(g.white), b: nameOf(g.black) };
-      games.set(g.id, g);
-      save(g);
+      const g = newChallenge(user.id, opp.id, color, tc, b.rated !== false);
       send(res, 200, view(g, user.id));
       return true;
     }
 
-    const m = /^\/api\/online\/game\/([0-9a-f]{16})(?:\/(accept|decline|cancel|move|resign|draw|abort))?$/.exec(path);
+    const m = /^\/api\/online\/game\/([0-9a-f]{16})(?:\/(accept|decline|cancel|move|resign|draw|abort|takeback|rematch))?$/.exec(path);
     if (!m) { send(res, 404, { error: 'Unbekannt' }); return true; }
     const g = games.get(m[1]);
     const me = g && colorOf(g, user.id);
@@ -248,16 +274,27 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
       if (g.status !== 'challenge') return fail(409, 'Die Herausforderung ist nicht mehr offen.');
       const creator = g.createdBy === user.id;
       if (action === 'cancel' ? !creator : creator) return fail(403, action === 'cancel' ? 'Nur wer herausfordert, kann zurückziehen.' : 'Die eigene Herausforderung kann man nicht annehmen.');
-      if (action === 'accept') {
-        g.status = 'active'; g.started = now; g.lastMoveAt = now;
-        g.ratings = { w: ratingOf(userById(g.white)), b: ratingOf(userById(g.black)) };
-        g.names = { w: nameOf(g.white), b: nameOf(g.black) };
-        if (g.tc.mode === 'live') g.clock = { w: g.tc.base, b: g.tc.base };
-        else g.deadline = now + g.tc.days * 86400000;
-        delete g.expires;
-      } else { g.status = action === 'decline' ? 'declined' : 'cancelled'; g.ended = now; }
+      if (action === 'accept') startGame(g, now);
+      else { g.status = action === 'decline' ? 'declined' : 'cancelled'; g.ended = now; }
       save(g);
       return ok();
+    }
+
+    if (action === 'rematch') {
+      if (g.status !== 'finished' && g.status !== 'aborted') return fail(409, 'Revanche erst nach dem Ende der Partie.');
+      const oppId = me === 'w' ? g.black : g.white;
+      if (!userById(oppId)) return fail(404, 'Den Gegner gibt es nicht mehr.');
+      const prev = g.rematch && games.get(g.rematch);
+      if (prev && prev.status === 'challenge') {
+        if (prev.createdBy === user.id) return fail(409, 'Revanche ist schon angeboten.');
+        startGame(prev, now); save(prev); // Gegner hat schon Revanche angeboten -> annehmen
+        send(res, 200, view(prev, user.id)); return true;
+      }
+      if (prev && prev.status === 'active') { send(res, 200, view(prev, user.id)); return true; }
+      const r = newChallenge(user.id, oppId, other(me), g.tc, g.rated, { rematchOf: g.id });
+      g.rematch = r.id; save(g);
+      send(res, 200, view(r, user.id));
+      return true;
     }
 
     if (g.status !== 'active') return fail(409, 'Die Partie ist schon beendet.');
@@ -282,6 +319,7 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
       g.times.push(elapsed);
       g.lastMoveAt = now;
       if (g.drawOffer && g.drawOffer !== me) g.drawOffer = null; // ziehen lehnt ein Remisangebot ab
+      g.takebackOffer = null;
       if (g.tc.mode === 'corr') g.deadline = now + g.tc.days * 86400000;
       if (chess.isCheckmate()) { finish(g, me === 'w' ? '1-0' : '0-1', 'Matt', now); return ok(); }
       const draw = chess.isStalemate() ? 'Patt' : chess.isInsufficientMaterial() ? 'Material' : chess.isThreefoldRepetition() ? 'Wiederholung' : chess.isDrawByFiftyMoves() ? '50 Züge' : null;
@@ -298,6 +336,32 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
       if (g.moves.length >= 2) return fail(409, 'Nach dem ersten Zugpaar kann man nicht mehr abbrechen – nur aufgeben.');
       abort(g);
       return ok();
+    }
+    if (action === 'takeback') {
+      if (g.rated) return fail(409, 'Zurücknehmen gibt es nur in ungewerteten Partien.');
+      const a = b.action;
+      const mine = g.moves.filter((_, i) => (i % 2 === 0 ? 'w' : 'b') === me).length;
+      if (a === 'offer') {
+        if (!mine) return fail(409, 'Du hast noch keinen Zug gemacht.');
+        g.takebackOffer = me; save(g); return ok();
+      }
+      if (a === 'accept') {
+        const by = g.takebackOffer;
+        if (by !== other(me)) return fail(409, 'Es liegt keine Bitte um Zurücknahme vor.');
+        // bis vor den letzten Zug des Bittenden zurück (1 oder 2 Halbzüge)
+        const n = turn(g) === by ? 2 : 1;
+        if (g.moves.length < n) return fail(409, 'Nichts zum Zurücknehmen.');
+        if (clockRuns(g)) g.clock = clocks(g, now); // verbrauchte Zeit des Spielers am Zug bleiben abgezogen
+        g.moves.splice(-n); g.sans.splice(-n); g.times.splice(-n);
+        g.takebackOffer = null; g.drawOffer = null; g.lastMoveAt = now;
+        if (g.tc.mode === 'corr') g.deadline = now + g.tc.days * 86400000;
+        save(g); return ok();
+      }
+      if (a === 'decline') {
+        if (g.takebackOffer !== other(me)) return fail(409, 'Es liegt keine Bitte um Zurücknahme vor.');
+        g.takebackOffer = null; save(g); return ok();
+      }
+      return fail(400, 'Unbekannte Aktion.');
     }
     if (action === 'draw') {
       const a = b.action;

@@ -18,6 +18,7 @@ const BOARDS = {
   streak: { label: 'Serie', value: (r) => r.streak, show: (r) => `${r.streak} ${r.streak === 1 ? 'Tag' : 'Tage'}`, sub: () => 'Tage in Folge trainiert' },
   week: { label: 'Diese Woche', value: (r) => r.weekPuzzles, show: (r) => `${r.weekPuzzles}`, sub: () => 'Puzzles seit Montag' },
   elo: { label: 'Elo', value: (r) => (r.elo == null ? -1 : r.elo), show: (r) => (r.elo == null ? '–' : `${r.elo}`), sub: (r) => (r.eloGames ? `${r.eloGames} gewertete Partien` : 'noch keine gewertete Partie') },
+  online: { label: 'Online', value: (r) => (r.onlineRating == null ? -1 : r.onlineRating), show: (r) => (r.onlineRating == null ? '–' : `${r.onlineRating}`), sub: (r) => (r.onlineGames ? `${r.onlineGames} gewertete Online-Partien` : 'noch keine Online-Partie') },
   woodpecker: { label: 'Woodpecker', value: (r) => (r.woodpeckerBest ? -r.woodpeckerBest / Math.max(1, r.woodpeckerSize) : -Infinity), show: (r) => (r.woodpeckerBest ? fmtDur(r.woodpeckerBest / Math.max(1, r.woodpeckerSize)) : '–'), sub: (r) => (r.woodpeckerBest ? `pro Puzzle (bester Durchgang, ${r.woodpeckerSize} Puzzles)` : 'noch kein Durchgang') },
 };
 

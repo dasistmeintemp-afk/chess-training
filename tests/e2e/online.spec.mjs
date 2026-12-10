@@ -104,3 +104,54 @@ test('Fernschach: Remis anbieten und annehmen', async ({ request, browser, baseU
   expect(c.errors).toEqual([]);
   expect(d.errors).toEqual([]);
 });
+
+test('Vorzug, Zurücknehmen (ungewertet) und Revanche', async ({ request, browser, baseURL }) => {
+  const e = await account(request, browser, baseURL, `Emil-${suffix}`);
+  const f = await account(request, browser, baseURL, `Fritz-${suffix}`);
+  await f.goto('/#/online');
+  await e.goto('/#/online');
+  await e.locator('.player-row', { hasText: `Fritz-${suffix}` }).click();
+  await e.locator('.modal .tc-btn', { hasText: '15 | 10' }).click();
+  await e.locator('.modal .seg button', { hasText: 'Weiß' }).click();
+  await e.locator('.modal input[type=checkbox]').uncheck();
+  await e.locator('.modal .btn.primary').click();
+  await f.locator('.online-row.attention').getByRole('button', { name: 'Annehmen' }).click({ timeout: 15000 });
+  await e.locator('a.online-row', { hasText: `Fritz-${suffix}` }).click({ timeout: 15000 });
+  await settle(e); await settle(f);
+  await playMove(e, 'e2e4');
+  await expect(f.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 });
+  await playMove(f, 'e7e5');
+  await expect(e.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 });
+  await playMove(e, 'g1f3');
+  // Fritz gibt einen Vorzug ein, während Emil überlegt … (erst Emil am Zug lassen)
+  await expect(f.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 });
+  await playMove(f, 'b8c6');
+  await expect(e.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 });
+  await playMove(f, 'g8f6'); // Vorzug
+  await playMove(e, 'f1c4');
+  await expect(e.locator('.movelist')).toContainText('Sf6', { timeout: 10000 }); // Vorzug automatisch gespielt
+  // Emil bittet um Zurücknahme seines letzten Zugs (Fritz hat schon geantwortet -> zwei Halbzüge)
+  await e.getByRole('button', { name: 'Zurück' }).click();
+  await expect(f.locator('.online-offer')).toContainText('möchte den letzten Zug zurücknehmen', { timeout: 10000 });
+  await f.locator('.offer-row.takeback').getByRole('button', { name: 'Annehmen' }).click();
+  await expect(e.locator('.movelist')).not.toContainText('Lc4', { timeout: 10000 });
+  await expect(e.locator('.movelist')).toContainText('Sc6');
+  await expect(e.locator('.status')).toContainText('Du bist am Zug');
+  // Aufgeben, dann Revanche mit getauschten Farben
+  await f.getByRole('button', { name: 'Aufgeben' }).click();
+  await f.locator('.modal .btn.danger').click();
+  await expect(e.locator('.modal')).toContainText('Gewonnen!', { timeout: 10000 });
+  await e.locator('.modal button', { hasText: 'Revanche' }).click();
+  await expect(e).toHaveURL(/#\/online\/[0-9a-f]{16}$/);
+  await expect(e.locator('.online-offer')).toContainText('Herausforderung gesendet');
+  await f.locator('.modal button', { hasText: 'Schließen' }).click();
+  await expect(f.locator('.offer-row.rematch')).toContainText(`Emil-${suffix} möchte eine Revanche`, { timeout: 15000 });
+  await f.locator('.offer-row.rematch').getByRole('button', { name: 'Annehmen' }).click();
+  await expect(f.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 }); // Fritz jetzt Weiß
+  await expect(e.locator('.status')).toContainText(`Fritz-${suffix} ist am Zug`, { timeout: 10000 });
+  // Lobby zeigt die Bilanz
+  await f.goto('/#/online');
+  await expect(f.locator('.player-row', { hasText: `Emil-${suffix}` })).toContainText('Bilanz 0 : 1');
+  expect(e.errors).toEqual([]);
+  expect(f.errors).toEqual([]);
+});

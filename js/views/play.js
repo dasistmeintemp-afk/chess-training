@@ -149,6 +149,8 @@ export function renderSetup(root) {
 }
 
 // ---------------- Laufende Partie ----------------
+/** Gerade angezeigte Partie (damit eine auf einem anderen Gerät weitergespielte Partie neu geladen wird) */
+export const shownGame = { id: null, n: 0 };
 export function renderGame(root) {
   const game = store.currentGame();
   if (!game) { location.hash = '#/play'; return () => {}; }
@@ -286,6 +288,7 @@ export function renderGame(root) {
   }
 
   function redraw(shapes) {
+    shownGame.id = game.id; shownGame.n = game.moves.length;
     const c = chess();
     const last = game.moves.length ? [game.moves.at(-1).slice(0, 2), game.moves.at(-1).slice(2, 4)] : null;
     board.set(c, { lastMove: last, interactive: game.result || thinking ? null : userColor, shapes: shapes || [...(candCollecting(c) ? cand.list.map((u) => arrow(u, 'blue')) : []), ...(hintState && hintState.fen === c.fen() && hintLevel > 0 && !candCollecting(c) ? hintState.shapes || [] : []), ...(showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? [arrow(threatInfo.uci, 'red')] : [])] });

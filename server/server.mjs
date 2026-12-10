@@ -230,8 +230,8 @@ async function api(req, res, path) {
     const today = DAY_RE.test(q.get('today') || '') ? q.get('today') : null;
     const week = DAY_RE.test(q.get('week') || '') ? q.get('week') : null;
     const yesterday = today ? new Date(Date.parse(`${today}T12:00:00Z`) - 86400000).toISOString().slice(0, 10) : null;
-    const rows = accounts.users.filter((u) => u.showInRanking !== false && u.summary).map((u) => {
-      const sm = u.summary;
+    const rows = accounts.users.filter((u) => u.showInRanking !== false && (u.summary || u.onlineGames)).map((u) => {
+      const sm = u.summary || cleanSummary({});
       // Serie verfällt, wenn zuletzt vor gestern trainiert wurde; Wochenwert nur für die laufende Woche
       const streakAlive = !today || (sm.lastActiveDay && sm.lastActiveDay >= yesterday);
       return {
@@ -239,6 +239,7 @@ async function api(req, res, path) {
         puzzleRating: sm.puzzleRating, puzzlesSolved: sm.puzzlesSolved, streak: streakAlive ? sm.streak : 0,
         weekPuzzles: !week || sm.week === week ? sm.weekPuzzles : 0, elo: sm.eloGames ? sm.elo : null, eloGames: sm.eloGames,
         woodpeckerBest: sm.woodpeckerBest || null, woodpeckerSize: sm.woodpeckerSize || null, lessonsDone: sm.lessonsDone,
+        onlineRating: u.onlineGames ? u.onlineRating : null, onlineGames: u.onlineGames || 0,
       };
     });
     return send(res, 200, rows);

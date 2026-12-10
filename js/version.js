@@ -1,8 +1,21 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.10.0';
+export const APP_VERSION = '2.11.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.11.0',
+    date: '2026-12-10',
+    items: [
+      'Online: Revanche mit einem Tipp (Farben getauscht) – nach der Partie oder direkt im Ergebnis-Fenster',
+      'Online: Vorzüge bei Partien mit Uhr – den nächsten Zug schon eingeben, während der Gegner überlegt',
+      'Online: in ungewerteten Partien um Zurücknahme bitten; der Gegner kann zustimmen oder ablehnen',
+      'Online: Bilanz gegeneinander in der Spielerliste und eigene Tafel „Online“ in der Rangliste',
+      'Laufende Partie gegen den Computer wird synchronisiert: am Handy anfangen, am PC weiterspielen',
+      'Meine Partien: Filter Computer / Online / Importiert',
+      'Lizenzen & Dank in den Einstellungen ergänzt (u. a. Lichess-Broadcast-Datenbank)',
+    ],
+  },
   {
     version: '2.10.0',
     date: '2026-12-10',

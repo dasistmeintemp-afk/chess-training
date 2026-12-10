@@ -16,6 +16,8 @@ const FILE = process.argv[2];
 const WID = +(process.argv[3] || 0);
 const WN = +(process.argv[4] || 1);
 const MIN_ELO = +(process.env.MIN_ELO || 2200);
+// START=N: die ersten N Partien überspringen (abgebrochenen Lauf fortsetzen)
+const START = +(process.env.START || 0);
 // MATE_ONLY=1: nur Stellungen, in denen ein Zug ein Matt zuließ (eigene Ausgabedatei)
 const MATE_ONLY = process.env.MATE_ONLY === '1';
 const MARK = MATE_ONLY ? /Checkmate is now unavoidable/ : /Blunder\.|Mistake\.|Checkmate is now unavoidable/;
@@ -58,7 +60,7 @@ function parseGame(headers, movetext) {
 }
 
 async function handle(h, movetext, idx) {
-  if (idx % WN !== WID) return;
+  if (idx % WN !== WID || idx < START) return;
   if ((h.Variant || 'Standard') !== 'Standard' || h.FEN) return;
   const we = +h.WhiteElo || 0, be = +h.BlackElo || 0;
   if (Math.min(we, be) < MIN_ELO) return;

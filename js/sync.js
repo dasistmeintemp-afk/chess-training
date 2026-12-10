@@ -10,7 +10,8 @@ const PREFIX = 'sct.';
 const STATE_KEY = 'sct.sync';
 const BASE_KEY = 'sct.syncbase';
 // Gerätebezogen, wird nicht synchronisiert
-const EXCLUDE = new Set([STATE_KEY, BASE_KEY, 'sct.seenVersion', 'sct.current', 'sct.settings', 'sct.games', 'sct.board']);
+// (die laufende Partie 'sct.current' wird mitgenommen: am Handy anfangen, am PC weiterspielen)
+const EXCLUDE = new Set([STATE_KEY, BASE_KEY, 'sct.seenVersion', 'sct.settings', 'sct.games', 'sct.board']);
 
 // ---------- Zustand ----------
 const isApp = () => location.hostname === 'appassets.androidplatform.net';
@@ -118,6 +119,8 @@ const MERGERS = {
   },
   // Tagesaktivität: je Tag und Art das Maximum (nie doppelt zählen)
   'sct.activity': (l, r) => deepMerge(l, r),
+  // Laufende Partie: die zuletzt gespeicherte gewinnt (auf beiden Geräten weitergespielt)
+  'sct.current': (l, r) => ((l?.savedAt || 0) >= (r?.savedAt || 0) ? l : r),
   'sct.deleted': (l, r) => [...new Set([...(l || []), ...(r || [])])].slice(-5000),
 };
 

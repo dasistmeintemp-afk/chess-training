@@ -38,6 +38,12 @@ const fmtLeft = (ms) => {
 };
 const oppAvatar = (name, small = true) => avatar({ id: 'online', online: true, emoji: (name || '?').slice(0, 1).toUpperCase() }, small);
 const resultFor = (g) => (g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (g.you === 'w') ? 'won' : 'lost');
+/** Bilanz gegen jemanden: „Bilanz 3 : 2“ (Remis zählen halb) */
+const recordText = (r) => {
+  if (!r || !(r.w + r.d + r.l)) return '';
+  const half = (n) => (n % 1 ? `${Math.floor(n) || ''}½` : `${n}`);
+  return ` · Bilanz ${half(r.w + r.d / 2)} : ${half(r.l + r.d / 2)}`;
+};
 const notLoggedIn = () => h('section', { class: 'card' },
   h('h3', {}, icon('globe', 18), 'Online spielen'),
   h('p', { class: 'muted small' }, 'Online spielst du gegen alle, die ein Konto auf deinem Schachtrainer-Server haben – mit Uhr oder als Fernschach. Melde dich dafür unter Einstellungen → Synchronisierung an.'),
@@ -111,7 +117,7 @@ export function renderOnline(root) {
       ...(others.length ? others.map((p) => h('button', { class: 'list-item online-row player-row', onclick: () => challengeDialog(p) },
         oppAvatar(p.displayName),
         h('div', { class: 'grow' }, h('b', {}, p.displayName, p.online ? h('span', { class: 'online-dot', title: 'online' }) : null),
-          h('div', { class: 'muted small' }, `Wertung ${p.rating}${p.online ? ' · gerade online' : ''}`)),
+          h('div', { class: 'muted small' }, `Wertung ${p.rating}${p.online ? ' · gerade online' : ''}`, recordText(p.record))),
         h('span', { class: 'btn small primary' }, 'Herausfordern')))
         : [h('p', { class: 'muted small' }, 'Noch niemand sonst auf dem Server. Lade deine Familie unter Einstellungen → Verwaltung ein.')]));
   };
@@ -221,6 +227,11 @@ export function renderOnlineGame(root, id) {
     const last = g.moves.length ? [g.moves.at(-1).slice(0, 2), g.moves.at(-1).slice(2, 4)] : null;
     const canMove = g.status === 'active' && g.turn === g.you && !sending;
     board.set(c, { lastMove: last, interactive: canMove ? g.you : null });
+    // Vorzug: bei Partien mit Uhr schon während der Gegner überlegt den nächsten Zug eingeben
+    const premove = g.status === 'active' && g.tc.mode === 'live' && g.turn !== g.you;
+    board.cg.set({ premovable: { enabled: premove } });
+    if (premove) board.cg.set({ movable: { color: g.you === 'w' ? 'white' : 'black', dests: new Map() } });
+    else if (g.status !== 'active') board.cg.cancelPremove();
     moveList.render(g.sans.map((san) => ({ san })));
     if (topBar) { renderCaptured(topBar.captured, c, oppColor()); renderCaptured(bottomBar.captured, c, myColor()); }
     updateClocks();
@@ -238,23 +249,39 @@ export function renderOnlineGame(root, id) {
     if (g.started) info.push(`begonnen ${fmtDate(g.started)}`);
     infoEl.textContent = info.join(' · ');
 
-    // Remisangebot
-    const offerFromOpp = g.status === 'active' && g.drawOffer && g.drawOffer !== g.you;
-    offerEl.hidden = !(offerFromOpp || (g.status === 'active' && g.drawOffer === g.you) || g.status === 'challenge');
-    if (offerFromOpp) offerEl.replaceChildren(h('span', {}, `${opp.name} bietet Remis an.`), h('button', { class: 'btn small primary', onclick: () => action('draw', { action: 'accept' }) }, 'Annehmen'), h('button', { class: 'btn small', onclick: () => action('draw', { action: 'decline' }) }, 'Ablehnen'));
-    else if (g.status === 'active' && g.drawOffer === g.you) offerEl.replaceChildren(h('span', { class: 'muted' }, 'Du hast Remis angeboten.'));
-    else if (g.status === 'challenge') offerEl.replaceChildren(...(g.mine ? [h('span', { class: 'muted' }, 'Herausforderung gesendet.'), h('button', { class: 'btn small', onclick: () => action('cancel') }, 'Zurückziehen')]
-      : [h('span', {}, `${tcLabel(g.tc)}`), h('button', { class: 'btn small primary', onclick: () => action('accept') }, 'Annehmen'), h('button', { class: 'btn small', onclick: () => action('decline') }, 'Ablehnen')]));
+    // Angebote und Bitten (Remis, Zurücknehmen, Revanche, Herausforderung)
+    const rows = [];
+    const row = (cls, ...kids) => rows.push(h('div', { class: 'offer-row ' + cls }, ...kids));
+    const yesNo = (yes, no) => [h('button', { class: 'btn small primary', onclick: yes }, 'Annehmen'), h('button', { class: 'btn small', onclick: no }, 'Ablehnen')];
+    if (g.status === 'active') {
+      if (g.drawOffer && g.drawOffer !== g.you) row('draw', h('span', {}, `${opp.name} bietet Remis an.`), ...yesNo(() => action('draw', { action: 'accept' }), () => action('draw', { action: 'decline' })));
+      else if (g.drawOffer === g.you) row('draw', h('span', { class: 'muted' }, 'Du hast Remis angeboten.'));
+      if (g.takebackOffer && g.takebackOffer !== g.you) row('takeback', h('span', {}, `${opp.name} möchte den letzten Zug zurücknehmen.`), ...yesNo(() => action('takeback', { action: 'accept' }), () => action('takeback', { action: 'decline' })));
+      else if (g.takebackOffer === g.you) row('takeback', h('span', { class: 'muted' }, 'Du hast um Zurücknahme gebeten.'));
+    }
+    if (g.status === 'challenge') {
+      if (g.mine) row('challenge', h('span', { class: 'muted' }, 'Herausforderung gesendet.'), h('button', { class: 'btn small', onclick: () => action('cancel') }, 'Zurückziehen'));
+      else row('challenge', h('span', {}, `${tcLabel(g.tc)}`), ...yesNo(() => action('accept'), () => action('decline')));
+    }
+    const rm = rematchGame();
+    if (rm && rm.status === 'challenge' && !rm.mine) row('rematch', h('span', {}, `${opp.name} möchte eine Revanche.`), ...yesNo(rematch, () => onlineApi.act(rm.id, 'decline').then(refreshOnline).catch((e) => toast(e.message))));
+    else if (rm && rm.status === 'challenge') row('rematch', h('span', { class: 'muted' }, 'Revanche angeboten – warte auf Antwort …'));
+    offerEl.replaceChildren(...rows);
+    offerEl.hidden = !rows.length;
 
     // Steuerung
     const flip = btn('flip', 'Drehen', () => board.flip());
     if (g.status === 'active') {
+      const myMoves = g.moves.filter((_, i) => (i % 2 === 0) === (g.you === 'w')).length;
       controls.replaceChildren(flip,
+        !g.rated && myMoves && !g.takebackOffer ? btn('undo', 'Zurück', () => action('takeback', { action: 'offer' })) : null,
         g.moves.length >= 2 ? btn('handshake', 'Remis', () => action('draw', { action: 'offer' })) : null,
         g.moves.length < 2 ? btn('x', 'Abbrechen', confirmAbort) : btn('flag', 'Aufgeben', confirmResign, 'danger'));
-    } else if (g.status === 'finished') {
+    } else if (g.status === 'finished' || g.status === 'aborted') {
       const local = store.games().some((x) => x.id === localGameId(g.id));
       controls.replaceChildren(flip, local ? h('a', { class: 'btn primary', href: `#/review/${localGameId(g.id)}` }, icon('flask', 20), h('span', {}, 'Analysieren')) : null,
+        rm?.status === 'active' ? h('a', { class: 'btn', href: `#/online/${rm.id}` }, icon('play', 20), h('span', {}, 'Zur Revanche'))
+          : rm?.status === 'challenge' ? null : btn('refresh', 'Revanche', rematch),
         h('a', { class: 'btn', href: '#/online' }, icon('globe', 20), h('span', {}, 'Lobby')));
     } else controls.replaceChildren(flip, h('a', { class: 'btn', href: '#/online' }, icon('globe', 20), h('span', {}, 'Lobby')));
   }
@@ -269,7 +296,10 @@ export function renderOnlineGame(root, id) {
       try { playMoveSound(c.move({ from: g.moves.at(-1).slice(0, 2), to: g.moves.at(-1).slice(2, 4), promotion: g.moves.at(-1)[4] })); } catch { /* egal */ }
     }
     if (!first && prev.drawOffer !== g.drawOffer && g.drawOffer && g.drawOffer !== g.you) toast(`${opponentOf(g).name} bietet Remis an`);
+    if (!first && prev.takebackOffer !== g.takebackOffer && g.takebackOffer && g.takebackOffer !== g.you) toast(`${opponentOf(g).name} möchte einen Zug zurücknehmen`);
+    if (!first && g.moves.length < prev.moves.length) toast('Zug zurückgenommen');
     redraw();
+    if (!first && g.status === 'active' && g.turn === g.you && board.cg.state.premovable.current) board.cg.playPremove();
     if (g.status === 'finished') finished(first);
   }
 
@@ -284,11 +314,22 @@ export function renderOnlineGame(root, id) {
     const d = g.rated && g.ratingChange ? g.ratingChange[g.you] : null;
     const v = await modal(r === 'draw' ? 'Remis' : r === 'won' ? 'Gewonnen!' : 'Verloren',
       `<p class="center muted">${reasonText(g)}</p>${d != null ? `<p class="center rating-change ${d >= 0 ? 'up' : 'down'}"><b>${d >= 0 ? '+' : ''}${d}</b> Online-Wertung</p>` : ''}<p class="center">Die Partie ist in „Meine Partien“ gespeichert. Lass sie analysieren: Du siehst jeden Fehler und den besseren Zug.</p>`,
-      [{ label: 'Analysieren', value: 'review', class: 'primary' }, { label: 'Zur Lobby', value: 'lobby' }, { label: 'Schließen', value: null }],
+      [{ label: 'Analysieren', value: 'review', class: 'primary' }, { label: 'Revanche', value: 'rematch' }, { label: 'Zur Lobby', value: 'lobby' }, { label: 'Schließen', value: null }],
       { icon: r === 'draw' ? 'handshake' : r === 'won' ? 'trophy' : 'flag', iconClass: r === 'draw' ? 'g-grey' : r === 'won' ? 'g-gold' : 'g-red' });
     if (destroyed) return;
     if (v === 'review' && store.games().some((x) => x.id === localGameId(g.id))) location.hash = `#/review/${localGameId(g.id)}`;
+    else if (v === 'rematch') rematch();
     else if (v === 'lobby') location.hash = '#/online';
+  }
+
+  const rematchGame = () => (g?.rematch ? onlineState().games.find((x) => x.id === g.rematch) || { id: g.rematch, status: 'unknown' } : null);
+  async function rematch() {
+    try {
+      const r = await onlineApi.act(id, 'rematch');
+      refreshOnline();
+      if (r.status === 'challenge') toast(`Revanche an ${opponentOf(r).name} gesendet`);
+      location.hash = `#/online/${r.id}`;
+    } catch (e) { toast(e.message); }
   }
 
   async function onMove({ from, to, promotion }) {
@@ -334,7 +375,7 @@ export function renderOnlineGame(root, id) {
       try {
         await load(g && !sending ? g.rev : null);
         fails = 0;
-        if (g && !['active', 'challenge'].includes(g.status)) break; // beendet: nichts mehr zu erwarten
+        if (g && ['declined', 'cancelled', 'expired'].includes(g.status)) break; // nichts mehr zu erwarten
         if (sending) await new Promise((r) => setTimeout(r, 300));
       } catch (e) {
         if (destroyed) break;
@@ -347,7 +388,8 @@ export function renderOnlineGame(root, id) {
   })();
   const ticker = setInterval(() => { if (g?.status === 'active') updateClocks(); }, 100);
   const corrTicker = setInterval(() => { if (g?.status === 'active' && g.tc.mode === 'corr' && !sending) redraw(); }, 60000);
+  const offWatch = onOnlineChange(() => { if (g && !sending && g.rematch) redraw(); });
   const onVisible = () => { if (!document.hidden && !destroyed) load(null).catch(() => {}); };
   document.addEventListener('visibilitychange', onVisible);
-  return () => { destroyed = true; clearInterval(ticker); clearInterval(corrTicker); wide.onchange = null; document.removeEventListener('visibilitychange', onVisible); board.destroy(); };
+  return () => { destroyed = true; offWatch(); clearInterval(ticker); clearInterval(corrTicker); wide.onchange = null; document.removeEventListener('visibilitychange', onVisible); board.destroy(); };
 }

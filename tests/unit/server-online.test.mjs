@@ -119,6 +119,54 @@ test('Liste wartet auf Änderungen (neue Herausforderung weckt den Gegner)', asy
   assert.ok(l2.games.some((x) => x.status === 'finished'));
 });
 
+test('Zurücknehmen nur ungewertet: Bitte, Annahme nimmt den eigenen letzten Zug zurück', async () => {
+  const rated = await startGame({ mode: 'corr', days: 2 });
+  await move(rated.id, 'e2e4', anna);
+  assert.equal((await post(`/api/online/game/${rated.id}/takeback`, { action: 'offer' }, anna)).status, 409);
+  const g = await json(post('/api/online/challenge', { opponent: benId, color: 'w', rated: false, tc: { mode: 'corr', days: 2 } }, anna));
+  await post(`/api/online/game/${g.id}/accept`, {}, ben);
+  await move(g.id, 'e2e4', anna); await move(g.id, 'e7e5', ben);
+  // Anna bittet, nachdem Ben schon geantwortet hat -> zwei Halbzüge zurück
+  assert.equal((await json(post(`/api/online/game/${g.id}/takeback`, { action: 'offer' }, anna))).takebackOffer, 'w');
+  assert.equal((await post(`/api/online/game/${g.id}/takeback`, { action: 'accept' }, anna)).status, 409, 'nicht die eigene Bitte annehmen');
+  const t = await json(post(`/api/online/game/${g.id}/takeback`, { action: 'accept' }, ben));
+  assert.deepEqual(t.moves, []); assert.equal(t.turn, 'w'); assert.equal(t.takebackOffer, null);
+  await move(g.id, 'd2d4', anna);
+  await post(`/api/online/game/${g.id}/takeback`, { action: 'offer' }, anna);
+  const d = await json(post(`/api/online/game/${g.id}/takeback`, { action: 'decline' }, ben));
+  assert.deepEqual(d.moves, ['d2d4']); assert.equal(d.takebackOffer, null);
+  // Ben bittet, ist selbst noch am Zug nach seinem Zug? -> ein Halbzug
+  await move(g.id, 'd7d5', ben);
+  await post(`/api/online/game/${g.id}/takeback`, { action: 'offer' }, ben);
+  const t2 = await json(post(`/api/online/game/${g.id}/takeback`, { action: 'accept' }, anna));
+  assert.deepEqual(t2.moves, ['d2d4']); assert.equal(t2.turn, 'b');
+  await post(`/api/online/game/${g.id}/resign`, {}, ben);
+  await post(`/api/online/game/${rated.id}/resign`, {}, anna);
+});
+
+test('Revanche: Farben getauscht; bietet der Gegner sie auch an, startet die Partie', async () => {
+  const list = await json(get('/api/online/list', anna));
+  const last = list.games.find((x) => x.status === 'finished' && x.white.id === annaId && x.tc.mode === 'live');
+  const r = await json(post(`/api/online/game/${last.id}/rematch`, {}, anna));
+  assert.equal(r.status, 'challenge'); assert.equal(r.you, 'b'); assert.equal(r.rematchOf, last.id);
+  assert.deepEqual(r.tc, last.tc);
+  assert.equal((await post(`/api/online/game/${last.id}/rematch`, {}, anna)).status, 409, 'nicht doppelt');
+  const s = await json(post(`/api/online/game/${last.id}/rematch`, {}, ben));
+  assert.equal(s.id, r.id); assert.equal(s.status, 'active'); assert.equal(s.you, 'w');
+  await post(`/api/online/game/${s.id}/abort`, {}, ben);
+});
+
+test('Bilanz gegeneinander und Online-Wertung in der Rangliste', async () => {
+  const players = await json(get('/api/online/players', anna));
+  const rec = players.find((p) => p.id === benId).record;
+  assert.ok(rec.w >= 1 && rec.l >= 1 && rec.d >= 1, JSON.stringify(rec));
+  const back = (await json(get('/api/online/players', ben))).find((p) => p.id === annaId).record;
+  assert.deepEqual(back, { w: rec.l, d: rec.d, l: rec.w });
+  const rows = await json(get('/api/leaderboard', anna));
+  const b = rows.find((r) => r.displayName === 'Ben');
+  assert.ok(b.onlineGames >= 2 && b.onlineRating > 0);
+});
+
 test('Partien überstehen einen Neustart des Servers', async () => {
   const before = await json(get('/api/online/list', anna));
   proc.kill(); await new Promise((r) => proc.once('exit', r));

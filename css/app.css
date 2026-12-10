@@ -895,11 +895,15 @@ button.online-row { cursor: pointer; }
 .online-dot.off { background: var(--surface3, #888); }
 .online-turn { text-align: right; font-weight: 700; font-size: .9em; color: var(--text2); white-space: nowrap; }
 .online-turn.mine { color: var(--accent); }
-.online-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin: 6px 0; border-radius: var(--radius-sm); background: var(--surface2); }
+.online-offer { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin: 6px 0; border-radius: var(--radius-sm); background: var(--surface2); }
+.offer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .online-offer[hidden] { display: none; }
-.online-offer > span { flex: 1; min-width: 140px; }
+.offer-row > span { flex: 1; min-width: 140px; }
 .online-info { margin-top: 6px; }
 .tc-grid { display: grid; gap: 8px; }
 .tc-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .tc-btn { flex: 1; min-width: 72px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); border-radius: 10px; padding: 8px 6px; font: inherit; font-weight: 650; cursor: pointer; }
 .tc-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Meine Partien: Filter */
+.games-filter { margin-bottom: 10px; }
