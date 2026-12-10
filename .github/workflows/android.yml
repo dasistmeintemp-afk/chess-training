@@ -17,9 +17,12 @@ permissions:
 jobs:
   build:
     # bei workflow_run nur nach erfolgreichen Tests eines Pushs
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     env:
+      # Veröffentlichung nur für getestete Stände von main (über workflow_run) oder manuell auf main.
+      # Hinweis: Bei workflow_run ist github.ref nicht verlässlich – maßgeblich ist der Zweig des Test-Laufs.
+      RELEASE: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
       VERSION_CODE: ${{ github.run_number }}
       VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
@@ -51,7 +54,7 @@ jobs:
               echo "SIGNING_ALIAS=${KEYSTORE_ALIAS:-schachtrainer}"
             } >> "$GITHUB_ENV"
             echo "Signiere mit dem privaten Schlüssel."
-          elif [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+          elif [ "$RELEASE" = "true" ]; then
             echo "::error::Kein Signierschlüssel: Repository-Secrets KEYSTORE_BASE64 und KEYSTORE_PASSWORD fehlen (siehe README, Abschnitt Signierung)."
             exit 1
           else
@@ -90,7 +93,7 @@ jobs:
             web.json
 
       - name: Release veröffentlichen
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch')
+        if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
