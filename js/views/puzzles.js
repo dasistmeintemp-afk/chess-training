@@ -126,6 +126,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   let learn = !!state.learnMode;
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, {});
+  const boardIntoView = () => { const r = board.wrap.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) board.wrap.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const flash = (good) => { board.wrap.classList.remove('flash-good', 'flash-bad'); void board.wrap.offsetWidth; board.wrap.classList.add(good ? 'flash-good' : 'flash-bad'); setTimeout(() => board.wrap.classList.remove('flash-good', 'flash-bad'), 700); };
   const info = h('div', { class: 'card' });
   const ratingEl = h('div', { class: 'puzzle-rating' });
@@ -285,6 +286,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         btns.replaceChildren(...prevBtns);
         const c = new Chess(startFen);
         board.set(c, { lastMove: lastMove || undefined });
+        boardIntoView();
       };
       btns.replaceChildren(h('div', { class: 'explore' },
         h('div', { class: 'row-between' }, h('b', {}, 'Weiterspielen'),
@@ -298,6 +300,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         h('div', { class: 'row-btns' },
           h('button', { class: 'btn primary', onclick: next }, 'Nächstes Puzzle', icon('next', 18)),
           h('button', { class: 'btn small', onclick: leave }, icon('x', 16), 'Beenden'))));
+      boardIntoView();
       draw();
     };
     solver = solveSequence({
@@ -339,7 +342,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         flash(false);
         msg.innerHTML = `<b style="color:var(--danger)">${sanDe(m.san)}</b> ist nicht die Lösung. ${d != null ? `(${d})` : ''}`;
         btns.innerHTML = '';
-        btns.append(h('button', { class: 'btn primary', onclick: () => { solver.retryFromCurrent(); msg.textContent = 'Versuch es nochmal!'; } }, 'Nochmal versuchen'),
+        btns.append(h('button', { class: 'btn primary', onclick: () => { solver.retryFromCurrent(); msg.textContent = 'Versuch es nochmal!'; boardIntoView(); } }, 'Nochmal versuchen'),
           h('button', { class: 'btn small', onclick: () => { const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, 'Lösung zeigen'),
           h('button', { class: 'btn small', onclick: () => { const c = new Chess(failFen); c.move({ from: m.from, to: m.to, promotion: m.promotion }); explore(c.fen(), [m.from, m.to], `Nach deinem Zug ${sanDe(m.san)}`); } }, icon('knight', 16), 'Ab hier weiterspielen'),
           h('button', { class: 'btn small', onclick: next }, 'Nächstes'));

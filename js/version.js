@@ -9,6 +9,7 @@ export const CHANGELOG = [
     items: [
       'Puzzles – Weiterspielen: Der Gegner antwortet jetzt nach etwa einer Sekunde (vorher auf Handys teils sehr lange, die Buttons wirkten wirkungslos)',
       'Mehrfaches Tippen stapelt keine Engine-Berechnungen mehr; Hinweis, falls Stockfish nicht antwortet',
+      'Beim Weiterspielen, Beenden und „Nochmal versuchen“ wird das Brett automatisch ins Bild gescrollt',
     ],
   },
   {
