@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.6.0';
+export const APP_VERSION = '2.7.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.7.0',
+    date: '2026-12-10',
+    items: [
+      'Stockfish nutzt jetzt mehrere Prozessorkerne – Coach, Analyse und Analysebrett rechnen mehrfach schneller',
+      'Starke Engine (großes Netz) als optionaler Download für genauere Analysen (Einstellungen → Engine)',
+      'Menschlichere Gegner: Eröffnungen aus Meisterpartien, Fehler passend zur Spielstärke statt Zufallszügen',
+      'Android: Backup exportieren und importieren funktioniert jetzt auch in der App',
+    ],
+  },
   {
     version: '2.6.0',
     date: '2026-12-10',

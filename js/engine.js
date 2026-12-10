@@ -28,9 +28,11 @@ export function toWhite(score, turn) {
 }
 
 export class Engine {
-  constructor(url = 'engine/stockfish.js', hash = 32) {
+  constructor(url = SINGLE_URL, hash = 32, threads = 1, fallbackUrl = null) {
     this.url = url;
     this.hash = hash;
+    this.threads = threads;
+    this.fallbackUrl = fallbackUrl; // falls die Mehrkern-Engine nicht startet
     this.listeners = new Set();
     this.queue = Promise.resolve();
     this.current = null;
@@ -40,18 +42,38 @@ export class Engine {
   }
 
   _start() {
-    this.worker = new Worker(this.url);
-    this.worker.onmessage = (e) => {
-      const line = typeof e.data === 'string' ? e.data : String(e.data);
-      for (const l of [...this.listeners]) l(line);
-    };
-    this.worker.onerror = (e) => console.error('Engine-Fehler', e);
-    return (async () => {
+    const boot = (url) => new Promise((resolve, reject) => {
+      this.worker = new Worker(url);
+      this.worker.onmessage = (e) => {
+        const line = typeof e.data === 'string' ? e.data : String(e.data);
+        for (const l of [...this.listeners]) l(line);
+      };
+      this.worker.onerror = (e) => { console.error('Engine-Fehler', e); reject(new Error('Engine-Fehler')); };
+      const timer = setTimeout(() => reject(new Error('Engine startet nicht')), this.fallbackUrl ? 10000 : 60000);
+      this.waitFor((l) => l === 'uciok').then(() => { clearTimeout(timer); resolve(); });
       this.send('uci');
-      await this.waitFor((l) => l === 'uciok');
+    });
+    return (async () => {
+      try { await boot(this.url); } catch (e) {
+        if (!this.fallbackUrl) throw e;
+        // Mehrkern-Engine geht hier nicht: auf die bewährte Einkern-Engine zurückfallen
+        try { this.worker.terminate(); } catch { /* egal */ }
+        this.listeners.clear();
+        console.warn('Engine-Rückfall auf', this.fallbackUrl, e.message);
+        if (this.url === MT_URL) try { localStorage.setItem(MT_FAIL_KEY, '1'); } catch { /* egal */ }
+        this.url = this.fallbackUrl; this.threads = 1; this.fallbackUrl = null;
+        await boot(this.url);
+      }
+      if (this.threads > 1) this.send(`setoption name Threads value ${this.threads}`);
       this.send(`setoption name Hash value ${this.hash}`);
       await this.isready();
     })();
+  }
+
+  /** Beschreibung für die Anzeige, z. B. „Stockfish 19 lite · 4 Kerne“. */
+  get label() {
+    const full = this.url.includes('engine-full');
+    return `Stockfish 19${full ? '' : ' lite'}${this.threads > 1 ? ` · ${this.threads} Kerne` : ''}`;
   }
 
   send(cmd) { this.worker.postMessage(cmd); }
@@ -141,11 +163,42 @@ export class Engine {
   }
 }
 
-// Mehrere unabhängige Engines (je ein Web Worker = eigener Prozessorkern):
-// 'main' für Gegner und Analysen, 'coach' für die Bewertungen im Coach-Modus.
+// ---------- Engine-Auswahl ----------
+// lite single-threaded läuft überall. Ist die Seite „cross-origin isolated“ (Server sendet COOP/COEP),
+// gibt es SharedArrayBuffer und damit die Mehrkern-Engine (gleich groß, deutlich schneller).
+// Die starke Engine (großes Netz, ca. 100 MB) wird nur auf Wunsch geladen und nur für Analysen genutzt.
+export const SINGLE_URL = 'engine/stockfish.js';
+export const MT_URL = 'engine/stockfish-mt.js';
+export const FULL_URL = 'engine-full/stockfish-19.js';
+// Merker pro Gerät (nicht synchronisiert): Mehrkern-Engine ist hier schon einmal gescheitert
+const MT_FAIL_KEY = 'local.mtFailed';
+const mtFailed = () => { try { return localStorage.getItem(MT_FAIL_KEY) === '1'; } catch { return false; } };
+export const canMultiThread = () => typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated === true && !mtFailed();
+const cores = () => Math.max(1, Math.min(navigator.hardwareConcurrency || 1, 16));
+const bigDevice = () => cores() >= 8 && (navigator.deviceMemory || 8) >= 8;
+let fullReady = false;
+/** Wird gesetzt, sobald die starke Engine auf dem Gerät verfügbar ist (siehe js/fullengine.js). */
+export function setFullEngineReady(ok) {
+  if (fullReady === ok) return;
+  fullReady = ok;
+  // laufende Analyse-Engine neu erzeugen, damit sie die passende Variante nutzt
+  if (pool.analysis) { try { pool.analysis.cancelAll(); pool.analysis.worker.terminate(); } catch { /* egal */ } delete pool.analysis; }
+}
+export const fullEngineActive = () => fullReady && canMultiThread();
+
+// Mehrere unabhängige Engines (je ein Web Worker):
+// 'main' für Gegner und Analysebrett, 'coach' für die Bewertungen im Coach-Modus, 'analysis' für Partieanalysen.
 const pool = {};
 export function getEngine(name = 'main') {
-  if (!pool[name]) pool[name] = new Engine('engine/stockfish.js', name === 'main' ? 32 : 16);
+  if (pool[name]) return pool[name];
+  const mt = canMultiThread() && cores() > 1;
+  const threads = !mt ? 1 : name === 'coach' ? Math.min(2, cores() - 1) : Math.min(name === 'analysis' ? 6 : 4, Math.max(1, cores() - 1));
+  if (name === 'analysis' && fullEngineActive()) {
+    pool[name] = new Engine(FULL_URL, bigDevice() ? 128 : 64, Math.max(1, threads), mt ? MT_URL : SINGLE_URL);
+  } else {
+    const hash = name === 'coach' ? 16 : bigDevice() ? 64 : 32;
+    pool[name] = mt ? new Engine(MT_URL, hash, threads, SINGLE_URL) : new Engine(SINGLE_URL, hash, 1);
+  }
   return pool[name];
 }
 

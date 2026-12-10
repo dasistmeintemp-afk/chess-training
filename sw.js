@@ -1,6 +1,7 @@
 // Service Worker: speichert die komplette App inkl. Engine für die Offline-Nutzung.
-const VERSION = 'v2.6.0'; // gleich wie APP_VERSION in js/version.js
+const VERSION = 'v2.7.0'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
+const FULL_CACHE = 'engine-full-19'; // gleich wie in js/fullengine.js
 const ASSETS = [
   './',
   'index.html',
@@ -13,6 +14,8 @@ const ASSETS = [
   'icons/icon-512.png',
   'engine/stockfish.js',
   'engine/stockfish.wasm',
+  'engine/stockfish-mt.js',
+  'engine/stockfish-mt.wasm',
   'data/puzzles.json',
   'data/threats.json',
   'data/repertoire.json',
@@ -33,6 +36,7 @@ const ASSETS = [
   'js/program.js',
   'js/repertoire.js',
   'js/sync.js',
+  'js/fullengine.js',
   'js/traps.js',
   'js/path.js',
   'js/explorer.js',
@@ -85,7 +89,13 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  if (new URL(req.url).pathname.startsWith('/api/')) return; // Synchronisierung immer direkt zum Server
+  const path = new URL(req.url).pathname;
+  if (path.startsWith('/api/')) return; // Synchronisierung immer direkt zum Server
+  // Starke Engine: eigener Cache (von der App auf Wunsch geladen), bleibt bei Updates erhalten
+  if (path.includes('/engine-full/')) {
+    e.respondWith(caches.open(FULL_CACHE).then(async (c) => (await c.match(req, { ignoreSearch: true })) || fetch(req)));
+    return;
+  }
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const cached = await cache.match(req, { ignoreSearch: true });
     if (cached) return cached;

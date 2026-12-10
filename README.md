@@ -76,6 +76,22 @@ Updates später mit `git pull` und erneut `docker compose up -d --build`. Die Sy
 - **Nginx Proxy Manager / SWAG** mit eigener Domain und Let's-Encrypt-Zertifikat,
   Ziel `http://<unraid-ip>:8088`.
 
+### Engine
+
+- **Mehrere Kerne:** Ist die Seite *cross-origin isolated* (der Schachtrainer-Server und die Android-App senden
+  `Cross-Origin-Opener-Policy: same-origin` und `Cross-Origin-Embedder-Policy: require-corp`), nutzt die App
+  die Mehrkern-Variante von Stockfish 19 lite (`engine/stockfish-mt.*`, gleich groß, mehrfach schneller).
+  Sonst – z. B. auf GitHub Pages – die Einkern-Variante. Startet die Mehrkern-Engine nicht, fällt die App
+  automatisch zurück und merkt sich das für das Gerät.
+- **Starke Engine (optional):** Stockfish 19 mit großem Netz (ca. 95 MB) unter *Einstellungen → Engine*.
+  Webseite: vom eigenen Server (das Docker-Image lädt die Dateien beim Bauen vom offiziellen
+  Stockfish.js-Release und prüft die SHA-256-Summen), gespeichert in einem eigenen Cache, der Updates übersteht.
+  Android-App: direkt vom offiziellen Release, ebenfalls geprüft. Genutzt nur für Partieanalyse und Analysebrett;
+  Gegner, Coach und Puzzles bleiben bei der schnellen lite-Engine.
+- **Gegner:** bis 1700 Elo ein menschliches Fehlermodell (Kandidatenzüge mit zur Stärke passender Rechentiefe,
+  gewichtete Auswahl, gelegentliches „Übersehen“), darüber Stockfishs `UCI_Elo`. Eröffnungen spielen alle
+  Gegner aus der Meisterdatenbank.
+
 ### Synchronisierung zwischen Handy und Webseite
 
 Der Container enthält einen kleinen Sync-Server (`server/server.mjs`, Node.js ohne Fremdpakete) unter `/api`.

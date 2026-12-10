@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.net.Uri
+import android.webkit.ValueCallback
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import org.json.JSONObject
@@ -40,10 +41,17 @@ class MainActivity : Activity() {
     /** Inhalts-Updates ohne neue APK (siehe WebUpdater). */
     private val updater by lazy { WebUpdater(this) }
 
+    /** Optionale starke Engine (siehe EngineDownloader). */
+    private val engineFull by lazy { EngineDownloader(this) }
+
+    // Datei-Dialoge (Backup importieren / exportieren)
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingSave: String? = null
+
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
             .setDomain(HOST)
-            .addPathHandler("/", WebAppPathHandler(this, updater))
+            .addPathHandler("/", WebAppPathHandler(this, updater, engineFull))
             .build()
     }
 
@@ -72,7 +80,17 @@ class MainActivity : Activity() {
             mediaPlaybackRequiresUserGesture = false
         }
         webView.setBackgroundColor(0xFF15171A.toInt())
-        webView.webChromeClient = WebChromeClient() // alert()/confirm() der Web-App anzeigen
+        webView.webChromeClient = object : WebChromeClient() { // alert()/confirm() und Dateiauswahl der Web-App
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = callback
+                return try {
+                    startActivityForResult(params.createIntent(), REQ_OPEN_FILE); true
+                } catch (_: ActivityNotFoundException) {
+                    fileCallback = null; false
+                }
+            }
+        }
         webView.webViewClient = object : WebViewClientCompat() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 assetLoader.shouldInterceptRequest(request.url)
@@ -109,6 +127,47 @@ class MainActivity : Activity() {
         @JavascriptInterface fun versionName(): String = "$currentVersion · Inhalte ${updater.activeVersion}"
         @JavascriptInterface fun contentVersion(): String = updater.activeVersion
         @JavascriptInterface fun checkForUpdate() { runOnUiThread { checkForUpdate(manual = true) } }
+
+        // Starke Engine
+        @JavascriptInterface fun engineFullStatus(): String = engineFull.status()
+        @JavascriptInterface fun downloadEngineFull() { engineFull.start() }
+        @JavascriptInterface fun deleteEngineFull() { engineFull.delete() }
+
+        // Backup exportieren: „Speichern unter“ des Systems
+        @JavascriptInterface fun saveFile(name: String, content: String) {
+            runOnUiThread {
+                pendingSave = content
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, name)
+                try { startActivityForResult(intent, REQ_SAVE_FILE) } catch (_: ActivityNotFoundException) {
+                    pendingSave = null
+                    Toast.makeText(this@MainActivity, "Kein Dateimanager zum Speichern gefunden.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            REQ_OPEN_FILE -> {
+                fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+                fileCallback = null
+            }
+            REQ_SAVE_FILE -> {
+                val content = pendingSave
+                pendingSave = null
+                val uri = data?.data
+                if (resultCode != RESULT_OK || uri == null || content == null) return
+                try {
+                    contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    Toast.makeText(this, "Backup gespeichert", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Speichern fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun httpGet(url: String): String {
@@ -289,7 +348,7 @@ class MainActivity : Activity() {
      * Liefert die Web-App aus: zuerst aus einem heruntergeladenen Inhaltspaket (WebUpdater),
      * sonst aus den APK-Assets. "/" wird zu index.html; MIME-Typen werden gesetzt.
      */
-    private class WebAppPathHandler(activity: Activity, private val updater: WebUpdater) : WebViewAssetLoader.PathHandler {
+    private class WebAppPathHandler(activity: Activity, private val updater: WebUpdater, private val engineFull: EngineDownloader) : WebViewAssetLoader.PathHandler {
         private val assets = WebViewAssetLoader.AssetsPathHandler(activity)
         private val assetManager = activity.assets
 
@@ -297,13 +356,16 @@ class MainActivity : Activity() {
             val file = if (path.isEmpty() || path.endsWith("/")) path + "index.html" else path
             if (file == "sw.js") return notFound()
             val mime = mimeOf(file)
-            // Stockfish ist die single-threaded Build (kein SharedArrayBuffer), daher sind
-            // keine COOP/COEP-Header nötig – genau wie bei nginx bzw. GitHub Pages.
-            updater.open(file, mime)?.let { it.responseHeaders = mapOf("Cache-Control" to "no-cache"); return it }
+            // Starke Engine aus dem App-Speicher (optional heruntergeladen)
+            if (file.startsWith("engine-full/")) {
+                val f = engineFull.file(file) ?: return notFound()
+                return WebResourceResponse(mime, null, java.io.FileInputStream(f)).apply { responseHeaders = HEADERS }
+            }
+            updater.open(file, mime)?.let { it.responseHeaders = HEADERS; return it }
             if (!exists(file)) return notFound()
             val response = assets.handle(file) ?: return notFound()
             response.mimeType = mime
-            response.responseHeaders = mapOf("Cache-Control" to "no-cache")
+            response.responseHeaders = HEADERS
             return response
         }
 
@@ -336,6 +398,18 @@ class MainActivity : Activity() {
     }
 
     private companion object {
+        /**
+         * COOP/COEP machen die Seite „cross-origin isolated“: Dann gibt es SharedArrayBuffer und
+         * die Mehrkern-Engine. Der Sync-Server wird per CORS angesprochen und ist davon nicht betroffen.
+         */
+        val HEADERS = mapOf(
+            "Cache-Control" to "no-cache",
+            "Cross-Origin-Opener-Policy" to "same-origin",
+            "Cross-Origin-Embedder-Policy" to "require-corp",
+            "Cross-Origin-Resource-Policy" to "same-origin",
+        )
+        const val REQ_OPEN_FILE = 41
+        const val REQ_SAVE_FILE = 42
         const val HOST = "appassets.androidplatform.net"
         const val START_URL = "https://$HOST/index.html"
         const val RELEASE_API = "https://api.github.com/repos/dasistmeintemp-afk/chess-training/releases/latest"

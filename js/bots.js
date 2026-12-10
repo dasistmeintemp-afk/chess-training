@@ -1,15 +1,16 @@
 // Computergegner unterschiedlicher Spielstärke.
 import { Chess } from './vendor/chess.js';
-import { getEngine } from './engine.js';
+import { getEngine, winPctWhite } from './engine.js';
+import { loadExplorer, explorerMoves } from './explorer.js';
 
 export const BOTS = [
-  { id: 'b1', name: 'Bruno', elo: 250, emoji: '🐣', desc: 'Kennt gerade die Regeln. Zieht oft zufällig.', depth: 1, random: 0.55, err: 0.3, skill: 0 },
-  { id: 'b2', name: 'Lena', elo: 500, emoji: '🙂', desc: 'Anfängerin – übersieht häufig Drohungen.', depth: 2, random: 0.2, err: 0.35, skill: 0 },
-  { id: 'b3', name: 'Tom', elo: 800, emoji: '😎', desc: 'Spielt nach Gefühl, macht regelmäßig Fehler.', depth: 3, random: 0.06, err: 0.25, skill: 2 },
-  { id: 'b4', name: 'Mia', elo: 1000, emoji: '🤓', desc: 'Vereinsanfängerin, kennt die Grundprinzipien.', depth: 5, random: 0.02, err: 0.15, skill: 5 },
-  { id: 'b5', name: 'Jonas', elo: 1200, emoji: '🧐', desc: 'Solider Hobbyspieler.', depth: 7, random: 0, err: 0.09, skill: 8 },
-  { id: 'b6', name: 'Sophie', elo: 1400, emoji: '♟️', desc: 'Starke Hobbyspielerin.', uciElo: 1400, movetime: 400 },
-  { id: 'b7', name: 'Felix', elo: 1600, emoji: '🎯', desc: 'Vereinsspieler mit gutem Taktikblick.', uciElo: 1600, movetime: 500 },
+  { id: 'b1', name: 'Bruno', elo: 250, emoji: '🐣', desc: 'Kennt gerade die Regeln – schlägt gern und übersieht fast alles.' },
+  { id: 'b2', name: 'Lena', elo: 500, emoji: '🙂', desc: 'Anfängerin – übersieht häufig Drohungen.' },
+  { id: 'b3', name: 'Tom', elo: 800, emoji: '😎', desc: 'Spielt nach Gefühl, macht regelmäßig Fehler.' },
+  { id: 'b4', name: 'Mia', elo: 1000, emoji: '🤓', desc: 'Vereinsanfängerin, kennt die Grundprinzipien.' },
+  { id: 'b5', name: 'Jonas', elo: 1200, emoji: '🧐', desc: 'Solider Hobbyspieler.' },
+  { id: 'b6', name: 'Sophie', elo: 1400, emoji: '♟️', desc: 'Starke Hobbyspielerin.' },
+  { id: 'b7', name: 'Felix', elo: 1600, emoji: '🎯', desc: 'Vereinsspieler mit gutem Taktikblick.' },
   { id: 'b8', name: 'Clara', elo: 1800, emoji: '🦉', desc: 'Erfahrene Turnierspielerin.', uciElo: 1800, movetime: 600 },
   { id: 'b9', name: 'Max', elo: 2000, emoji: '🧠', desc: 'Experte – bestraft fast jeden Fehler.', uciElo: 2000, movetime: 700 },
   { id: 'b10', name: 'Anna', elo: 2300, emoji: '👑', desc: 'Meisterniveau.', uciElo: 2300, movetime: 900 },
@@ -23,9 +24,8 @@ export const BOTS = [
  */
 export function adaptiveBot(elo) {
   const e = Math.max(250, Math.min(3000, Math.round(elo / 10) * 10));
-  // unter ~1350 die passende schwache Konfiguration nehmen, darüber UCI_Elo direkt
-  const base = e >= 1350 ? { uciElo: Math.min(3190, e), movetime: 300 + Math.round((e - 1350) / 3) }
-    : (() => { const { id, name, emoji, desc, elo: _, ...cfg } = BOTS.filter((b) => b.elo <= e + 100 && !b.uciElo).at(-1) || BOTS[0]; return cfg; })();
+  // bis 1700 das menschliche Fehlermodell, darüber Stockfishs Spielstärkebegrenzung (UCI_Elo)
+  const base = e >= HUMAN_MAX ? { uciElo: Math.min(3190, e), movetime: 300 + Math.round((e - 1350) / 3) } : {};
   return { id: `adaptive:${e}`, name: 'Mitwachsend', elo: e, emoji: '📈', desc: 'Passt sich deiner Wertung an und wird mit dir stärker.', adaptive: true, ...base };
 }
 
@@ -34,7 +34,6 @@ export const getBot = (id) => {
   return BOTS.find((b) => b.id === id) || BOTS[4];
 };
 
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 /** Liefert den Zug des Bots (UCI). */
 export const STYLES = {
@@ -76,6 +75,69 @@ function pickByStyle(ch, lines, style, tol = 40) {
   return top.pv[0];
 }
 
+// ---------- Menschliches Spielverhalten ----------
+// Bis HUMAN_MAX: Stockfish bewertet mehrere Kandidaten mit einer zur Stärke passenden Tiefe, der Bot
+// wählt gewichtet nach Verlust (schwächere Bots nehmen öfter schlechtere Züge) und „übersieht“ manchmal
+// etwas, indem er einen natürlich wirkenden Zug ohne Sicherheitsprüfung spielt. Eröffnungen kommen
+// aus der Meisterdatenbank. Darüber spielt Stockfish mit UCI_Elo (gut kalibriert ab ca. 1400).
+const HUMAN_MAX = 1700;
+/** Lineare Interpolation über Stützpunkte [[elo, wert], …]. */
+function curve(elo, pts) {
+  if (elo <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [e1, v1] = pts[i]; const [e0, v0] = pts[i - 1];
+    if (elo <= e1) return v0 + ((v1 - v0) * (elo - e0)) / (e1 - e0);
+  }
+  return pts[pts.length - 1][1];
+}
+const human = (elo) => ({
+  depth: Math.round(curve(elo, [[250, 1], [800, 2], [1000, 3], [1200, 4], [1400, 6], [1700, 8]])),
+  temp: curve(elo, [[250, 40], [500, 30], [800, 20], [1000, 15], [1200, 10], [1400, 7], [1700, 4.5]]),        // in Gewinn-%-Punkten
+  oversight: curve(elo, [[250, 0.45], [500, 0.3], [800, 0.17], [1000, 0.11], [1200, 0.07], [1400, 0.045], [1700, 0.025]]),
+  seeMate: curve(elo, [[250, 0.45], [800, 0.75], [1200, 0.92], [1700, 0.99]]),
+  aimless: curve(elo, [[250, 0.22], [500, 0.08], [700, 0]]),                    // echte Anfänger ziehen auch planlos
+  bookPlies: Math.round(curve(elo, [[250, 2], [800, 6], [1200, 10], [1700, 14], [2200, 18], [2800, 24]])),
+});
+
+/** Eröffnungszug aus der Meisterdatenbank (gewichtet nach Häufigkeit; schwächere Bots abwechslungsreicher). */
+async function bookMove(bot, ch, ply) {
+  const h = human(bot.elo);
+  if (ply >= h.bookPlies) return null;
+  if (bot.elo < 1200 && Math.random() < curve(bot.elo, [[250, 0.35], [800, 0.15], [1200, 0.05]])) return null; // früh „eigene Wege“
+  try { await loadExplorer(); } catch { return null; }
+  const { moves, total } = explorerMoves(ch.fen());
+  if (total < 10) return null;
+  const minShare = bot.elo >= 2000 ? 0.05 : 0.02;
+  const pool = moves.filter((m) => m.share >= minShare);
+  if (!pool.length) return null;
+  const alpha = curve(bot.elo, [[250, 0.5], [1200, 0.8], [2000, 1]]); // < 1: seltenere Züge öfter
+  const w = pool.map((m) => Math.pow(m.n, alpha));
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { const mv = ch.move(pool[i].san); ch.undo(); return mv.from + mv.to + (mv.promotion || ''); } }
+  return null;
+}
+
+/** Ein „natürlicher“ Zug ohne Sicherheitsprüfung – so entstehen menschliche Patzer (Figur einstellen …). */
+function naturalMove(ch, legal, style) {
+  const me = ch.turn();
+  const backRank = me === 'w' ? '1' : '8';
+  const w = legal.map((m) => {
+    let s = 1;
+    if (m.captured) s += 1 + VALUE[m.captured] * 1.2;
+    if (m.san.includes('+')) s += style === 'aggressive' ? 2.5 : 1.3;
+    if ((m.piece === 'n' || m.piece === 'b') && m.from[1] === backRank) s += 1.2;      // Entwicklung
+    if ('de'.includes(m.to[0]) && '3456'.includes(m.to[1])) s += 0.6;                  // Zentrum
+    if (m.flags.includes('k') || m.flags.includes('q')) s += 1.5;                      // Rochade
+    if (m.piece === 'k' && !m.flags.includes('k') && !m.flags.includes('q')) s -= 0.7; // Königszüge selten
+    if (m.piece === 'q' && ch.history().length < 10) s += 0.5;                          // Anfänger lieben die Dame
+    return Math.max(0.1, s) ** 2;
+  });
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < legal.length; i++) { r -= w[i]; if (r <= 0) return legal[i]; }
+  return legal[0];
+}
+
+
 /** Liefert den Zug des Bots (UCI). style: 'balanced' | 'aggressive' | 'solid' */
 export async function botMove(bot, startFen, ucis, style = 'balanced') {
   const ch = new Chess(startFen);
@@ -83,24 +145,43 @@ export async function botMove(bot, startFen, ucis, style = 'balanced') {
   const legal = ch.moves({ verbose: true });
   if (!legal.length) return null;
   const toUci = (m) => m.from + m.to + (m.promotion || '');
+  if (legal.length === 1) return toUci(legal[0]);
   const styled = style && style !== 'balanced';
-  // sofortiges Matt finden auch schwache Bots meistens
-  if (bot.random && Math.random() < bot.random) {
-    const mate = legal.find((m) => m.san.includes('#'));
-    if (mate && Math.random() < 0.5) return toUci(mate);
-    // bevorzugt Schlagzüge, sonst zufällig (angriffslustige Bots noch mehr)
-    const caps = legal.filter((m) => m.captured || (style === 'aggressive' && m.san.includes('+')));
-    return toUci(caps.length && Math.random() < (style === 'aggressive' ? 0.75 : 0.5) ? pick(caps) : pick(legal));
-  }
   const eng = getEngine();
-  if (bot.uciElo || bot.movetime && !bot.depth) {
+
+  // 1) Eröffnung aus der Meisterdatenbank (alle Bots außer voller Stockfish-Stärke)
+  if (!bot.id?.startsWith('b12') && startFen.split(' ')[0] === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR') {
+    const bm = await bookMove(bot, ch, ucis.length);
+    if (bm) return bm;
+  }
+
+  // 2) Starke Bots: Stockfish mit Spielstärkebegrenzung
+  if (bot.elo >= HUMAN_MAX || bot.uciElo || !bot.elo) {
     const options = bot.uciElo ? { UCI_LimitStrength: 'true', UCI_Elo: bot.uciElo } : {};
-    const r = await eng.analyse({ fen: startFen, moves: ucis, movetime: bot.movetime, options, multipv: styled ? 3 : 1 });
+    const r = await eng.analyse({ fen: startFen, moves: ucis, movetime: bot.movetime || 1500, options, multipv: styled ? 3 : 1 });
     if (!r) return null;
     return styled && r.lines.length > 1 ? pickByStyle(ch, r.lines, style) : r.bestmove;
   }
-  const r = await eng.analyse({ fen: startFen, moves: ucis, depth: bot.depth, multipv: 4, options: { 'Skill Level': bot.skill } });
-  if (!r) return null;
-  if (r.lines.length > 1 && Math.random() < bot.err) return pick(r.lines.slice(1)).pv[0];
-  return styled && r.lines.length > 1 ? pickByStyle(ch, r.lines, style, 60) : r.bestmove;
+
+  // 3) Menschliches Fehlermodell
+  const h = human(bot.elo);
+  const mates = legal.filter((m) => m.san.includes('#'));
+  if (mates.length && Math.random() < h.seeMate) return toUci(mates[0]);
+  if (Math.random() < h.aimless) return toUci(legal[Math.floor(Math.random() * legal.length)]);
+  if (Math.random() < h.oversight) return toUci(naturalMove(ch, legal, style));
+  const r = await eng.analyse({ fen: startFen, moves: ucis, depth: h.depth, multipv: Math.min(legal.length, bot.elo < 1000 ? 8 : 6) });
+  if (!r || !r.lines.length) return null;
+  const lines = r.lines.filter((l) => l.pv?.length);
+  const best = winPctWhite(lines[0].scoreStm); // Gewinnchance für die Seite am Zug
+  const weights = lines.map((l) => {
+    const loss = Math.max(0, best - winPctWhite(l.scoreStm));
+    let w = Math.exp(-loss / h.temp);
+    if (styled) w *= Math.exp(0.35 * styleScore(ch, l.pv[0], style));
+    // ein Matt gegen sich selbst „sieht“ fast jeder
+    if (l.scoreStm.mate !== undefined && l.scoreStm.mate < 0 && l.scoreStm.mate > -3) w *= 0.15;
+    return w;
+  });
+  let x = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < lines.length; i++) { x -= weights[i]; if (x <= 0) return lines[i].pv[0]; }
+  return lines[0].pv[0];
 }

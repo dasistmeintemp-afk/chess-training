@@ -72,7 +72,7 @@ function deser(fen, data) {
 }
 
 export function renderAnalysisBoard(root, fenParam) {
-  const engine = getEngine();
+  const engine = getEngine('analysis'); // nutzt die starke Engine, wenn sie geladen ist
   let destroyed = false;
   let engineOn = true;
   let tree; let cur;
@@ -185,12 +185,12 @@ export function renderAnalysisBoard(root, fenParam) {
     if (c.isGameOver()) { linesEl.append(h('p', {}, c.isCheckmate() ? 'Schachmatt.' : 'Remis.')); evalBar.set(c.isCheckmate() ? { cp: c.turn() === 'w' ? -10000 : 10000 } : { cp: 0 }); board.setShapes([]); return; }
     if (!engineOn) { linesEl.append(h('p', { class: 'muted' }, 'Engine ausgeschaltet.')); board.setShapes([]); return; }
     const f = cur.fen;
-    const depthEl = h('div', { class: 'muted small' }, 'Stockfish 19 · rechnet …');
+    const depthEl = h('div', { class: 'muted small' }, `${engine.label} · rechnet …`);
     const list = h('div');
     linesEl.append(depthEl, list, h('div', { class: 'muted small' }, 'Tippe auf eine Linie, um sie als Variante einzufügen.'));
     const draw = (lines, depth) => {
       if (destroyed || cur.fen !== f) return;
-      depthEl.textContent = `Stockfish 19 · Tiefe ${depth}`;
+      depthEl.textContent = `${engine.label} · Tiefe ${depth}`;
       list.replaceChildren(...lines.map((l) => h('div', { class: 'eline', onclick: () => addLine(l.pv) },
         h('span', { class: 'escore' + (l.score.mate !== undefined ? ' mate' : '') }, formatScore(l.score)),
         h('span', { class: 'epv' }, pvToSan(f, l.pv, 10)))));

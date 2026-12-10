@@ -192,7 +192,7 @@ const MIME = {
 };
 const COMPRESS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.webmanifest', '.wasm', '.txt']);
 // Nur diese Bereiche werden ausgeliefert (kein Zugriff auf server/, tools/, .git …)
-const SERVE = [/^\/(index\.html|manifest\.webmanifest|sw\.js)$/, /^\/(css|js|engine|icons)\//, /^\/data\/[\w.-]+\.json$/];
+const SERVE = [/^\/(index\.html|manifest\.webmanifest|sw\.js)$/, /^\/(css|js|engine|engine-full|icons)\//, /^\/data\/[\w.-]+\.json$/];
 
 function serveStatic(req, res, path) {
   if (path === '/') path = '/index.html';
@@ -206,9 +206,14 @@ function serveStatic(req, res, path) {
     'Content-Type': MIME[ext] || 'application/octet-stream',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin',
-    'Cache-Control': path === '/sw.js' || path === '/index.html' ? 'no-cache' : 'public, max-age=3600',
+    // „cross-origin isolated“: ermöglicht SharedArrayBuffer und damit die Mehrkern-Engine
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Cache-Control': path === '/sw.js' || path === '/index.html' ? 'no-cache' : path.startsWith('/engine-full/') ? 'public, max-age=604800' : 'public, max-age=3600',
   };
-  const gz = COMPRESS.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  const big = statSync(file).size > 20 * 1024 * 1024; // starke Engine nicht bei jeder Anfrage neu komprimieren
+  const gz = !big && COMPRESS.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   if (gz) { headers['Content-Encoding'] = 'gzip'; headers.Vary = 'Accept-Encoding'; } else headers['Content-Length'] = statSync(file).size;
   res.writeHead(200, headers);
   if (req.method === 'HEAD') { res.end(); return; }

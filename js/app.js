@@ -22,6 +22,7 @@ import { h, icon, applyTheme } from './ui.js';
 import { initStorage } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
 import { setupSync } from './sync.js';
+import { initFullEngine } from './fullengine.js';
 
 // [Muster, Renderer, Tab, Tab-Leiste sichtbar]
 const routes = [
@@ -126,6 +127,7 @@ function route() {
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 await initStorage();
+await initFullEngine(); // starke Engine vorhanden? (vor dem ersten getEngine('analysis'))
 window.addEventListener('hashchange', route);
 render();
 // Engine früh im Hintergrund laden

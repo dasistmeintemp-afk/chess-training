@@ -11,6 +11,12 @@ COPY js /app/public/js
 COPY engine /app/public/engine
 COPY icons /app/public/icons
 COPY data/puzzles.json data/threats.json data/repertoire.json data/explorer.json data/master-games.json /app/public/data/
+# Starke Engine (optional in der App ladbar): offizielles Stockfish.js-Release, per SHA-256 geprüft
+RUN mkdir -p /app/public/engine-full && cd /app/public/engine-full \
+ && wget -q https://github.com/nmrugg/stockfish.js/releases/download/v19.0.1/stockfish-19.js \
+ && wget -q https://github.com/nmrugg/stockfish.js/releases/download/v19.0.1/stockfish-19.wasm \
+ && printf '%s  %s\n' 623ee70a10d6dc202375127b49e2e1822635f9ab07693ae7be28e50a787f6218 stockfish-19.js \
+      a599d78d72e0722d8895be84aca8b492d12e8bba3cdfcbcbc4a64017888c6667 stockfish-19.wasm | sha256sum -c -
 ENV PORT=8080 DATA_DIR=/data PUBLIC_DIR=/app/public NODE_ENV=production
 VOLUME /data
 EXPOSE 8080

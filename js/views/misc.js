@@ -10,6 +10,8 @@ import { LESSONS } from '../lessons.js';
 import { achievementStatus, newAchievements } from '../achievements.js';
 import { APP_VERSION } from '../version.js';
 import { syncState, login, logout, syncNow, checkServer } from '../sync.js';
+import { getEngine, canMultiThread } from '../engine.js';
+import { fullEngineSupport, fullEngineStatus, downloadFullEngine, removeFullEngine, FULL_SIZE_MB } from '../fullengine.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
 import { checkForUpdate } from '../update.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
@@ -389,6 +391,8 @@ export function renderSettings(root) {
         row('Vibration', check('haptics'), 'Kurzes Feedback bei Zügen und Fehlern (Android)'),
         row('Automatisch zur Dame umwandeln', check('autoQueen', false)),
         row('Analysetiefe', select('analysisDepth', [[12, 'Schnell (12)'], [15, 'Normal (15)'], [18, 'Tief (18)'], [21, 'Sehr tief (21)']], true), 'Für die Partieanalyse. Tiefer = genauer, aber langsamer.')),
+      h('div', { class: 'section-title' }, 'Engine'),
+      engineCard(),
       h('div', { class: 'section-title' }, 'Synchronisierung'),
       syncCard(),
       h('div', { class: 'section-title' }, 'Daten'),
@@ -419,8 +423,15 @@ export function renderSettings(root) {
 }
 
 function exportData() {
+  const name = `schachtrainer-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  // Android-App: Downloads gehen dort nicht – der native Teil öffnet „Speichern unter“
+  if (location.hostname === 'appassets.androidplatform.net') {
+    if (window.AndroidApp?.saveFile) window.AndroidApp.saveFile(name, store.exportAll());
+    else toast('Für den Export bitte die neueste App-Version (APK) installieren.');
+    return;
+  }
   const blob = new Blob([store.exportAll()], { type: 'application/json' });
-  const a = h('a', { href: URL.createObjectURL(blob), download: `schachtrainer-backup-${new Date().toISOString().slice(0, 10)}.json` });
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
   document.body.append(a); a.click(); a.remove();
 }
 
@@ -496,6 +507,45 @@ function syncCard() {
     card.replaceChildren(
       h('p', { class: 'muted small' }, 'Mit einem Konto auf deinem eigenen Schachtrainer-Server wird dein Fortschritt zwischen Handy und Webseite abgeglichen. Für ein neues Konto brauchst du den Einladungscode des Servers.'),
       form);
+  };
+  draw();
+  return card;
+}
+
+
+/** Einstellungen: aktive Engine und optionale starke Engine. */
+function engineCard() {
+  const card = h('section', { class: 'card engine-card' });
+  const draw = async () => {
+    const main = getEngine();
+    await main.ready.catch(() => {});
+    const sup = fullEngineSupport();
+    const st = await fullEngineStatus();
+    const info = h('div', { class: 'muted small' }, `Gegner, Coach und Puzzles: ${main.label}${canMultiThread() ? '' : ' (ein Kern – mehrere Kerne gibt es über den Schachtrainer-Server bzw. die neueste App)'}`);
+    const rows = [h('b', {}, 'Rechenleistung'), info];
+    const fullRow = h('div', { class: 'engine-full' });
+    rows.push(h('div', { class: 'switch-row', style: 'cursor:default' }, h('div', {}, h('b', {}, 'Starke Engine für Analysen'),
+      h('div', { class: 'muted small' }, `Großes neuronales Netz: genauer in schwierigen Stellungen. Wird für Partieanalyse und Analysebrett genutzt. Einmaliger Download von ca. ${FULL_SIZE_MB} MB, bleibt bei Updates erhalten.`))), fullRow);
+    if (!sup.ok) fullRow.append(h('div', { class: 'muted small' }, sup.why));
+    else if (st.state === 'ready') {
+      fullRow.append(h('div', { class: 'small' }, '✅ Geladen und aktiv.'),
+        h('button', { class: 'btn small', onclick: async () => { await removeFullEngine(); toast('Starke Engine entfernt'); draw(); } }, icon('trash', 16), 'Entfernen'));
+    } else {
+      const bar = h('div', { class: 'mini-bar' }, h('div', { style: { width: '0%' } }));
+      const pct = h('span', { class: 'muted small' });
+      const btn = h('button', { class: 'btn primary small', onclick: async () => {
+        btn.disabled = true; fullRow.append(bar, pct);
+        try {
+          await downloadFullEngine((p) => { bar.firstChild.style.width = `${Math.round(p * 100)}%`; pct.textContent = `${Math.round(p * 100)} % von ${FULL_SIZE_MB} MB`; });
+          toast('Starke Engine geladen');
+        } catch (e) { toast(e.message); }
+        draw();
+      } }, icon('download', 16), `Laden (${FULL_SIZE_MB} MB)`);
+      if (st.error) fullRow.append(h('div', { class: 'muted small' }, `⚠️ ${st.error}`));
+      fullRow.append(btn);
+      if (st.state === 'downloading') btn.click();
+    }
+    card.replaceChildren(...rows);
   };
   draw();
   return card;
