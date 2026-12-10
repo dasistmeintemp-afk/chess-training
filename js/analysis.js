@@ -294,7 +294,9 @@ export function gameInsights(A, userColor) {
       key.push({ ply: m.ply, weight: m.loss * 0.6, kind: 'chance', text: `${moveLabel(m)} – Fehler des Gegners: deine Chance (${Math.round(myWinAfter)} %)` });
     }
   }
-  const keyMoments = key.sort((a, b) => b.weight - a.weight).slice(0, 4).sort((a, b) => a.ply - b.ply);
+  key.sort((a, b) => b.weight - a.weight);
+  const keyMoments = key.slice(0, 4).sort((a, b) => a.ply - b.ply);
+  const moments = key.slice(0, 6).sort((a, b) => a.ply - b.ply); // für die geführte Besprechung
 
   // Fazit in Worten
   const summary = [];
@@ -320,7 +322,7 @@ export function gameInsights(A, userColor) {
   const chances = A.moves.filter((m) => m.color !== userColor && ['blunder', 'mistake'].includes(m.cls) && m.loss >= 15);
   const used = chances.filter((c) => { const next = A.moves[c.ply + 1]; return next && !['mistake', 'blunder', 'miss', 'inaccuracy'].includes(next.cls); }).length;
   if (chances.length) summary.push(`Der Gegner hat ${chances.length}× deutlich danebengegriffen – ${used === chances.length ? 'du hast jede Chance genutzt' : `du hast ${used} davon genutzt`}.`);
-  return { phases, keyMoments, summary };
+  return { phases, keyMoments, moments, summary };
 }
 
 const CLS_LABEL = { brilliant: 'Brillant', great: 'Großartig', mistake: 'Fehler', blunder: 'Patzer', miss: 'Verpasst' };

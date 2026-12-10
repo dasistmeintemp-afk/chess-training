@@ -1,0 +1,43 @@
+// Geführte Besprechung: Schlüsselmoment selbst finden, Auflösung, Abschluss.
+import { test, expect, playMove, settle } from './helpers.mjs';
+
+test('Partie besprechen: Fehler-Stellung selbst lösen', async ({ page }) => {
+  await page.goto('/#/games');
+  await expect(page.locator('main')).toContainText('Noch keine Partien'); // Speicher geladen
+  await page.evaluate(async () => {
+    const s = JSON.parse(localStorage.getItem('sct.settings') || '{}');
+    localStorage.setItem('sct.settings', JSON.stringify({ ...s, analysisDepth: 10 }));
+    const { store } = await import('/js/storage.js');
+    // 1.e4 e5 2.Dh5 Sc6 3.Lc4 Sf6?? 4.Dxf7# – Schwarz (du) übersieht das Matt
+    store.saveGame({
+      id: 'guide-1', startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'], sans: ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'],
+      userColor: 'b', botId: 'b3', rated: false, help: false, startedAt: Date.now() - 60000, endedAt: Date.now(), result: '1-0', reason: 'Schachmatt',
+    });
+  });
+  await page.goto('/#/review/guide-1');
+  await page.getByRole('button', { name: /Partie besprechen/ }).click({ timeout: 60000 });
+  await expect(page.locator('.guide-panel')).toContainText('Moment 1 von');
+  await expect(page.locator('.guide-panel')).toContainText('Welcher Zug ist besser?');
+  await settle(page);
+  // erst ein falscher Versuch, dann De7 (deckt f7)
+  await playMove(page, 'a7a6');
+  await expect(page.locator('.guide-panel')).toContainText('Noch ein Versuch', { timeout: 20000 });
+  await page.waitForTimeout(900);
+  await playMove(page, 'd8e7');
+  await expect(page.locator('.guide-panel')).toContainText('Richtig!', { timeout: 20000 });
+  await expect(page.locator('.guide-panel')).toContainText('roter Pfeil: in der Partie gespielt');
+  // bis zum Abschluss weiterklicken
+  for (let i = 0; i < 6; i++) {
+    const btn = page.locator('.guide-panel button', { hasText: /Nächster Moment|Abschluss/ });
+    if (!(await btn.count())) break;
+    const last = (await btn.textContent()).includes('Abschluss');
+    await btn.click();
+    if (last) break;
+    await page.locator('.guide-panel button', { hasText: 'Lösung zeigen' }).click();
+  }
+  await expect(page.locator('.guide-panel')).toContainText('Besprechung abgeschlossen');
+  await expect(page.locator('.guide-panel')).toContainText(/1 von \d Momenten/);
+  await page.locator('.guide-panel button', { hasText: 'Ganze Partie ansehen' }).click();
+  await expect(page.locator('.guide-panel')).toBeHidden();
+});

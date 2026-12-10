@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.11.1';
+export const APP_VERSION = '2.12.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.12.0',
+    date: '2026-12-10',
+    items: [
+      'Partie besprechen: Die wichtigsten Momente einer Partie der Reihe nach – erst selbst den besten Zug suchen (zwei Versuche, Hinweis), dann die Auflösung mit Pfeilen, Erklärung und bester Variante',
+      'Am Ende: wie viele Momente du selbst gefunden hast; die übrigen Stellungen kommen ins Fehler-Training',
+      'Kleinkorrektur: an einigen Stellen erschien „null“ als Text',
+    ],
+  },
   {
     version: '2.11.1',
     date: '2026-12-10',

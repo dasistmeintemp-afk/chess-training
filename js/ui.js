@@ -4,6 +4,17 @@ import { icon } from './icons.js';
 
 export { icon };
 
+// replaceChildren/append wie h(): null, undefined und false werden ausgelassen (statt als Text „null“)
+const present = (n) => n !== null && n !== undefined && n !== false;
+if (typeof Element !== 'undefined') { // nicht in Node.js-Tests
+  for (const proto of [Element.prototype, DocumentFragment.prototype]) {
+    for (const name of ['replaceChildren', 'append', 'prepend']) {
+      const orig = proto[name];
+      proto[name] = function (...nodes) { return orig.apply(this, nodes.filter(present)); };
+    }
+  }
+}
+
 export function h(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {

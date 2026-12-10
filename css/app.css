@@ -907,3 +907,14 @@ button.online-row { cursor: pointer; }
 
 /* Meine Partien: Filter */
 .games-filter { margin-bottom: 10px; }
+
+/* Geführte Besprechung */
+.guide-btn { width: 100%; justify-content: center; margin-top: 10px; }
+.guide-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.guide-head b { flex: 1; }
+.guide-dots { display: flex; gap: 5px; }
+.gdot { width: 10px; height: 10px; border-radius: 50%; background: var(--surface3); }
+.gdot.cur { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gdot.ok { background: var(--accent); }
+.gdot.fail { background: var(--danger); }
+.guide-panel[hidden] { display: none; }

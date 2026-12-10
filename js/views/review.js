@@ -21,6 +21,8 @@ export function renderReview(root, id) {
   let ply = -1; // -1 = Startstellung, i = nach Zug i
   let variation = null; // { fen, pv, idx }
   let retry = null; // { index }
+  let guide = null; // geführte Besprechung: { list, idx, tries, results, revealed }
+  let startGuide = () => {};
   const userColor = game.userColor || 'w';
   let goTo = () => {};
   let currentBoard = null;
@@ -74,7 +76,7 @@ export function renderReview(root, id) {
   }
 
   function applyDeep() {
-    if (!deep?.pending || retry || variation) return; // erst nach „Nochmal versuchen“/Variante übernehmen
+    if (!deep?.pending || retry || variation || guide) return; // erst nach „Nochmal versuchen“/Variante übernehmen
     game.analysis = deep.pending;
     deep = null;
     store.saveGame(game);
@@ -103,6 +105,7 @@ export function renderReview(root, id) {
     currentBoard = board;
     const moveList = new MoveList({ onSelect: (i) => go(i) });
     const explainEl = h('div', { class: 'explain card' });
+    const guideEl = h('div', { class: 'explain card guide-panel', hidden: true }); // unter dem Brett (Handy: sofort sichtbar)
     const graphHost = h('div');
     const summary = summaryCard(A);
     const insights = insightsCard(A);
@@ -116,7 +119,7 @@ export function renderReview(root, id) {
       btn('alert', 'Fehler', nextMistake));
 
     main.append(
-      h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, evalBar.el, boardHost), nav, graphHost),
+      h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, evalBar.el, boardHost), guideEl, nav, graphHost),
       h('div', { class: 'side-col' }, insights, summary, explainEl, h('div', { class: 'card' }, moveList.el),
         h('div', { class: 'card row-btns' },
           h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(toPgn(game)); toast('PGN kopiert'); } }, icon('copy', 16), 'PGN kopieren'),
@@ -145,7 +148,7 @@ export function renderReview(root, id) {
 
     goTo = (i) => { go(i); boardHost.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     function go(i, sound_ = false) {
-      variation = null; retry = null;
+      variation = null; retry = null; guide = null; guideEl.hidden = true;
       if (deep?.pending) { ply = i; applyDeep(); return; }
       ply = i;
       if (sound_ && i >= 0) {
@@ -224,13 +227,120 @@ export function renderReview(root, id) {
       const c = new Chess(v.fens[v.idx]);
       const lm = v.idx > 0 ? [v.ucis[v.idx - 1].slice(0, 2), v.ucis[v.idx - 1].slice(2, 4)] : undefined;
       board.set(c, { lastMove: lm, shapes: v.idx < v.ucis.length ? [arrow(v.ucis[v.idx], 'paleBlue')] : [] });
-      explainEl.innerHTML = '';
-      explainEl.append(h('p', {}, h('b', {}, 'Variante: '), pvToSan(v.start, v.ucis, 12)),
+      const panel = guide ? guideEl : explainEl;
+      panel.innerHTML = '';
+      panel.append(h('p', {}, h('b', {}, 'Variante: '), pvToSan(v.start, v.ucis, 12)),
         h('p', { class: 'muted small' }, `Halbzug ${v.idx} von ${v.ucis.length}. Mit den Pfeilen blättern.`),
         h('div', { class: 'row-btns' },
           h('button', { class: 'btn small', onclick: () => { v.idx = Math.max(0, v.idx - 1); renderVariation(); } }, icon('back', 16)),
           h('button', { class: 'btn small', onclick: () => { v.idx = Math.min(v.ucis.length, v.idx + 1); renderVariation(); } }, icon('next', 16)),
-          h('button', { class: 'btn small', onclick: () => go(ply) }, icon('x', 16), 'Zurück zur Partie')));
+          guide ? h('button', { class: 'btn small primary', onclick: () => { variation = null; revealGuide(); } }, icon('x', 16), 'Zurück zur Besprechung')
+            : h('button', { class: 'btn small', onclick: () => go(ply) }, icon('x', 16), 'Zurück zur Partie')));
+    }
+
+    // ---------- Geführte Besprechung ----------
+    // Die Schlüsselmomente der Reihe nach: erst selbst den Zug suchen, dann die Auflösung.
+    const quiz = gameInsights(A, userColor).moments
+      .map((k) => ({ ...k, quizPly: k.kind === 'chance' ? k.ply + 1 : k.ply }))
+      .filter((k) => moves[k.quizPly]?.color === userColor && moves[k.quizPly].before?.best);
+    const PROMPT = {
+      bad: 'Hier ist dir in der Partie ein Fehler passiert. Welcher Zug ist besser?',
+      chance: 'Dein Gegner hat gerade danebengegriffen. Wie nutzt du das am besten?',
+      good: 'Hier hast du stark gespielt. Findest du den Zug wieder?',
+    };
+    startGuide = () => {
+      if (!quiz.length) { toast('Keine kritischen Momente – sehr sauber gespielt!'); return; }
+      guide = { list: quiz, idx: 0, tries: 0, results: [], revealed: false };
+      showGuide();
+    };
+    const gMove = () => moves[guide.list[guide.idx].quizPly];
+    function guideHead() {
+      return h('div', { class: 'guide-head' },
+        h('b', {}, `Besprechung · Moment ${guide.idx + 1} von ${guide.list.length}`),
+        h('div', { class: 'guide-dots' }, guide.list.map((_, i) => h('span', { class: 'gdot' + (i === guide.idx ? ' cur' : '') + (guide.results[i] === true ? ' ok' : guide.results[i] === false ? ' fail' : '') }))),
+        h('button', { class: 'icon-btn', title: 'Besprechung beenden', onclick: () => go(guide.list[guide.idx].quizPly) }, icon('x', 18)));
+    }
+    function showGuide() {
+      variation = null; retry = null; guideEl.hidden = false;
+      const k = guide.list[guide.idx]; const mv = gMove();
+      guide.tries = 0; guide.revealed = false;
+      ply = k.quizPly - 1;
+      const c = new Chess(mv.fenBefore);
+      const prev = moves[k.quizPly - 1];
+      board.set(c, { interactive: c.turn(), lastMove: prev ? [prev.uci.slice(0, 2), prev.uci.slice(2, 4)] : undefined, shapes: [] });
+      evalBar.set(null); // Bewertung nicht verraten
+      moveList.render(moves.map((m) => ({ san: m.san, cls: m.cls })), ply);
+      boardHost.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const moveNo = Math.floor(k.quizPly / 2) + 1;
+      guideEl.replaceChildren(guideHead(),
+        h('p', {}, h('b', {}, `${moveNo}${mv.color === 'w' ? '.' : '…'} – ${COLOR_NAME[mv.color]} am Zug. `), PROMPT[k.kind]),
+        prev && k.kind === 'chance' ? h('p', { class: 'muted small' }, `Zuletzt gespielt: ${sanDe(prev.san)}`) : null,
+        h('p', { class: 'muted small guide-status' }, 'Spiele deinen Zug auf dem Brett.'),
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small', onclick: () => board.setShapes([{ orig: mv.before.best.slice(0, 2), brush: 'yellow' }]) }, icon('bulb', 16), 'Hinweis'),
+          h('button', { class: 'btn small', onclick: () => { guide.results[guide.idx] = false; revealGuide(); } }, 'Lösung zeigen')));
+    }
+    async function guideMoveMade(from, to, promotion) {
+      const mv = gMove();
+      const c = new Chess(mv.fenBefore);
+      let m;
+      try { m = c.move({ from, to, promotion }); } catch { return; }
+      const uci = m.from + m.to + (m.promotion || '');
+      playMoveSound(m);
+      board.set(c, { lastMove: [from, to] });
+      let ok = uci === mv.before.best;
+      if (!ok) {
+        const e = await evalPosition(c.fen(), { depth: Math.min(A.depth, 14), multipv: 1 });
+        if (!e || destroyed || !guide) return;
+        ok = winPctFor(mv.before.score, mv.color) - winPctFor(e.score, mv.color) < 4 || c.isCheckmate();
+      }
+      if (ok) {
+        sound.good(); store.logActivity('retry');
+        guide.results[guide.idx] = guide.results[guide.idx] ?? true;
+        guide.found = { san: m.san, best: uci === mv.before.best };
+        revealGuide();
+        return;
+      }
+      sound.bad();
+      guide.tries++;
+      if (guide.tries >= 2) { guide.results[guide.idx] = false; guide.tried = m.san; revealGuide(); return; }
+      const st = guideEl.querySelector('.guide-status');
+      if (st) st.replaceChildren(h('b', { style: { color: 'var(--danger)' } }, 'Nicht ganz. '), `${sanDe(m.san)} ist nicht besser. Noch ein Versuch!`);
+      setTimeout(() => { if (guide && !guide.revealed) board.set(new Chess(mv.fenBefore), { interactive: new Chess(mv.fenBefore).turn() }); }, 700);
+    }
+    function revealGuide() {
+      guide.revealed = true;
+      const k = guide.list[guide.idx]; const mv = gMove();
+      const ok = guide.results[guide.idx] === true;
+      const c = new Chess(mv.fenBefore);
+      const shapes = [arrow(mv.before.best, 'green')];
+      if (mv.uci !== mv.before.best) shapes.push(arrow(mv.uci, k.kind === 'good' ? 'blue' : 'red'));
+      board.set(c, { shapes });
+      evalBar.set(mv.before.score);
+      const best = uciToSan(mv.fenBefore, mv.before.best);
+      const last = guide.idx === guide.list.length - 1;
+      guideEl.replaceChildren(guideHead(),
+        ok ? h('p', {}, h('b', { style: { color: 'var(--accent)' } }, 'Richtig! '), guide.found && !guide.found.best ? `${sanDe(guide.found.san)} ist ebenfalls stark.` : `${sanDe(best)} ist der beste Zug.`)
+          : h('p', {}, h('b', { style: { color: 'var(--danger)' } }, 'Auflösung: '), `Am besten war ${sanDe(best)}.`),
+        h('p', {}, 'Grüner Pfeil: bester Zug', mv.uci !== mv.before.best ? ` · ${k.kind === 'good' ? 'blauer' : 'roter'} Pfeil: in der Partie gespielt (${sanDe(mv.san)}, ${CLS[mv.cls]?.label || ''})` : ` – so hast du auch in der Partie gespielt (${CLS[mv.cls]?.label || ''}).`),
+        h('p', { class: 'guide-expl', html: mv.explanation }),
+        h('div', { class: 'row-btns' },
+          mv.before.lines[0] ? h('button', { class: 'btn small', onclick: () => showLine(mv.fenBefore, mv.before.lines[0].pv) }, icon('play', 16), 'Beste Variante') : null,
+          h('button', { class: 'btn small primary', onclick: () => { if (last) finishGuide(); else { guide.idx++; guide.found = null; showGuide(); } } }, last ? 'Abschluss' : 'Nächster Moment', icon('next', 16))));
+      guide.found = guide.found || null;
+    }
+    function finishGuide() {
+      const n = guide.list.length; const got = guide.results.filter((x) => x === true).length;
+      const g = guide;
+      guideEl.replaceChildren(
+        h('div', { class: 'guide-head' }, h('b', {}, 'Besprechung abgeschlossen'),
+          h('div', { class: 'guide-dots' }, g.list.map((_, i) => h('span', { class: 'gdot' + (g.results[i] === true ? ' ok' : ' fail') })))),
+        h('p', {}, h('b', {}, `${got} von ${n}`), ` Momenten selbst gefunden. ${got === n ? 'Stark – du hättest die Partie im Griff gehabt!' : got >= n / 2 ? 'Gut! Die übrigen Stellungen übst du im Fehler-Training wieder.' : 'Diese Stellungen kommen im Fehler-Training wieder, bis sie sitzen.'}`),
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small', onclick: () => startGuide() }, icon('refresh', 16), 'Nochmal'),
+          h('a', { class: 'btn small', href: '#/mistakes' }, icon('target', 16), 'Fehler-Training'),
+          h('button', { class: 'btn small primary', onclick: () => go(-1) }, 'Ganze Partie ansehen')));
+      guide = null;
     }
 
     function startRetry(i) {
@@ -249,6 +359,7 @@ export function renderReview(root, id) {
     }
 
     async function onBoardMove({ from, to, promotion }) {
+      if (guide && !guide.revealed) { guideMoveMade(from, to, promotion); return; }
       if (!retry) return;
       const i = retry.index;
       const mv = moves[i];
@@ -301,6 +412,8 @@ export function renderReview(root, id) {
       h('h3', {}, icon('sparkles', 18), 'Zusammenfassung'),
       h('div', { class: 'insight-text' }, ins.summary.map((t) => h('p', {}, t))),
       h('div', { class: 'phases' }, phaseEls),
+      ins.moments.some((k) => (k.kind === 'chance' ? A.moves[k.ply + 1]?.color === userColor : true))
+        ? h('button', { class: 'btn primary guide-btn', onclick: () => startGuide() }, icon('cap', 18), 'Partie besprechen – die wichtigsten Momente selbst finden') : null,
       ins.keyMoments.length ? h('div', { class: 'key-moments' }, h('div', { class: 'section-title', style: { margin: '12px 0 6px' } }, 'Schlüsselmomente'),
         ins.keyMoments.map((k) => h('button', { class: 'key-moment ' + k.kind, onclick: () => { goTo(k.ply); } },
           icon(k.kind === 'bad' ? 'alert' : k.kind === 'good' ? 'sparkles' : 'target', 16), h('span', {}, k.text), icon('next', 16, 'chev')))) : null);
