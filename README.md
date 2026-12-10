@@ -18,6 +18,7 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 | **👁️ Brettvision** | Koordinaten-Training auf Zeit: Feld finden oder Feld benennen, aus weißer oder schwarzer Sicht, mit oder ohne Koordinaten. |
 | **📅 Tagesplan & Erfolge** | Persönlicher Tagesplan auf der Startseite (Lektion, Puzzles, fällige Fehler, Drohungen, Eröffnung, Partie) und 28 Erfolge. |
 | **Spielen** | 12 Computergegner von 250 bis 3200 Elo plus der Gegner **„Mitwachsend“**, der sich deiner Wertung anpasst. Farbe wählbar, optional mit Uhr (3+2 bis 30 Min), Zurücknehmen, Remis, Aufgeben. **Gewertete Partien** (ohne Tipps/Zurücknehmen) ergeben deine eigene Elo. Spielstil des Gegners wählbar (ausgewogen, angriffslustig, solide). Jede Stellung aus Analyse, Analysebrett oder Fehler-Training lässt sich gegen den Computer **ausspielen**. Partien werden automatisch gespeichert und können fortgesetzt werden. |
+| **🌐 Online spielen** | Gegen alle mit einem Konto auf deinem Server (Familie): Herausforderung mit Farbwahl, **mit Uhr** (Bullet 1 Min bis Klassisch 60 \| 30, mit Inkrement) oder als **Fernschach** (1, 3 oder 7 Tage pro Zug). Der Server prüft jeden Zug und führt die Uhren; Züge kommen sofort an. Remis anbieten, Aufgeben, Abbrechen vor dem ersten Zugpaar, eigene Online-Wertung. Beendete Partien landen automatisch in *Meine Partien* und lassen sich dort **lokal mit Stockfish analysieren** – ihre Fehler gehen ins Fehler-Training. |
 | **🎓 Coach-Modus** | Wähle vor der Partie eine **Eröffnung** (z. B. Italienisch, Sizilianisch, Londoner System). Der Computer folgt der Linie, und der Coach zeigt dir jeden Buchzug mit **ausführlicher Erklärung, warum er richtig ist**. Nach der Eröffnung zeigt er den besten Zug laut Stockfish mit Pfeil, Begründung in Worten („entwickelt eine Figur“, „Gabel“, „deckt den bedrohten Läufer“ …) und dem Plan. Jeder deiner Züge wird sofort bewertet; bei Fehlern kannst du zurücknehmen. Er warnt auch vor bedrohten Figuren und erklärt die Züge des Gegners. |
 | **🔍 Partieanalyse** | Erst eine schnelle Übersicht in Sekunden, dann die genaue Analyse im Hintergrund. **Fazit in Worten**, Genauigkeit je Partiephase (Eröffnung/Mittelspiel/Endspiel), anklickbare **Schlüsselmomente**, Bewertungsgraph, Klassifizierung jedes Zuges (Brillant … Patzer) mit Erklärung, besserem Zug, bester Variante, „Warum schlecht?“ und **„Nochmal versuchen“**. |
 | **🎯 Fehler-Training** | Deine Fehler aus analysierten Partien landen automatisch hier und werden in wachsenden Abständen wiederholt. Jeder Fehler bekommt eine **Ursache** (Figur hängen gelassen, Matt übersehen, Gabel übersehen …) – die Statistik zeigt dein **Schwächenprofil** mit passenden Übungen. |
@@ -115,6 +116,10 @@ Stufen-Pfad, Fallen, Trainingsprogramm, Serie und Erfolge. Gerätebezogen bleibe
   (`…/#/beitreten?code=…`, der Code ist dann schon eingetragen), kann den Code erneuern, selbst festlegen oder die
   Registrierung ausschalten und Konten löschen (der Fortschritt wird dabei nur beiseitegelegt). Ein dort gesetzter
   Code ersetzt `INVITE_CODE` aus dem Container und liegt in `sync/settings.json`.
+- **Online-Partien** (`server/online.mjs`): liegen in `sync/online/<id>.json`, der Server prüft die Züge mit chess.js,
+  führt die Uhren (Zeitüberschreitung, Fernschach-Frist) und erkennt Matt, Patt und Remis. Neue Züge und
+  Herausforderungen kommen per Long-Polling ohne Verzögerung an, solange die App geöffnet ist
+  (Push-Benachrichtigungen bei geschlossener App gibt es nicht).
 - Sicherheit: Passwörter mit scrypt gehasht, Anmelde-Token nur als Hash gespeichert, Begrenzung von
   Fehlversuchen, Registrierung nur mit Einladungscode. Für den Zugriff von außen gehört HTTPS davor
   (Cloudflare-Tunnel, Tailscale, Reverse-Proxy).
@@ -212,10 +217,12 @@ npm test
 ```
 
 - **Unit-Tests** (`tests/unit`, `node --test`): Zusammenführung bei der Synchronisierung und die Server-API
-  (Einladungscode, Anmeldung, Versionskonflikte, CORS, Isolations-Header, Schutz vor Durchprobieren).
+  (Einladungscode, Anmeldung, Versionskonflikte, CORS, Isolations-Header, Schutz vor Durchprobieren, Online-Partien
+  mit Zugprüfung, Uhr, Remis und Wertung).
 - **Browser-Tests** (`tests/e2e`, Playwright, Desktop- und Handy-Größe): Navigation durch alle Bereiche, Partie mit
   Coach bis zur Analyse, Puzzles (lösen, Widerlegung, Weiterspielen), Explorer-Training, Fallen-Kurs, „Was droht?“,
-  Stufen-Pfad, Mehrkern-Engine, Offline-Betrieb und Synchronisierung zwischen zwei Geräten. Sie starten den echten
+  Stufen-Pfad, Mehrkern-Engine, Offline-Betrieb, Synchronisierung zwischen zwei Geräten und eine Online-Partie
+  zwischen zwei Konten (Herausforderung, Matt, Analyse; Fernschach mit Remis). Sie starten den echten
   Server mit leerem Datenordner. Jede Seite wird zusätzlich auf JavaScript-Fehler geprüft.
 - Auf GitHub laufen Datenprüfung, Fallen-Prüfung (Stockfish) und alle Tests bei jedem Push (Workflow *Tests*).
   APK und Docker-Image werden auf `main` erst gebaut und veröffentlicht, wenn die Tests erfolgreich waren.

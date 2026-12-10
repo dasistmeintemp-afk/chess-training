@@ -5,6 +5,7 @@ import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, CLS, clsBadge, P
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
 import { BOTS, getBot, botMove, adaptiveBot, STYLES } from '../bots.js';
 import { LINES, getLine, detectOpening, strip } from '../openings.js';
+import { onlinePending } from '../online.js';
 import { loadRep, loadDeviations, repertoireMove, repertoireReady } from '../repertoire.js';
 import { store, uid } from '../storage.js';
 import { getEngine, formatScore, winPctFor } from '../engine.js';
@@ -102,6 +103,12 @@ export function renderSetup(root) {
     h('main', { class: 'page setup-page' },
       cur && !cur.result ? h('a', { class: 'list-item', href: '#/game', style: { marginBottom: '12px' } }, avatar(getBot(cur.botId), true),
         h('div', { class: 'grow' }, h('b', {}, 'Laufende Partie fortsetzen'), h('div', { class: 'muted small' }, `gegen ${getBot(cur.botId).name} · ${Math.ceil(cur.moves.length / 2)} Züge`)), icon('next', 20, 'chev')) : null,
+      (() => {
+        const n = onlinePending();
+        return h('a', { class: 'list-item online-cta' + (n ? ' attention' : ''), href: '#/online', style: { marginBottom: '12px' } }, h('div', { class: 'lead g-blue' }, icon('globe', 20)),
+          h('div', { class: 'grow' }, h('b', {}, 'Online gegen die Familie'), h('div', { class: 'muted small' }, n ? `${n} ${n === 1 ? 'Partie wartet' : 'Partien warten'} auf dich` : 'Mit Uhr (Bullet bis Klassisch) oder Fernschach – danach lokal analysieren')),
+          n ? h('span', { class: 'chip g-red' }, n) : null, icon('next', 20, 'chev'));
+      })(),
       h('div', { class: 'setup-left' },
       h('section', { class: 'card' }, h('h3', {}, icon('user', 18), 'Gegner'), botGrid, botDesc),
       h('section', { class: 'card' }, h('h3', {}, icon('zap', 18), 'Spielstil des Gegners'),

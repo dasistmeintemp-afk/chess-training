@@ -1,0 +1,111 @@
+// Online-Partien im Hintergrund beobachten: Herausforderungen, „Du bist am Zug“, beendete Partien
+// automatisch in „Meine Partien“ übernehmen (dort lassen sie sich mit der Engine analysieren).
+import { onlineApi, syncState } from './sync.js';
+import { store, readJSON } from './storage.js';
+import { detectOpening } from './openings.js';
+import { toast } from './ui.js';
+
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+let state = { v: null, games: [], error: null, loaded: false };
+const listeners = new Set();
+let running = false;
+
+export const onlineState = () => state;
+export const onOnlineChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+export const localGameId = (id) => `online-${id}`;
+/** Anzahl der Dinge, die auf mich warten (am Zug, neue Herausforderung) */
+export function onlinePending(s = state) {
+  return s.games.filter((g) => (g.status === 'active' && g.turn === g.you) || (g.status === 'challenge' && !g.mine)).length;
+}
+export const opponentOf = (g) => (g.you === 'w' ? g.black : g.white);
+
+/** Online-Partie im Format der lokalen Partien (für Analyse, Fehler-Training, Statistik). */
+export function toLocalGame(g) {
+  const opp = opponentOf(g);
+  const oc = g.you === 'w' ? 'b' : 'w';
+  const oppRating = g.ratings?.[oc] ?? opp.rating ?? 1200;
+  return {
+    id: localGameId(g.id), startFen: START_FEN, moves: g.moves.slice(), sans: g.sans.slice(), userColor: g.you,
+    botId: `online:${encodeURIComponent(opp.name)}:${oppRating}`, rated: false, online: true, onlineId: g.id,
+    time: g.tc.mode === 'live' ? { base: g.tc.base, inc: g.tc.inc } : null, clocks: g.clock || null, corrDays: g.tc.mode === 'corr' ? g.tc.days : null,
+    help: false, openingId: null, takebacks: 0, hintsUsed: 0,
+    startedAt: g.started || g.created, endedAt: g.ended || Date.now(), result: g.result, reason: reasonText(g),
+    times: (g.times || []).map((t) => Math.min(600000, t)), opening: detectOpening(g.sans) || '',
+    onlineRatingChange: g.rated && g.ratingChange ? g.ratingChange[g.you] : null,
+  };
+}
+export function reasonText(g) {
+  const loser = g.result === '1-0' ? 'Schwarz' : g.result === '0-1' ? 'Weiß' : null;
+  switch (g.reason) {
+    case 'Matt': return 'Schachmatt';
+    case 'Aufgabe': return `${loser} hat aufgegeben`;
+    case 'Zeit': return g.result === '1/2-1/2' ? 'Zeit abgelaufen, aber kein Mattmaterial' : `${loser}: Zeit abgelaufen`;
+    case 'Frist': return g.result === '1/2-1/2' ? 'Frist abgelaufen, aber kein Mattmaterial' : `${loser}: Frist für den Zug verpasst`;
+    case 'Einigung': return 'Remis vereinbart';
+    case 'Patt': return 'Patt';
+    case 'Material': return 'ungenügendes Material';
+    case 'Wiederholung': return 'dreifache Stellungswiederholung';
+    case '50 Züge': return '50-Züge-Regel';
+    default: return g.reason || '';
+  }
+}
+/** Beendete Partie lokal speichern (einmalig; gelöschte nicht wiederherstellen). */
+export function saveFinished(g) {
+  if (g.status !== 'finished' || !g.you || g.moves.length < 2) return false;
+  const id = localGameId(g.id);
+  if (store.games().some((x) => x.id === id) || readJSON('sct.deleted', []).includes(id)) return false;
+  store.saveGame(toLocalGame(g));
+  store.logActivity('game');
+  return true;
+}
+
+function announce(prev, next) {
+  if (!prev.loaded) return;
+  const old = new Map(prev.games.map((g) => [g.id, g]));
+  const here = location.hash.replace(/^#\/?/, '');
+  for (const g of next.games) {
+    const o = old.get(g.id);
+    const opp = opponentOf(g).name;
+    if (here === `online/${g.id}`) continue; // die Partie ist gerade offen
+    if (!o && g.status === 'challenge' && !g.mine) toast(`${opp} fordert dich heraus`, 4000);
+    else if (o?.status === 'challenge' && g.status === 'active' && g.mine) toast(`${opp} hat deine Herausforderung angenommen`, 4000);
+    else if (o && g.status === 'active' && g.turn === g.you && g.moves.length > o.moves.length) toast(`${opp} hat gezogen – du bist am Zug`, 4000);
+    else if (o && o.status === 'active' && g.status === 'finished') toast(`Partie gegen ${opp} beendet`, 4000);
+  }
+}
+
+function apply(next) {
+  const prev = state;
+  state = { ...next, error: null, loaded: true };
+  for (const g of state.games) saveFinished(g);
+  announce(prev, state);
+  for (const fn of listeners) { try { fn(state); } catch (e) { console.error(e); } }
+}
+
+/** Startet die Beobachtung (einmal beim App-Start). Long-Polling: der Server antwortet bei Änderungen sofort. */
+export function watchOnline() {
+  if (running) return;
+  running = true;
+  (async () => {
+    let wait = 0;
+    for (;;) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      const s = syncState();
+      if (!s.token || !s.server) { if (state.loaded) apply({ v: null, games: [] }); state.loaded = false; wait = 30000; continue; }
+      if (document.hidden) { wait = 5000; continue; }
+      try {
+        const next = await onlineApi.list(state.loaded ? state.v : null);
+        if (!state.loaded || next.v !== state.v) apply(next);
+        wait = 0;
+      } catch (e) {
+        state = { ...state, error: e.message };
+        wait = 20000; // Server nicht erreichbar oder alter Server ohne Online-Partien
+      }
+    }
+  })();
+}
+/** Sofort neu laden (z. B. nach eigener Aktion), ohne auf das Long-Polling zu warten. */
+export async function refreshOnline() {
+  try { apply(await onlineApi.list(null)); } catch (e) { state = { ...state, error: e.message }; }
+  return state;
+}

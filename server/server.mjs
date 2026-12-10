@@ -22,12 +22,14 @@
 //   GET  /api/leaderboard?today=JJJJ-MM-TT&week=JJJJ-MM-TT -> [{ displayName, puzzleRating, streak, … }]
 //   Verwaltung (nur Administrator = ältestes Konto oder admin-Flag):
 //   GET  /api/admin/users · DELETE /api/admin/users/<id> · GET/POST /api/admin/invite
+//   Online-Partien: /api/online/… (siehe online.mjs)
 import http from 'node:http';
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { extname, join, normalize, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGzip } from 'node:zlib';
+import { createOnline } from './online.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = +(process.env.PORT || 8080);
@@ -148,7 +150,7 @@ function cors(req, res) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-None-Match');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader('Access-Control-Expose-Headers', 'ETag');
     res.setHeader('Access-Control-Max-Age', '600');
   }
@@ -206,6 +208,7 @@ async function api(req, res, path) {
   if (!user) return send(res, 401, { error: 'Nicht angemeldet.' });
 
   if (path === '/api/me' && req.method === 'GET') return send(res, 200, profileOf(user));
+  if (await online.handle(req, res, path, user)) return;
 
   if (path === '/api/profile') {
     if (req.method === 'GET') return send(res, 200, profileOf(user));
@@ -312,6 +315,10 @@ async function api(req, res, path) {
   }
   return send(res, 404, { error: 'Unbekannt' });
 }
+
+const online = await createOnline({
+  dataDir: DATA_DIR, publicDir: PUBLIC_DIR, getAccounts: () => accounts, saveAccounts, writeJson, send, readBody,
+});
 
 // ---------- Web-App ----------
 const MIME = {

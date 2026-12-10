@@ -886,3 +886,20 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .admin-badge { margin-left: 8px; font-size: .7em; font-weight: 800; padding: 1px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); vertical-align: middle; }
 .profile-row { display: flex; gap: 8px; align-items: center; }
 .profile-row .select { flex: 1; }
+
+/* ---------- Online spielen ---------- */
+.online-row { text-align: left; width: 100%; color: inherit; font: inherit; text-decoration: none; }
+button.online-row { cursor: pointer; }
+.online-row.attention, .online-cta.attention { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-sm); }
+.online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3fb950; margin-left: 6px; vertical-align: middle; }
+.online-dot.off { background: var(--surface3, #888); }
+.online-turn { text-align: right; font-weight: 700; font-size: .9em; color: var(--text2); white-space: nowrap; }
+.online-turn.mine { color: var(--accent); }
+.online-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin: 6px 0; border-radius: var(--radius-sm); background: var(--surface2); }
+.online-offer[hidden] { display: none; }
+.online-offer > span { flex: 1; min-width: 140px; }
+.online-info { margin-top: 6px; }
+.tc-grid { display: grid; gap: 8px; }
+.tc-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.tc-btn { flex: 1; min-width: 72px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); border-radius: 10px; padding: 8px 6px; font: inherit; font-weight: 650; cursor: pointer; }
+.tc-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }

@@ -266,12 +266,16 @@ export function computeSummary() {
 }
 
 /** JSON-Aufruf mit Anmeldung; wirft verständliche Fehler. */
-async function apiJson(path, { method = 'GET', body } = {}) {
+async function apiJson(path, { method = 'GET', body, timeout } = {}) {
   const s = syncState();
   if (!s.token || !s.server) throw new Error('Bitte zuerst unter Einstellungen → Synchronisierung anmelden.');
-  const res = await call(s, path, { method, body });
+  const res = await call(s, path, { method, body, timeout });
   if (res.status === 401) throw new Error('Anmeldung abgelaufen – bitte erneut anmelden.');
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) {
+    let j = {};
+    try { j = await res.json(); } catch { /* kein JSON */ }
+    throw Object.assign(new Error(j.error || `Fehler ${res.status}`), { status: res.status, data: j });
+  }
   return res.json();
 }
 export const getProfile = () => apiJson('/profile');
@@ -283,3 +287,14 @@ export const adminInvite = () => apiJson('/admin/invite');
 export const adminNewInvite = (disable = false, code) => apiJson('/admin/invite', { method: 'POST', body: code ? { code } : { disable } });
 /** Einladungslink für die Webseite des Servers. */
 export const inviteLink = (code) => `${String(syncState().server || location.origin).replace(/\/+$/, '')}/#/beitreten?code=${encodeURIComponent(code)}`;
+
+// ---------- Online-Partien ----------
+const q = (k, v) => (v == null ? '' : `?${k}=${v}`);
+export const onlineApi = {
+  players: () => apiJson('/online/players'),
+  /** wartet serverseitig bis zu 25 s, wenn sich seit Version v nichts geändert hat */
+  list: (v) => apiJson(`/online/list${q('v', v)}`, { timeout: 40000 }),
+  game: (id, rev) => apiJson(`/online/game/${id}${q('rev', rev)}`, { timeout: 40000 }),
+  challenge: (body) => apiJson('/online/challenge', { method: 'POST', body }),
+  act: (id, action, body = {}) => apiJson(`/online/game/${id}/${action}`, { method: 'POST', body }),
+};

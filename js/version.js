@@ -1,8 +1,19 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.9.0';
+export const APP_VERSION = '2.10.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.10.0',
+    date: '2026-12-10',
+    items: [
+      'Online spielen gegen die Familie (Spielen → Online gegen die Familie): Herausforderung mit Farbwahl, gewertet oder ungewertet',
+      'Mit Uhr – Bullet, Blitz, Schnellschach, Klassisch (mit Inkrement) – oder als Fernschach mit 1, 3 oder 7 Tagen pro Zug',
+      'Züge kommen sofort beim Gegner an; Remis anbieten, Aufgeben, Abbrechen vor dem ersten Zugpaar; eigene Online-Wertung',
+      'Beendete Online-Partien landen automatisch in „Meine Partien“ und lassen sich mit der Engine analysieren (auch fürs Fehler-Training)',
+      'Hinweis „Du bist am Zug“ auf der Startseite und am Spielen-Tab',
+    ],
+  },
   {
     version: '2.9.0',
     date: '2026-12-10',

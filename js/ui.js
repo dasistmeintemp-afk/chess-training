@@ -46,7 +46,8 @@ export function haptic(pattern = 8) {
 const AV_GRAD = ['g-green', 'g-blue', 'g-purple', 'g-orange', 'g-teal', 'g-red', 'g-gold', 'g-grey'];
 export function avatar(bot, small = false) {
   if (!bot) return h('div', { class: 'avatar g-grey' + (small ? ' sm' : '') }, '?');
-  const i = Math.max(0, parseInt(String(bot.id).replace(/\D/g, ''), 10) - 1) % AV_GRAD.length;
+  const n = parseInt(String(bot.id).replace(/\D/g, ''), 10);
+  const i = bot.online ? 3 : Number.isFinite(n) ? Math.max(0, n - 1) % AV_GRAD.length : AV_GRAD.length - 1;
   return h('div', { class: `avatar ${AV_GRAD[i]}` + (small ? ' sm' : '') }, bot.emoji);
 }
 export function userAvatar(small = false) {

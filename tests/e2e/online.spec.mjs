@@ -1,0 +1,106 @@
+// Online spielen: zwei Konten fordern sich heraus, spielen eine Partie mit Uhr, danach lokal analysieren.
+import { test, expect, INVITE, playMove, settle } from './helpers.mjs';
+
+const suffix = Math.random().toString(36).slice(2, 7);
+async function account(request, browser, baseURL, name) {
+  const res = await request.post('/api/register', { data: { name, password: 'geheim1234', invite: INVITE } });
+  expect(res.ok()).toBeTruthy();
+  const { token } = await res.json();
+  const page = await (await browser.newContext()).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const server = new URL(baseURL).origin;
+  await page.addInitScript(([t, n, s]) => {
+    localStorage.setItem('sct.seenVersion', '99.0.0');
+    if (!localStorage.getItem('sct.sync')) localStorage.setItem('sct.sync', JSON.stringify({ server: s, token: t, name: n }));
+  }, [token, name, server]);
+  page.errors = errors;
+  return page;
+}
+
+test('Herausforderung, Partie mit Uhr bis zum Matt, Analyse danach', async ({ request, browser, baseURL }) => {
+  const anna = await account(request, browser, baseURL, `Anna-${suffix}`);
+  const ben = await account(request, browser, baseURL, `Ben-${suffix}`);
+
+  // Ben ist online (Lobby offen), Anna fordert ihn heraus
+  await ben.goto('/#/online');
+  await expect(ben.locator('main')).toContainText('Keine offenen Herausforderungen');
+  await anna.goto('/#/online');
+  await anna.locator('.player-row', { hasText: `Ben-${suffix}` }).click();
+  await anna.locator('.modal .tc-btn', { hasText: '10 Min' }).click();
+  await anna.locator('.modal .seg button', { hasText: 'Weiß' }).click();
+  await anna.locator('.modal .btn.primary').click();
+  await expect(anna.locator('main')).toContainText(`An Ben-${suffix}`);
+
+  // Ben sieht die Herausforderung ohne Neuladen (Long-Polling) und nimmt an
+  await expect(ben.locator('.online-row.attention')).toContainText(`Anna-${suffix} fordert dich heraus`, { timeout: 15000 });
+  await ben.locator('.online-row.attention').getByRole('button', { name: 'Annehmen' }).click();
+  await expect(ben).toHaveURL(/#\/online\/[0-9a-f]{16}$/);
+  await expect(ben.locator('.status')).toContainText(`Anna-${suffix} ist am Zug`);
+
+  // Anna öffnet die Partie aus der Lobby
+  await anna.locator('a.online-row', { hasText: `Ben-${suffix}` }).click();
+  await expect(anna.locator('.status')).toContainText('Du bist am Zug');
+  await expect(anna.locator('.clock').first()).toHaveText('10:00');
+
+  // Narrenmatt – Züge kommen beim Gegner sofort an
+  await settle(anna); await settle(ben);
+  await playMove(anna, 'f2f3');
+  await expect(ben.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 });
+  await playMove(ben, 'e7e5');
+  await expect(anna.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 });
+  await playMove(anna, 'g2g4');
+  await expect(ben.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 });
+  await expect(ben.locator('.clock.running')).toHaveCount(1); // Uhr läuft ab dem ersten Zugpaar
+  await playMove(ben, 'd8h4');
+
+  await expect(ben.locator('.modal')).toContainText('Gewonnen!', { timeout: 10000 });
+  await expect(anna.locator('.modal')).toContainText('Verloren', { timeout: 10000 });
+  await expect(anna.locator('.modal')).toContainText('Schachmatt');
+
+  // Partie ist lokal gespeichert und lässt sich analysieren
+  await ben.locator('.modal .btn.primary', { hasText: 'Analysieren' }).click();
+  await expect(ben).toHaveURL(/#\/review\/online-[0-9a-f]{16}$/);
+  await expect(ben.locator('main')).toContainText(`Anna-${suffix}`);
+  await anna.locator('.modal button', { hasText: 'Schließen' }).click();
+  await anna.goto('/#/games');
+  await expect(anna.locator('main')).toContainText(`Ben-${suffix}`);
+
+  // Lobby: beendete Partie mit Wertungsänderung
+  await anna.goto('/#/online');
+  await expect(anna.locator('main')).toContainText(`gegen Ben-${suffix}`);
+  await expect(anna.locator('main')).toContainText('Schachmatt');
+  expect(anna.errors).toEqual([]);
+  expect(ben.errors).toEqual([]);
+});
+
+test('Fernschach: Remis anbieten und annehmen', async ({ request, browser, baseURL }) => {
+  const c = await account(request, browser, baseURL, `Clara-${suffix}`);
+  const d = await account(request, browser, baseURL, `Dora-${suffix}`);
+  await c.goto('/#/online');
+  await c.locator('.player-row', { hasText: `Dora-${suffix}` }).click();
+  await c.locator('.modal .tc-btn', { hasText: '3 Tage' }).click();
+  await c.locator('.modal .seg button', { hasText: 'Schwarz' }).click();
+  await c.locator('.modal .btn.primary').click();
+  await d.goto('/#/');
+  await expect(d.locator('.hero')).toContainText('Neue Herausforderung', { timeout: 15000 });
+  await d.goto('/#/online');
+  await d.locator('.online-row.attention').getByRole('button', { name: 'Annehmen' }).click();
+  await expect(d.locator('.online-info')).toContainText('Fernschach · 3 Tage pro Zug');
+  await expect(d.locator('.online-info')).toContainText(/noch (2 Tage 23 Std|3 Tage)/);
+  await settle(d);
+  await playMove(d, 'e2e4');
+  await c.goto('/#/online');
+  await c.locator('a.online-row', { hasText: `Dora-${suffix}` }).click();
+  await settle(c);
+  await expect(c.locator('.status')).toContainText('Du bist am Zug');
+  await playMove(c, 'e7e5');
+  await expect(d.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 });
+  await d.getByRole('button', { name: 'Remis' }).click();
+  await expect(c.locator('.online-offer')).toContainText(`Dora-${suffix} bietet Remis an`, { timeout: 10000 });
+  await c.locator('.online-offer').getByRole('button', { name: 'Annehmen' }).click();
+  await expect(c.locator('.modal')).toContainText('Remis vereinbart');
+  await expect(d.locator('.modal')).toContainText('Remis', { timeout: 10000 });
+  expect(c.errors).toEqual([]);
+  expect(d.errors).toEqual([]);
+});

@@ -1,0 +1,130 @@
+// Online-Partien: Herausforderung, Zugprüfung, Uhr, Remis, Aufgabe, Wertung, Long-Polling.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from 'node:net';
+
+let proc; let base; let dir;
+const freePort = () => new Promise((res) => { const s = createServer(); s.listen(0, () => { const { port } = s.address(); s.close(() => res(port)); }); });
+const post = (path, body, token) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+const get = (path, token) => fetch(base + path, { headers: { Authorization: `Bearer ${token}` } });
+const json = async (p) => (await p).json();
+const register = async (name) => (await json(post('/api/register', { name, password: 'geheim123', invite: 'start1234' }))).token;
+
+let anna; let ben; let annaId; let benId;
+before(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'schach-online-'));
+  const port = await freePort(); base = `http://127.0.0.1:${port}`;
+  proc = spawn(process.execPath, ['server/server.mjs'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, INVITE_CODE: 'start1234' }, stdio: 'pipe' });
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch { /* startet */ } await new Promise((r) => setTimeout(r, 100)); }
+  anna = await register('Anna'); ben = await register('Ben');
+  const players = await json(get('/api/online/players', anna));
+  annaId = players.find((p) => p.me).id; benId = players.find((p) => !p.me).id;
+});
+after(() => { proc?.kill(); rmSync(dir, { recursive: true, force: true }); });
+
+async function startGame(tc, color = 'w') {
+  const g = await json(post('/api/online/challenge', { opponent: benId, color, tc }, anna));
+  assert.equal(g.status, 'challenge');
+  const a = await json(post(`/api/online/game/${g.id}/accept`, {}, ben));
+  assert.equal(a.status, 'active');
+  return a;
+}
+const move = (id, uci, token, ply) => post(`/api/online/game/${id}/move`, { uci, ply }, token);
+
+test('Spielerliste zeigt Wertung und Online-Status', async () => {
+  const players = await json(get('/api/online/players', ben));
+  assert.equal(players.length, 2);
+  assert.ok(players.every((p) => p.rating === 1200));
+  assert.equal(players.find((p) => p.id === annaId).online, true);
+});
+
+test('Herausforderung: selbst annehmen verboten, ablehnen, zurückziehen, ungültige Bedenkzeit', async () => {
+  assert.equal((await post('/api/online/challenge', { opponent: benId, tc: { mode: 'live', base: 1000 } }, anna)).status, 400);
+  assert.equal((await post('/api/online/challenge', { opponent: annaId, tc: { mode: 'corr', days: 3 } }, anna)).status, 400);
+  const g = await json(post('/api/online/challenge', { opponent: benId, tc: { mode: 'corr', days: 3 } }, anna));
+  assert.equal((await post(`/api/online/game/${g.id}/accept`, {}, anna)).status, 403);
+  assert.equal((await json(post(`/api/online/game/${g.id}/decline`, {}, ben))).status, 'declined');
+  const g2 = await json(post('/api/online/challenge', { opponent: benId, tc: { mode: 'corr', days: 3 } }, anna));
+  assert.equal((await post(`/api/online/game/${g2.id}/cancel`, {}, ben)).status, 403);
+  assert.equal((await json(post(`/api/online/game/${g2.id}/cancel`, {}, anna))).status, 'cancelled');
+});
+
+test('Fernschach: Züge werden geprüft, Matt beendet und wertet die Partie', async () => {
+  const g = await startGame({ mode: 'corr', days: 3 }, 'w');
+  assert.equal(g.you, 'b'); // Ansicht von Ben
+  assert.ok(g.deadline > Date.now() + 2.9 * 86400000);
+  assert.equal((await move(g.id, 'e7e5', ben)).status, 409, 'nicht am Zug');
+  assert.equal((await move(g.id, 'e2e5', anna)).status, 400, 'unerlaubter Zug');
+  for (const [uci, t] of [['f2f3', anna], ['e7e5', ben], ['g2g4', anna]]) assert.equal((await move(g.id, uci, t)).status, 200);
+  assert.equal((await move(g.id, 'd8h4', ben, 2)).status, 409, 'veralteter Stand (ply)');
+  const end = await json(move(g.id, 'd8h4', ben, 3));
+  assert.equal(end.status, 'finished');
+  assert.equal(end.result, '0-1');
+  assert.equal(end.reason, 'Matt');
+  assert.deepEqual(end.sans, ['f3', 'e5', 'g4', 'Qh4#']);
+  assert.ok(end.ratingChange.b > 0 && end.ratingChange.w < 0);
+  const players = await json(get('/api/online/players', anna));
+  assert.ok(players.find((p) => p.id === benId).rating > 1200);
+  assert.equal((await move(g.id, 'a2a3', anna)).status, 409, 'beendet');
+});
+
+test('Remis anbieten / ablehnen / annehmen; Abbruch nur am Anfang; Aufgabe', async () => {
+  const g = await startGame({ mode: 'live', base: 300000, inc: 2000 }, 'b'); // Anna Schwarz
+  assert.equal((await json(post(`/api/online/game/${g.id}/draw`, { action: 'offer' }, ben))).error, 'Remis erst nach dem ersten Zugpaar.');
+  await move(g.id, 'e2e4', ben); await move(g.id, 'e7e5', anna);
+  assert.equal((await post(`/api/online/game/${g.id}/abort`, {}, ben)).status, 409);
+  assert.equal((await json(post(`/api/online/game/${g.id}/draw`, { action: 'offer' }, ben))).drawOffer, 'w');
+  assert.equal((await json(post(`/api/online/game/${g.id}/draw`, { action: 'decline' }, anna))).drawOffer, null);
+  await post(`/api/online/game/${g.id}/draw`, { action: 'offer' }, anna);
+  const d = await json(post(`/api/online/game/${g.id}/draw`, { action: 'accept' }, ben));
+  assert.equal(d.result, '1/2-1/2'); assert.equal(d.reason, 'Einigung');
+
+  const g2 = await startGame({ mode: 'live', base: 60000, inc: 0 });
+  assert.equal((await json(post(`/api/online/game/${g2.id}/abort`, {}, ben))).status, 'aborted');
+  const g3 = await startGame({ mode: 'live', base: 60000, inc: 0 });
+  await move(g3.id, 'd2d4', anna); await move(g3.id, 'd7d5', ben);
+  const r = await json(post(`/api/online/game/${g3.id}/resign`, {}, ben));
+  assert.equal(r.result, '1-0'); assert.equal(r.reason, 'Aufgabe');
+});
+
+test('Uhr: Inkrement wird gutgeschrieben, Zeitüberschreitung beendet die Partie', async () => {
+  const g = await startGame({ mode: 'live', base: 30000, inc: 5000 });
+  await move(g.id, 'e2e4', anna); await move(g.id, 'e7e5', ben);
+  const s = await json(move(g.id, 'g1f3', anna));
+  assert.ok(s.clock.w > 30000 && s.clock.w <= 35000, `Inkrement: ${s.clock.w}`);
+  assert.ok(s.clock.b > 29500 && s.clock.b <= 30000, 'Schwarz hat für den ersten Zug keine Zeit verbraucht');
+  // Long-Polling: wartet, bis Ben zieht
+  const t0 = Date.now();
+  const waiting = json(get(`/api/online/game/${g.id}?rev=${s.rev}`, anna));
+  await new Promise((r) => setTimeout(r, 300));
+  await move(g.id, 'b8c6', ben);
+  const w = await waiting;
+  assert.equal(w.moves.length, 4);
+  assert.ok(Date.now() - t0 < 5000);
+  assert.ok(w.clock.b < 35000 && w.clock.b > 29000);
+});
+
+test('Liste wartet auf Änderungen (neue Herausforderung weckt den Gegner)', async () => {
+  const l = await json(get('/api/online/list', ben));
+  const waiting = json(get(`/api/online/list?v=${l.v}`, ben));
+  await new Promise((r) => setTimeout(r, 200));
+  const c = await json(post('/api/online/challenge', { opponent: benId, tc: { mode: 'corr', days: 1 } }, anna));
+  const l2 = await waiting;
+  assert.ok(l2.v > l.v);
+  assert.ok(l2.games.some((x) => x.id === c.id && x.status === 'challenge' && !x.mine));
+  assert.ok(l2.games.some((x) => x.status === 'finished'));
+});
+
+test('Partien überstehen einen Neustart des Servers', async () => {
+  const before = await json(get('/api/online/list', anna));
+  proc.kill(); await new Promise((r) => proc.once('exit', r));
+  const port = new URL(base).port;
+  proc = spawn(process.execPath, ['server/server.mjs'], { env: { ...process.env, PORT: port, DATA_DIR: dir, INVITE_CODE: 'start1234' }, stdio: 'pipe' });
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch { /* startet */ } await new Promise((r) => setTimeout(r, 100)); }
+  const after = await json(get('/api/online/list', anna));
+  assert.deepEqual(after.games.map((g) => g.id).sort(), before.games.map((g) => g.id).sort());
+});

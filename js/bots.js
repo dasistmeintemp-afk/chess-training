@@ -29,8 +29,15 @@ export function adaptiveBot(elo) {
   return { id: `adaptive:${e}`, name: 'Mitwachsend', elo: e, emoji: '📈', desc: 'Passt sich deiner Wertung an und wird mit dir stärker.', adaptive: true, ...base };
 }
 
+/** Gegner einer Online-Partie (id: 'online:<Name>:<Wertung>') – damit Analyse und Statistik funktionieren. */
+function onlineOpponent(id) {
+  const [, name = '', elo = ''] = id.split(':');
+  let n; try { n = decodeURIComponent(name); } catch { n = name; }
+  return { id, name: n || 'Online-Gegner', elo: +elo || 1200, emoji: '👤', desc: 'Online-Partie', online: true };
+}
 export const getBot = (id) => {
   if (typeof id === 'string' && id.startsWith('adaptive:')) return adaptiveBot(+id.slice(9));
+  if (typeof id === 'string' && id.startsWith('online:')) return onlineOpponent(id);
   return BOTS.find((b) => b.id === id) || BOTS[4];
 };
 

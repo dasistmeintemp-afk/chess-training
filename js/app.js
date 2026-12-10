@@ -19,6 +19,8 @@ import { renderPath, renderPathExam } from './views/path.js';
 import { renderWoodpecker, renderWoodpeckerRun } from './views/woodpecker.js';
 import { renderLeaderboard, renderAdmin, renderJoin } from './views/family.js';
 import { renderExplorer, renderMasterGame } from './views/explorer.js';
+import { renderOnline, renderOnlineGame } from './views/online.js';
+import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast } from './ui.js';
 import { initStorage } from './storage.js';
@@ -32,6 +34,8 @@ const routes = [
   [/^$/, renderHome, 'home', true],
   [/^play$/, renderSetup, 'play', true],
   [/^game$/, renderGame, 'play', false],
+  [/^online$/, renderOnline, 'play', true],
+  [/^online\/([0-9a-f]{16})$/, renderOnlineGame, 'play', false],
   [/^review\/(.+)$/, renderReview, 'train', false],
   [/^puzzles(?:\/(\w+))?$/, (r, t) => renderPuzzles(r, 'rated', t || 'all'), 'puzzles', true],
   [/^rush$/, (r) => renderPuzzles(r, 'rush'), 'puzzles', false],
@@ -82,6 +86,7 @@ const root = document.getElementById('app');
 const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Navigation' });
 document.body.append(tabbar);
 let cleanup = null;
+let lastTab = 'home';
 
 // Zusätzliche Einträge der Seitenleiste (nur auf großen Bildschirmen sichtbar)
 const NAV_EXTRA = [
@@ -96,6 +101,7 @@ const NAV_EXTRA = [
 function drawTabs(active) {
   const due = dueMistakes().length + dueOpenings().length;
   const duePuzzles = dueReviews().length;
+  const dueOnline = onlinePending();
   const path = location.hash.replace(/^#\/?/, '');
   const ALIAS = { lesson: 'lessons', master: 'explorer', review: 'games' };
   const first = path.split('/')[0];
@@ -103,7 +109,7 @@ function drawTabs(active) {
   tabbar.replaceChildren(
     h('a', { class: 'nav-logo', href: '#/' }, h('span', { class: 'logo' }, icon('knight', 18)), h('span', {}, 'Schachtrainer')),
     ...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active && !NAV_EXTRA.some(([hr]) => extraActive(hr)) ? ' active' : ''), href },
-      icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : id === 'puzzles' && duePuzzles ? h('span', { class: 'dot' }, duePuzzles) : null)),
+      icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : id === 'play' && dueOnline ? h('span', { class: 'dot' }, dueOnline) : id === 'puzzles' && duePuzzles ? h('span', { class: 'dot' }, duePuzzles) : null)),
     h('div', { class: 'nav-sep' }),
     ...NAV_EXTRA.map(([href, ic, label]) => h('a', { class: 'tab nav-extra' + (extraActive(href) ? ' active' : ''), href }, icon(ic, 20), h('span', {}, label))),
     h('a', { class: 'tab nav-extra nav-settings' + (path === 'settings' ? ' active' : ''), href: '#/settings' }, icon('settings', 20), h('span', {}, 'Einstellungen')));
@@ -120,6 +126,7 @@ function render() {
     root.classList.remove('view-enter');
     document.body.classList.toggle('no-tabs', !showTabs);
     try {
+      lastTab = tab;
       drawTabs(tab);
       const c = fn(root, ...m.slice(1));
       cleanup = typeof c === 'function' ? c : null;
@@ -179,6 +186,15 @@ setupSync(() => {
   const r = location.hash.replace(/^#\/?/, '').split('/')[0];
   if (['', 'stats', 'train', 'program', 'path', 'lessons', 'games', 'settings', 'traps', 'repertoire', 'mistakes', 'openings', 'endgames'].includes(r)) render();
 });
+// Online-Partien: Herausforderungen und „Du bist am Zug“ im Hintergrund beobachten
+let lastPending = 0;
+onOnlineChange(() => {
+  drawTabs(lastTab);
+  const n = onlinePending();
+  if (n !== lastPending && location.hash.replace(/^#\/?/, '') === '') render(); // Startseite: Hinweis „Du bist am Zug“
+  lastPending = n;
+});
+watchOnline();
 showWhatsNew();
 maybeShowWeeklyReport();
 // Android-App: erfolgreichen Start melden (sonst kehrt die App nach 3 Fehlstarts zur vorigen Version zurück)

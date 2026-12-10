@@ -14,6 +14,7 @@ import { getEngine, canMultiThread } from '../engine.js';
 import { fullEngineSupport, fullEngineStatus, downloadFullEngine, removeFullEngine, FULL_SIZE_MB } from '../fullengine.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
 import { checkForUpdate } from '../update.js';
+import { onlineState, onlinePending, opponentOf } from '../online.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
 
 const tile = (href, ic, grad, title, sub, badge) => h('a', { class: 'tile', href },
@@ -83,6 +84,14 @@ export function renderHome(root) {
     const bot = getBot(cur.botId);
     hero = h('div', { class: 'hero' }, h('h2', {}, 'Partie läuft'), h('p', {}, `Gegen ${bot.name} (${bot.elo}) · ${Math.ceil(cur.moves.length / 2)} Züge gespielt`),
       h('a', { class: 'btn', href: '#/game' }, icon('play', 18), 'Weiterspielen'));
+  } else if (onlinePending()) {
+    const os = onlineState().games;
+    const myTurn = os.filter((g) => g.status === 'active' && g.turn === g.you);
+    const ch = os.filter((g) => g.status === 'challenge' && !g.mine);
+    const first = myTurn[0];
+    hero = h('div', { class: 'hero' }, h('h2', {}, myTurn.length ? 'Du bist am Zug' : 'Neue Herausforderung'),
+      h('p', {}, myTurn.length ? `Online gegen ${opponentOf(first).name}${myTurn.length > 1 ? ` und ${myTurn.length - 1} weitere Partie${myTurn.length > 2 ? 'n' : ''}` : ''}` : `${opponentOf(ch[0]).name} fordert dich heraus${ch.length > 1 ? ` (+${ch.length - 1})` : ''}`),
+      h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: myTurn.length === 1 ? `#/online/${first.id}` : '#/online' }, icon('globe', 18), myTurn.length ? 'Weiterspielen' : 'Ansehen'), h('a', { class: 'btn glass', href: '#/play' }, 'Neue Partie')));
   } else if (due) {
     hero = h('div', { class: 'hero' }, h('h2', {}, `${due} Fehler zum Wiederholen`), h('p', {}, 'Übe die Stellungen, in denen du zuletzt danebengegriffen hast.'),
       h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: '#/mistakes' }, icon('target', 18), 'Jetzt üben'), h('a', { class: 'btn glass', href: '#/play' }, 'Neue Partie')));
@@ -102,6 +111,7 @@ export function renderHome(root) {
         tile(nextLesson() ? `#/lesson/${nextLesson().id}` : '#/lessons', 'cap', 'g-teal', 'Lektionen', nextLesson() ? `Weiter: ${nextLesson().title}` : 'Alle Lektionen geschafft'),
         tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Dein Weg in vier Stufen'),
         tile('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer, 250–3200 Elo, mit Coach'),
+        tile('#/online', 'globe', 'g-blue', 'Online spielen', 'Gegen die Familie – mit Uhr oder Fernschach', onlinePending() ? `${onlinePending()}` : null),
         tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Taktik mit eigener Wertung'),
         tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', 'Deine eigenen Fehler üben', due ? `${due}` : null),
         tile('#/threats', 'alert', 'g-orange', 'Was droht?', 'Drohungen erkennen und abwehren'),
