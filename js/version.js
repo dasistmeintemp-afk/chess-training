@@ -7,6 +7,9 @@ export const CHANGELOG = [
     version: '2.7.2',
     date: '2026-12-10',
     items: [
+      'Robuster: Stürzt Stockfish ab (z. B. wenn Android Speicher braucht), startet die Engine automatisch neu, statt die App hängen zu lassen',
+      'Voller Speicher oder beschädigte Daten führen nicht mehr zu leeren Seiten – die App bleibt bedienbar und sagt, was los ist',
+      'Synchronisierung bricht bei schlechtem Netz sauber ab und erkennt Schutzseiten (z. B. Cloudflare)',
       'Puzzles: Das Brett rutscht beim automatischen Scrollen nicht mehr unter die Kopfzeile',
       'Hinter den Kulissen: automatische Tests vor jeder Veröffentlichung',
     ],
