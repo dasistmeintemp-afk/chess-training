@@ -1,10 +1,14 @@
-# Start:  docker compose up -d --build
-# Danach: http://<server-ip>:8088
+# Start:  INVITE_CODE=meincode docker compose up -d --build
+# Danach: http://<server-ip>:8088  (Sync-Daten im Ordner ./sync-data)
 services:
   schachtrainer:
     build: .
     image: schachtrainer:latest
     container_name: schachtrainer
     ports:
-      - "8088:80"
+      - "8088:8080"
+    environment:
+      - INVITE_CODE=${INVITE_CODE:-}
+    volumes:
+      - ./sync-data:/data
     restart: unless-stopped

@@ -21,6 +21,7 @@ import { getEngine } from './engine.js';
 import { h, icon, applyTheme } from './ui.js';
 import { initStorage } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
+import { setupSync } from './sync.js';
 
 // [Muster, Renderer, Tab, Tab-Leiste sichtbar]
 const routes = [
@@ -131,5 +132,11 @@ render();
 setTimeout(() => getEngine(), 300);
 
 setupUpdates();
+// Fortschritt mit dem eigenen Server abgleichen; bei neuen Daten die Ansicht auffrischen
+// (nicht mitten in einer Partie oder Aufgabe)
+setupSync(() => {
+  const r = location.hash.replace(/^#\/?/, '').split('/')[0];
+  if (['', 'stats', 'train', 'program', 'path', 'lessons', 'games', 'settings', 'traps', 'repertoire', 'mistakes', 'openings', 'endgames'].includes(r)) render();
+});
 showWhatsNew();
 maybeShowWeeklyReport();

@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.6.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.6.0',
+    date: '2026-12-10',
+    items: [
+      'Synchronisierung: Mit einem Konto auf deinem eigenen Server haben Handy und Webseite denselben Stand (Einstellungen → Synchronisierung)',
+      'Konten für die ganze Familie (Registrierung mit Einladungscode), offline weiterhin voll nutzbar',
+    ],
+  },
   {
     version: '2.5.0',
     date: '2026-12-10',

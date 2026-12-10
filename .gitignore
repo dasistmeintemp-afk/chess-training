@@ -1,2 +1,4 @@
 node_modules/
 data/puzzles-*.part.json
+sync-data/
+data-sync/

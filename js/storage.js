@@ -107,7 +107,20 @@ export const store = {
     if (gamesCache.length > MAX_GAMES) { const gone = gamesCache.pop(); persistGames(null, gone.id); }
     persistGames(packed);
   },
-  deleteGame(id) { gamesCache = gamesCache.filter((g) => g.id !== id); persistGames(null, id); },
+  deleteGame(id) {
+    gamesCache = gamesCache.filter((g) => g.id !== id); persistGames(null, id);
+    // Löschung merken, damit die Synchronisierung die Partie nicht zurückholt
+    const del = load('deleted', []); if (!del.includes(id)) { del.push(id); save('deleted', del.slice(-5000)); }
+  },
+  /** Partienliste ersetzen (nach der Synchronisierung); schreibt nur Änderungen. */
+  async replaceGames(list) {
+    const next = new Map(list.map((g) => [g.id, g]));
+    const old = new Map(gamesCache.map((g) => [g.id, g]));
+    const removed = [...old.keys()].filter((id) => !next.has(id));
+    const changed = list.filter((g) => !old.has(g.id) || JSON.stringify(old.get(g.id)) !== JSON.stringify(g));
+    gamesCache = list.slice().sort(byDate);
+    if (db) { if (removed.length || changed.length) await idb('readwrite', (st) => { for (const id of removed) st.delete(id); for (const g of changed) st.put(g); }); } else save('games', gamesCache.slice(0, 150));
+  },
 
   // Eigene Spielstärke aus gewerteten Partien
   playerRating() { return load('rating', { r: 800, games: 0, history: [] }); },

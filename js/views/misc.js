@@ -9,6 +9,7 @@ import { nextLesson, lessonProgress } from './lessons.js';
 import { LESSONS } from '../lessons.js';
 import { achievementStatus, newAchievements } from '../achievements.js';
 import { APP_VERSION } from '../version.js';
+import { syncState, login, logout, syncNow, checkServer } from '../sync.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
 import { checkForUpdate } from '../update.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
@@ -388,6 +389,8 @@ export function renderSettings(root) {
         row('Vibration', check('haptics'), 'Kurzes Feedback bei Zügen und Fehlern (Android)'),
         row('Automatisch zur Dame umwandeln', check('autoQueen', false)),
         row('Analysetiefe', select('analysisDepth', [[12, 'Schnell (12)'], [15, 'Normal (15)'], [18, 'Tief (18)'], [21, 'Sehr tief (21)']], true), 'Für die Partieanalyse. Tiefer = genauer, aber langsamer.')),
+      h('div', { class: 'section-title' }, 'Synchronisierung'),
+      syncCard(),
       h('div', { class: 'section-title' }, 'Daten'),
       h('section', { class: 'card' },
         h('p', { class: 'muted small' }, 'Alle Daten liegen nur auf diesem Gerät. Mit einem Backup kannst du sie sichern oder übertragen.'),
@@ -430,4 +433,70 @@ function importData() {
     catch (e) { toast('Import fehlgeschlagen: ' + e.message); }
   };
   input.click();
+}
+
+
+/** Einstellungen: Fortschritt mit dem eigenen Server synchronisieren. */
+function syncCard() {
+  const card = h('section', { class: 'card sync-card' });
+  const ago = (t) => { if (!t) return 'noch nie'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : fmtDate(t); };
+  const draw = () => {
+    const s = syncState();
+    if (s.token) {
+      const status = h('div', { class: 'muted small' }, s.error ? `⚠️ ${s.error}` : `Zuletzt synchronisiert: ${ago(s.lastSync)}`);
+      const btnSync = h('button', { class: 'btn primary small', onclick: async () => {
+        btnSync.disabled = true; status.textContent = 'Synchronisiere …';
+        try { const r = await syncNow(); toast(r.changed ? 'Synchronisiert – Daten aktualisiert' : 'Synchronisiert'); } catch (e) { toast(e.message); }
+        draw();
+      } }, icon('refresh', 16), 'Jetzt synchronisieren');
+      card.replaceChildren(
+        h('div', { class: 'sync-head' }, h('div', { class: 'lead g-green' }, icon('check', 18)),
+          h('div', { class: 'grow' }, h('b', {}, `Angemeldet als ${s.name}`), h('div', { class: 'muted small sync-server' }, s.server))),
+        status,
+        h('p', { class: 'muted small' }, 'Partien, Puzzles, Lektionen und dein ganzer Fortschritt werden automatisch abgeglichen (beim Start, alle paar Minuten und beim Verlassen). Einstellungen wie Farben bleiben pro Gerät.'),
+        h('div', { class: 'row-btns' }, btnSync,
+          h('button', { class: 'btn small', onclick: async () => {
+            if (!(await modal('Abmelden?', 'Die Daten auf diesem Gerät bleiben erhalten. Auf dem Server bleibt dein Stand gespeichert.', [{ label: 'Abbrechen', value: false }, { label: 'Abmelden', value: true, class: 'danger' }]))) return;
+            await logout(); draw();
+          } }, 'Abmelden')));
+      return;
+    }
+    let mode = 'login';
+    const server = h('input', { class: 'select', type: 'url', placeholder: 'https://dein-server.de', value: s.server || '', autocomplete: 'url' });
+    const name = h('input', { class: 'select', type: 'text', placeholder: 'Name', autocomplete: 'username', maxlength: 24 });
+    const pw = h('input', { class: 'select', type: 'password', placeholder: 'Passwort (mind. 8 Zeichen)', autocomplete: 'current-password' });
+    const invite = h('input', { class: 'select hidden', type: 'text', placeholder: 'Einladungscode', autocomplete: 'off' });
+    const msg = h('div', { class: 'muted small' });
+    const go = h('button', { class: 'btn primary', type: 'submit' }, 'Anmelden');
+    const switchBtn = h('button', { class: 'btn small ghost', type: 'button' }, 'Neues Konto erstellen');
+    const setMode = (m) => {
+      mode = m;
+      invite.classList.toggle('hidden', m !== 'register');
+      pw.autocomplete = m === 'register' ? 'new-password' : 'current-password';
+      go.textContent = m === 'register' ? 'Konto erstellen' : 'Anmelden';
+      switchBtn.textContent = m === 'register' ? 'Ich habe schon ein Konto' : 'Neues Konto erstellen';
+    };
+    switchBtn.onclick = () => setMode(mode === 'login' ? 'register' : 'login');
+    const form = h('form', { class: 'sync-form', onsubmit: async (e) => {
+      e.preventDefault();
+      const srv = server.value.trim().replace(/\/+$/, '');
+      if (!/^https?:\/\//.test(srv)) { msg.textContent = 'Bitte die Server-Adresse mit https:// angeben.'; return; }
+      go.disabled = true; msg.textContent = 'Verbinde …';
+      try {
+        await checkServer(srv);
+        const r = await login(srv, name.value.trim(), pw.value, mode === 'register' ? invite.value.trim() : null);
+        toast(r.changed ? 'Angemeldet – Fortschritt zusammengeführt' : 'Angemeldet und synchronisiert');
+        draw();
+      } catch (err) {
+        msg.textContent = err instanceof TypeError ? 'Server nicht erreichbar – Adresse prüfen.' : err.message;
+        go.disabled = false;
+      }
+    } },
+      server, name, pw, invite, msg, h('div', { class: 'row-btns' }, go, switchBtn));
+    card.replaceChildren(
+      h('p', { class: 'muted small' }, 'Mit einem Konto auf deinem eigenen Schachtrainer-Server wird dein Fortschritt zwischen Handy und Webseite abgeglichen. Für ein neues Konto brauchst du den Einladungscode des Servers.'),
+      form);
+  };
+  draw();
+  return card;
 }

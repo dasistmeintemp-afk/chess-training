@@ -46,32 +46,26 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 curl -fsSL https://raw.githubusercontent.com/dasistmeintemp-afk/chess-training/main/deploy/unraid-install.sh | bash
 ```
 
-Das Skript lädt die App nach `/mnt/user/appdata/schachtrainer`, legt eine Unraid-Vorlage an und startet
-den Container `schachtrainer` (nginx) auf Port 8088 – er erscheint ganz normal im Docker-Tab mit Icon und WebUI-Link.
-Für ein Update denselben Befehl erneut ausführen. Anderer Port: `… | PORT=8090 bash`.
+Das Skript holt das Image `ghcr.io/dasistmeintemp-afk/chess-training:latest` (Web-App + Sync-Server;
+ist es nicht abrufbar, wird es direkt auf dem Server gebaut), legt eine Unraid-Vorlage an und startet den
+Container `schachtrainer` auf Port 8088 – er erscheint ganz normal im Docker-Tab mit Icon und WebUI-Link.
+Es erzeugt einen **Einladungscode** für neue Konten und zeigt ihn am Ende an (gespeichert in
+`/mnt/user/appdata/schachtrainer/einladungscode.txt`). Die Sync-Daten liegen in
+`/mnt/user/appdata/schachtrainer/sync` und bleiben bei Updates erhalten.
+Update: im Docker-Tab „Nach Updates suchen“ oder denselben Befehl erneut ausführen.
+Optionen: `… | PORT=8090 bash`, `… | INVITE_CODE=meincode bash`.
 
-**A1 – ohne Kommandozeile (über die Unraid-Oberfläche):**
-
-1. Dieses Repository als ZIP herunterladen und den Inhalt nach
-   `/mnt/user/appdata/schachtrainer/` kopieren (so dass dort `index.html` liegt).
-2. In Unraid: **Docker → Add Container**
-   - Name: `schachtrainer`
-   - Repository: `nginx:alpine`
-   - **Add another Path**: Container Path `/usr/share/nginx/html`, Host Path `/mnt/user/appdata/schachtrainer`, Access Mode *Read Only*
-   - **Add another Port**: Container Port `80`, Host Port `8088`
-3. Anwenden. Die App ist nun unter `http://<unraid-ip>:8088` erreichbar.
-
-**A2 – mit Docker Compose** (z. B. Plugin „Docker Compose Manager“ oder per SSH):
+**A1 – mit Docker Compose** (z. B. Plugin „Docker Compose Manager“ oder per SSH):
 
 ```bash
-git clone https://github.com/dasistmeintemp-afk/chess-training.git /mnt/user/appdata/schachtrainer
+git clone https://github.com/dasistmeintemp-afk/chess-training.git /mnt/user/appdata/schachtrainer-src
 ```
 
 ```bash
-cd /mnt/user/appdata/schachtrainer && docker compose up -d --build
+cd /mnt/user/appdata/schachtrainer-src && INVITE_CODE=meincode docker compose up -d --build
 ```
 
-Updates später mit `git pull` und erneut `docker compose up -d --build`.
+Updates später mit `git pull` und erneut `docker compose up -d --build`. Die Sync-Daten liegen in `./sync-data`.
 
 **HTTPS dazu (eine der Möglichkeiten):**
 
@@ -81,6 +75,24 @@ Updates später mit `git pull` und erneut `docker compose up -d --build`.
   mit gültigem Zertifikat erreichbar, auch unterwegs.
 - **Nginx Proxy Manager / SWAG** mit eigener Domain und Let's-Encrypt-Zertifikat,
   Ziel `http://<unraid-ip>:8088`.
+
+### Synchronisierung zwischen Handy und Webseite
+
+Der Container enthält einen kleinen Sync-Server (`server/server.mjs`, Node.js ohne Fremdpakete) unter `/api`.
+Jedes Familienmitglied legt in der App unter **Einstellungen → Synchronisierung** ein Konto an
+(Name, Passwort, Einladungscode) und meldet sich auf allen Geräten damit an. Dann haben Handy-App und
+Webseite denselben Stand: Partien, Puzzles und Wertung, Lektionen, Fehler-Training, Repertoire,
+Stufen-Pfad, Fallen, Trainingsprogramm, Serie und Erfolge. Gerätebezogen bleiben nur die Einstellungen
+(Farben, Töne …) und eine gerade laufende, unbeendete Partie.
+
+- Abgleich automatisch beim Start, alle 3 Minuten, beim Wechsel in/aus der App und per Knopf.
+- Offline zuerst: Ohne Verbindung wird lokal weitergespielt und später zusammengeführt
+  (bei Änderungen auf beiden Geräten werden die Daten vereinigt, nicht überschrieben).
+- Die **Webseite** nutzt automatisch den eigenen Server. In der **Android-App** einmal die HTTPS-Adresse
+  des Servers eintragen (z. B. die per Cloudflare-Tunnel erreichbare Domain).
+- Sicherheit: Passwörter mit scrypt gehasht, Anmelde-Token nur als Hash gespeichert, Begrenzung von
+  Fehlversuchen, Registrierung nur mit Einladungscode. Für den Zugriff von außen gehört HTTPS davor
+  (Cloudflare-Tunnel, Tailscale, Reverse-Proxy).
 
 ### Variante B: GitHub Pages (ganz ohne Server)
 
@@ -97,7 +109,7 @@ einstellen und den Code auf `main` bringen. Danach ist die App unter
    **iPhone (Safari):** Teilen-Symbol → „Zum Home-Bildschirm“.
 3. Fertig – die App startet im Vollbild und funktioniert offline.
 
-Tipp: In den Einstellungen gibt es „Backup exportieren“, um Partien und Fortschritt zu sichern.
+Tipp: Mit der Synchronisierung (siehe oben) ist dein Fortschritt zusätzlich auf deinem Server gesichert.
 
 ## Android-App (APK)
 

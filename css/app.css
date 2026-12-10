@@ -853,3 +853,9 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
   .home-page .tools { order: 8; }
   .home-page .offline-note { order: 9; }
 }
+
+/* Synchronisierung */
+.sync-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.sync-server { overflow-wrap: anywhere; }
+.sync-form { display: flex; flex-direction: column; gap: 8px; }
+.sync-form .hidden { display: none; }

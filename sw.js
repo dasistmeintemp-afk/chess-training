@@ -1,5 +1,5 @@
 // Service Worker: speichert die komplette App inkl. Engine für die Offline-Nutzung.
-const VERSION = 'v2.5.0'; // gleich wie APP_VERSION in js/version.js
+const VERSION = 'v2.6.0'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
 const ASSETS = [
   './',
@@ -32,6 +32,7 @@ const ASSETS = [
   'js/achievements.js',
   'js/program.js',
   'js/repertoire.js',
+  'js/sync.js',
   'js/traps.js',
   'js/path.js',
   'js/explorer.js',
@@ -84,6 +85,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.startsWith('/api/')) return; // Synchronisierung immer direkt zum Server
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const cached = await cache.match(req, { ignoreSearch: true });
     if (cached) return cached;
