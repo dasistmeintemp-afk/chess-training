@@ -9,7 +9,7 @@ import { nextLesson, lessonProgress } from './lessons.js';
 import { LESSONS } from '../lessons.js';
 import { achievementStatus, newAchievements } from '../achievements.js';
 import { APP_VERSION } from '../version.js';
-import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount } from '../sync.js';
+import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
 import { getEngine, canMultiThread } from '../engine.js';
 import { fullEngineSupport, fullEngineStatus, downloadFullEngine, removeFullEngine, FULL_SIZE_MB } from '../fullengine.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
@@ -602,12 +602,40 @@ function profileBox() {
   getProfile().then((p) => {
     const dn = h('input', { class: 'select', type: 'text', value: p.displayName, maxlength: 24, placeholder: 'Anzeigename' });
     const show = h('input', { type: 'checkbox', class: 'toggle', checked: p.showInRanking, onchange: (e) => saveProfile({ showInRanking: e.target.checked }).then(() => toast(e.target.checked ? 'Du erscheinst in der Rangliste' : 'Du bist in der Rangliste ausgeblendet')).catch((err) => toast(err.message)) });
+    const groupsEl = h('div', { class: 'group-list' });
+    const code = h('input', { class: 'select', type: 'text', placeholder: 'Einladungscode einer Gruppe', autocomplete: 'off' });
+    const drawGroups = () => getGroups().then((gs) => {
+      const mine = gs.filter((g) => g.member);
+      groupsEl.replaceChildren(...(mine.length ? mine.map((g) => h('div', { class: 'list-item' },
+        h('div', { class: 'grow' }, h('b', {}, g.name), h('div', { class: 'muted small' }, `${g.members} Mitglied${g.members === 1 ? '' : 'er'}${g.admin ? ' · du verwaltest sie' : ''}`)),
+        h('button', { class: 'btn small ghost', onclick: async () => {
+          if (!(await modal(`„${g.name}“ verlassen?`, 'Du siehst die Mitglieder danach nicht mehr in Rangliste und Lobby. Zurück geht es nur mit einem Einladungscode.', [{ label: 'Abbrechen', value: false }, { label: 'Verlassen', value: true, class: 'danger' }]))) return;
+          leaveGroup(g.id).then(drawGroups).catch((e) => toast(e.message));
+        } }, 'Verlassen'))) : [h('p', { class: 'muted small' }, 'Du bist in keiner Gruppe – mit einem Einladungscode trittst du einer bei.')]));
+    }).catch(() => groupsEl.replaceChildren());
+    drawGroups();
+    const pwBox = passwordBox(p.mustChangePassword);
     box.replaceChildren(
-      h('div', { class: 'section-title', style: 'margin:10px 0 6px' }, 'Familie'),
+      p.mustChangePassword ? h('div', { class: 'pw-warning' }, icon('alert', 16), ' Du bist mit einem vorläufigen Passwort angemeldet – bitte lege jetzt ein eigenes fest.') : null,
+      p.mustChangePassword ? pwBox : null,
+      h('div', { class: 'section-title', style: 'margin:10px 0 6px' }, 'Gruppen'),
+      groupsEl,
+      h('div', { class: 'profile-row' }, code, h('button', { class: 'btn small', onclick: () => joinGroup(code.value.trim()).then((g) => { toast(`Willkommen in „${g.name}“`); code.value = ''; drawGroups(); }).catch((e) => toast(e.message)) }, 'Beitreten')),
+      h('div', { class: 'section-title', style: 'margin:10px 0 6px' }, 'Profil'),
       h('div', { class: 'profile-row' }, dn, h('button', { class: 'btn small', onclick: () => saveProfile({ displayName: dn.value.trim() }).then(() => toast('Anzeigename gespeichert')).catch((e) => toast(e.message)) }, 'Speichern')),
       h('label', { class: 'switch-row' }, h('div', {}, h('b', {}, 'In der Rangliste zeigen'), h('div', { class: 'muted small' }, 'Nur Zahlen wie Puzzle-Wertung und Serie – keine Partien.')), show),
       h('div', { class: 'row-btns' }, h('a', { class: 'btn small', href: '#/rangliste' }, icon('trophy', 16), 'Rangliste'),
-        p.admin ? h('a', { class: 'btn small', href: '#/verwaltung' }, icon('settings', 16), 'Verwaltung & Einladen') : null));
+        p.admin || p.groupAdmin ? h('a', { class: 'btn small', href: '#/verwaltung' }, icon('settings', 16), 'Verwaltung & Einladen') : null,
+        p.mustChangePassword ? null : h('button', { class: 'btn small', onclick: (e) => { e.currentTarget.replaceWith(pwBox); } }, 'Passwort ändern')));
   }).catch(() => { box.replaceChildren(); });
   return box;
+}
+/** Eigenes Passwort ändern */
+function passwordBox(temp) {
+  const old = h('input', { class: 'select', type: 'password', placeholder: temp ? 'Vorläufiges Passwort' : 'Bisheriges Passwort', autocomplete: 'current-password' });
+  const neu = h('input', { class: 'select', type: 'password', placeholder: 'Neues Passwort (mind. 8 Zeichen)', autocomplete: 'new-password' });
+  return h('form', { class: 'sync-form pw-form', onsubmit: async (e) => {
+    e.preventDefault();
+    try { await changePassword(old.value, neu.value); toast('Passwort geändert – andere Geräte sind abgemeldet.'); location.reload(); } catch (err) { toast(err.message); }
+  } }, old, neu, h('button', { class: 'btn small primary', type: 'submit' }, 'Passwort speichern'));
 }

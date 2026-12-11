@@ -5,6 +5,7 @@
 //   GET  /api/online/players                     -> [{ id, displayName, rating, games, online, me }]
 //   GET  /api/online/list?v=N                    -> { v, games: [...] }   (wartet bis zu 25 s auf Änderungen)
 //   POST /api/online/challenge { opponent, color: 'w'|'b'|'random', tc, rated } -> Partie (Herausforderung)
+//   POST /api/online/challenge { open: <Gruppe>, … } -> offene Herausforderung: wer aus der Gruppe zuerst annimmt, spielt
 //        tc = { mode: 'live', base: ms, inc: ms } | { mode: 'corr', days }
 //   GET  /api/online/game/<id>?rev=N             -> Partie (wartet bis zu 25 s auf eine neue Version)
 //   POST /api/online/game/<id>/accept|decline|cancel|resign|abort
@@ -24,7 +25,7 @@ const CORR_CHALLENGE_MS = 7 * 86400000;
 const MAX_OPEN = 40;                // offene Herausforderungen + laufende Partien pro Konto
 const START_RATING = 1200;
 
-export async function createOnline({ dataDir, publicDir, getAccounts, saveAccounts, writeJson, send, readBody }) {
+export async function createOnline({ dataDir, publicDir, getAccounts, saveAccounts, writeJson, send, readBody, shareGroup = () => true, groupsOf = () => [], groupById = () => null }) {
   const { Chess } = await import(pathToFileURL(join(publicDir, 'js', 'vendor', 'chess.js')).href);
   const dir = join(dataDir, 'online');
   mkdirSync(dir, { recursive: true });
@@ -59,7 +60,10 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
   function save(g) {
     g.rev = (g.rev || 0) + 1;
     writeJson(file(g.id), g);
-    for (const uid of [g.white, g.black]) { userVer.set(uid, (userVer.get(uid) || 0) + 1); wake(userWaiters, uid); }
+    const notify = new Set([g.white, g.black].filter(Boolean));
+    // offene Herausforderung: alle aus der Gruppe sehen sie (und dass sie weg ist)
+    if (g.open && (g.status === 'challenge' || g.moves.length === 0)) for (const u of getAccounts().users) if (groupsOf(u).includes(g.open)) notify.add(u.id);
+    for (const uid of notify) { userVer.set(uid, (userVer.get(uid) || 0) + 1); wake(userWaiters, uid); }
     wake(gameWaiters, g.id);
   }
 
@@ -128,8 +132,9 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
   // ---------- Darstellung für den Client ----------
   function view(g, uid) {
     const now = Date.now();
-    const side = (id, name, c) => ({ id, name: nameOf(id, name), rating: g.ratingAfter?.[c] ?? (g.status === 'finished' ? g.ratings?.[c] : ratingOf(userById(id))), online: now - (lastSeen.get(id) || 0) < ONLINE_MS });
+    const side = (id, name, c) => (!id ? { id: null, name: 'offen', rating: null, online: false } : { id, name: nameOf(id, name), rating: g.ratingAfter?.[c] ?? (g.status === 'finished' ? g.ratings?.[c] : ratingOf(userById(id))), online: now - (lastSeen.get(id) || 0) < ONLINE_MS });
     return {
+      open: g.open || null, openGroup: g.open ? groupById(g.open)?.name || null : null,
       id: g.id, rev: g.rev, status: g.status, you: colorOf(g, uid), mine: g.createdBy === uid,
       white: side(g.white, g.names?.w, 'w'), black: side(g.black, g.names?.b, 'b'),
       tc: g.tc, rated: g.rated, moves: g.moves, sans: g.sans, times: g.times, turn: turn(g),
@@ -157,7 +162,10 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
     const mine = involved(uid);
     const open = mine.filter((g) => g.status === 'challenge' || g.status === 'active');
     const done = mine.filter((g) => g.status === 'finished' && now - (g.ended || 0) < 60 * 86400000).sort((a, b) => b.ended - a.ended).slice(0, 40);
-    return { v: userVer.get(uid) || 0, games: [...open, ...done].map((g) => view(g, uid)) };
+    // offene Herausforderungen anderer aus meinen Gruppen
+    const u = userById(uid); const gs = groupsOf(u);
+    const seeks = [...games.values()].filter((g) => g.open && g.status === 'challenge' && g.createdBy !== uid && gs.includes(g.open) && !colorOf(g, uid));
+    return { v: userVer.get(uid) || 0, games: [...open, ...seeks, ...done].map((g) => view(g, uid)) };
   }
 
   // ---------- Long-Polling ----------
@@ -216,9 +224,11 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
 
     if (path === '/api/online/players' && req.method === 'GET') {
       const now = Date.now();
-      send(res, 200, getAccounts().users.map((u) => ({
+      const mine = groupsOf(user);
+      send(res, 200, getAccounts().users.filter((u) => !u.blocked && shareGroup(user, u)).map((u) => ({
         id: u.id, displayName: u.displayName || u.name, rating: ratingOf(u), games: u.onlineGames || 0,
         online: now - (lastSeen.get(u.id) || 0) < ONLINE_MS, me: u.id === user.id, record: record(user.id, u.id),
+        groups: groupsOf(u).filter((x) => mine.includes(x)),
       })));
       return true;
     }
@@ -234,15 +244,17 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
 
     if (path === '/api/online/challenge' && req.method === 'POST') {
       const b = await readBody(req, 4096);
-      const opp = userById(String(b.opponent || ''));
-      if (!opp) return send(res, 404, { error: 'Diesen Spieler gibt es nicht.' }), true;
-      if (opp.id === user.id) return send(res, 400, { error: 'Du kannst dich nicht selbst herausfordern.' }), true;
+      const openGroup = b.open ? String(b.open) : null;
+      const opp = openGroup ? null : userById(String(b.opponent || ''));
+      if (openGroup && (!groupById(openGroup) || !groupsOf(user).includes(openGroup))) return send(res, 404, { error: 'Diese Gruppe gibt es nicht.' }), true;
+      if (!openGroup && (!opp || opp.blocked || !shareGroup(user, opp))) return send(res, 404, { error: 'Diesen Spieler gibt es nicht.' }), true;
+      if (opp && opp.id === user.id) return send(res, 400, { error: 'Du kannst dich nicht selbst herausfordern.' }), true;
       const tc = validTc(b.tc);
       if (!tc) return send(res, 400, { error: 'Ungültige Bedenkzeit.' }), true;
       const open = involved(user.id).filter((g) => g.status === 'challenge' || g.status === 'active').length;
       if (open >= MAX_OPEN) return send(res, 429, { error: `Höchstens ${MAX_OPEN} offene Partien gleichzeitig.` }), true;
       const color = b.color === 'w' || b.color === 'b' ? b.color : randomBytes(1)[0] % 2 ? 'w' : 'b';
-      const g = newChallenge(user.id, opp.id, color, tc, b.rated !== false);
+      const g = newChallenge(user.id, opp ? opp.id : null, color, tc, b.rated !== false, openGroup ? { open: openGroup } : {});
       send(res, 200, view(g, user.id));
       return true;
     }
@@ -250,9 +262,17 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
     const m = /^\/api\/online\/game\/([0-9a-f]{16})(?:\/(accept|decline|cancel|move|resign|draw|abort|takeback|rematch))?$/.exec(path);
     if (!m) { send(res, 404, { error: 'Unbekannt' }); return true; }
     const g = games.get(m[1]);
-    const me = g && colorOf(g, user.id);
-    if (!g || !me) { send(res, 404, { error: 'Partie nicht gefunden.' }); return true; }
+    let me = g && colorOf(g, user.id);
     const action = m[2];
+    // offene Herausforderung: Mitglieder der Gruppe dürfen sie ansehen und annehmen
+    const seekable = g && !me && g.open && g.status === 'challenge' && groupsOf(user).includes(g.open);
+    if (seekable && action === 'accept' && req.method === 'POST') {
+      if (!g.white) g.white = user.id; else g.black = user.id;
+      me = colorOf(g, user.id);
+    } else if (seekable && !action && req.method === 'GET') {
+      send(res, 200, view(g, user.id)); return true;
+    }
+    if (!g || !me) { send(res, 404, { error: 'Partie nicht gefunden.' }); return true; }
 
     if (!action && req.method === 'GET') {
       checkTime(g);

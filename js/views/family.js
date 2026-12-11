@@ -3,7 +3,8 @@ import { h, icon, toast, modal, fmtDate } from '../ui.js';
 import { header } from '../components.js';
 import qrcode from '../vendor/qrcode.js';
 import {
-  syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, adminInvite, adminNewInvite, inviteLink, syncNow, adminOperator,
+  syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, inviteLink, syncNow, adminOperator,
+  getGroups, createGroup, joinGroup, groupDetail, updateGroup, deleteGroup, setGroupAdmin, removeGroupMember, adminResetPassword, adminBlock,
 } from '../sync.js';
 
 const fmtDur = (ms) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = s % 60; return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
@@ -26,7 +27,13 @@ export function renderLeaderboard(root) {
   const main = h('main', { class: 'page' });
   root.append(header('Rangliste', { back: '#/' }), main);
   if (!syncState().token) { main.append(notLoggedIn()); return; }
-  let board = 'puzzles'; let rows = null; let error = null;
+  let board = 'puzzles'; let rows = null; let error = null; let group = null; let groups = [];
+  const groupSel = h('div', { class: 'seg group-seg', hidden: true });
+  const drawGroupSel = () => {
+    groupSel.hidden = groups.length < 2;
+    groupSel.replaceChildren(...[[null, 'Alle'], ...groups.map((g) => [g.id, g.name])].map(([id, label]) => h('button', { class: id === group ? 'active' : '', onclick: () => { group = id; drawGroupSel(); loadRows(); } }, label)));
+  };
+  const loadRows = () => getLeaderboard(group).then((r) => { rows = r; error = null; draw(); }).catch((e) => { error = e.message; draw(); });
   const list = h('div', { class: 'list rank-list' });
   const seg = h('div', { class: 'seg' }, Object.entries(BOARDS).map(([k, b]) => h('button', { class: k === board ? 'active' : '', onclick: (e) => { board = k; [...seg.children].forEach((x) => x.classList.toggle('active', x === e.currentTarget)); draw(); } }, b.label)));
   const draw = () => {
@@ -41,76 +48,124 @@ export function renderLeaderboard(root) {
       h('div', { class: 'rank-val' }, b.show(r)))));
   };
   main.append(
-    h('section', { class: 'card' }, h('p', { class: 'muted small', style: 'margin-top:0' }, 'Alle mit einem Konto auf deinem Schachtrainer-Server, die der Anzeige zugestimmt haben (Einstellungen → Synchronisierung). Verglichen werden nur diese Zahlen – keine Partien und keine Fehler.'), seg),
+    h('section', { class: 'card' }, h('p', { class: 'muted small', style: 'margin-top:0' }, 'Alle aus deinen Gruppen, die der Anzeige zugestimmt haben (Einstellungen → Synchronisierung). Verglichen werden nur diese Zahlen – keine Partien und keine Fehler.'), groupSel, seg),
     list);
   draw();
   // erst eigenen Stand senden, dann laden
-  syncNow().catch(() => {}).finally(() => getLeaderboard().then((r) => { rows = r; draw(); }).catch((e) => { error = e.message; draw(); }));
+  getGroups().then((gs) => { groups = gs.filter((g) => g.member); drawGroupSel(); }).catch(() => {});
+  syncNow().catch(() => {}).finally(loadRows);
 }
 
 // ---------- Verwaltung ----------
+const copyText = async (text, what) => { try { await navigator.clipboard.writeText(text); toast(`${what} kopiert`); } catch { prompt(`${what} zum Kopieren:`, text); } };
+const confirmBox = (title, body, label, cls = 'danger') => modal(title, body, [{ label: 'Abbrechen', value: false }, { label, value: true, class: cls }]);
+
+/** Einladung einer Gruppe: Link, QR-Code, Code erneuern/festlegen/ausschalten */
+function inviteBlock(g, onChange) {
+  const box = h('div', { class: 'invite-card' });
+  const change = (body, msg) => updateGroup(g.id, body).then((r) => { g.invite = r.invite; draw(); if (msg) toast(msg); onChange?.(); }).catch((e) => toast(e.message));
+  const draw = () => {
+    if (!g.invite) {
+      box.replaceChildren(h('p', { class: 'muted small' }, 'Einladung ausgeschaltet – niemand kann dieser Gruppe beitreten.'),
+        h('button', { class: 'btn small primary', onclick: () => change({ newInvite: true }, 'Einladungscode erzeugt') }, icon('refresh', 16), 'Einladungscode erzeugen'));
+      return;
+    }
+    const link = inviteLink(g.invite);
+    const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+    box.replaceChildren(
+      h('p', { class: 'muted small', style: 'margin-top:0' }, `Wer diesen Link öffnet (oder den QR-Code scannt), legt ein Konto an und ist in „${g.name}“ – wer schon ein Konto hat, tritt damit bei.`),
+      h('div', { class: 'invite-qr', html: qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true }) }),
+      h('div', { class: 'invite-link' }, link),
+      h('div', { class: 'row-btns' },
+        h('button', { class: 'btn primary small', onclick: () => copyText(link, 'Link') }, icon('copy', 16), 'Link kopieren'),
+        navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: 'Schachtrainer', text: `Komm in die Gruppe „${g.name}“ im Schachtrainer!`, url: link }).catch(() => {}) }, 'Teilen') : null,
+        h('button', { class: 'btn small', onclick: () => copyText(g.invite, 'Code') }, `Code: ${g.invite}`)),
+      h('div', { class: 'row-btns' },
+        h('button', { class: 'btn small', onclick: async () => { if (await confirmBox('Neuen Code erzeugen?', 'Der bisherige Link und Code funktionieren danach nicht mehr. Mitglieder bleiben in der Gruppe.', 'Neuer Code', 'primary')) change({ newInvite: true }, 'Neuer Einladungscode erzeugt'); } }, icon('refresh', 16), 'Neuen Code erzeugen'),
+        h('button', { class: 'btn small', onclick: () => { const own = prompt('Eigenen Einladungscode festlegen (6–40 Zeichen, Buchstaben, Ziffern, - _):', ''); if (own) change({ code: own.trim() }, 'Einladungscode geändert'); } }, 'Eigenen Code festlegen'),
+        h('button', { class: 'btn small ghost', onclick: async () => { if (await confirmBox('Einladung ausschalten?', 'Dann kann niemand mehr beitreten, bis du wieder einen Code erzeugst.', 'Ausschalten')) change({ disable: true }); } }, 'Einladung ausschalten')));
+  };
+  draw();
+  return box;
+}
+
 export function renderAdmin(root) {
   const main = h('main', { class: 'page' });
   root.append(header('Verwaltung', { back: '#/settings' }), main);
   if (!syncState().token) { main.append(notLoggedIn()); return; }
-  const inviteCard = h('section', { class: 'card invite-card' }, h('p', { class: 'muted' }, 'Lade …'));
-  const usersCard = h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Lade …'));
-  main.append(h('div', { class: 'section-title' }, 'Familie einladen'), inviteCard, h('div', { class: 'section-title' }, 'Konten'), usersCard);
+  main.append(h('p', { class: 'muted' }, 'Lade …'));
+  let profile = null; let users = []; let justCreated = null;
+  const load = () => Promise.all([getProfile(), getGroups(), adminUsers().catch(() => [])]).then(([p, gs, us]) => { profile = p; users = us; draw(gs); })
+    .catch((e) => main.replaceChildren(h('section', { class: 'card' }, h('p', {}, e.message))));
 
-  const drawInvite = (code) => {
-    if (!code) {
-      inviteCard.replaceChildren(h('p', {}, 'Die Registrierung ist ausgeschaltet – niemand kann ein neues Konto anlegen.'),
-        h('button', { class: 'btn primary', onclick: () => adminNewInvite().then((r) => drawInvite(r.code)).catch((e) => toast(e.message)) }, icon('refresh', 16), 'Einladungscode erzeugen'));
-      return;
-    }
-    const link = inviteLink(code);
-    const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
-    const copy = async (text, what) => { try { await navigator.clipboard.writeText(text); toast(`${what} kopiert`); } catch { prompt(`${what} zum Kopieren:`, text); } };
-    inviteCard.replaceChildren(
-      h('p', { class: 'muted small', style: 'margin-top:0' }, 'Schicke diesen Link (oder lass den QR-Code scannen). Wer ihn öffnet, landet direkt bei „Konto erstellen“ – der Code ist schon eingetragen.'),
-      h('div', { class: 'invite-qr', html: qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true }) }),
-      h('div', { class: 'invite-link' }, link),
-      h('div', { class: 'row-btns' },
-        h('button', { class: 'btn primary small', onclick: () => copy(link, 'Link') }, icon('copy', 16), 'Link kopieren'),
-        navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: 'Schachtrainer', text: 'Komm in unseren Schachtrainer!', url: link }).catch(() => {}) }, 'Teilen') : null,
-        h('button', { class: 'btn small', onclick: () => copy(code, 'Code') }, `Code: ${code}`)),
-      h('div', { class: 'row-btns' },
-        h('button', { class: 'btn small', onclick: async () => {
-          if (!(await modal('Neuen Code erzeugen?', 'Der bisherige Link und Code funktionieren danach nicht mehr. Bestehende Konten bleiben unverändert.', [{ label: 'Abbrechen', value: false }, { label: 'Neuer Code', value: true, class: 'primary' }]))) return;
-          adminNewInvite().then((r) => { drawInvite(r.code); toast('Neuer Einladungscode erzeugt'); }).catch((e) => toast(e.message));
-        } }, icon('refresh', 16), 'Neuen Code erzeugen'),
-        h('button', { class: 'btn small', onclick: async () => {
-          const own = prompt('Eigenen Einladungscode festlegen (6–40 Zeichen, Buchstaben, Ziffern, - _):', '');
-          if (!own) return;
-          adminNewInvite(false, own.trim()).then((r) => { drawInvite(r.code); toast('Einladungscode geändert'); }).catch((e) => toast(e.message));
-        } }, 'Eigenen Code festlegen'),
-        h('button', { class: 'btn small ghost', onclick: async () => {
-          if (!(await modal('Registrierung ausschalten?', 'Dann kann niemand ein neues Konto anlegen, bis du wieder einen Code erzeugst.', [{ label: 'Abbrechen', value: false }, { label: 'Ausschalten', value: true, class: 'danger' }]))) return;
-          adminNewInvite(true).then((r) => drawInvite(r.code)).catch((e) => toast(e.message));
-        } }, 'Registrierung ausschalten')));
-  };
-  const drawUsers = (users) => {
-    usersCard.replaceChildren(...users.map((u) => h('div', { class: 'admin-user' },
-      h('div', { class: 'grow' }, h('b', {}, u.displayName, u.displayName !== u.name ? h('span', { class: 'muted' }, ` (${u.name})`) : null, u.admin ? h('span', { class: 'admin-badge' }, 'Admin') : null),
-        h('div', { class: 'muted small' }, `seit ${fmtDate(u.created)} · ${u.lastSync ? `zuletzt synchronisiert ${fmtDate(u.lastSync)}` : 'noch nie synchronisiert'}`)),
-      u.me ? null : h('button', { class: 'btn small ghost', onclick: async () => {
-        if (!(await modal(`Konto „${u.displayName}“ löschen?`, 'Das Konto wird entfernt und abgemeldet. Der Fortschritt wird auf dem Server beiseitegelegt (nicht sofort gelöscht).', [{ label: 'Abbrechen', value: false }, { label: 'Löschen', value: true, class: 'danger' }]))) return;
-        adminDeleteUser(u.id).then(() => { toast('Konto gelöscht'); return adminUsers().then(drawUsers); }).catch((e) => toast(e.message));
-      } }, icon('trash', 16)))));
-  };
-  getProfile().then((p) => {
-    if (!p.admin) { main.replaceChildren(h('section', { class: 'card' }, h('p', {}, 'Die Verwaltung ist nur für den Administrator des Servers (das zuerst angelegte Konto).'))); return null; }
-    // Betreiberangabe für die Datenschutz-Seite
+  function groupCard(g, groups) {
+    const members = h('div', { class: 'admin-members' }, h('p', { class: 'muted small' }, 'Lade Mitglieder …'));
+    const drawMembers = () => groupDetail(g.id).then((d) => {
+      members.replaceChildren(h('div', { class: 'muted small', style: 'margin:8px 0 4px' }, `${d.list.length} Mitglied${d.list.length === 1 ? '' : 'er'}`),
+        ...d.list.map((m) => h('div', { class: 'admin-user' },
+          h('div', { class: 'grow' }, h('b', {}, m.displayName, m.me ? ' (du)' : ''), m.admin ? h('span', { class: 'admin-badge' }, 'Gruppen-Admin') : null),
+          m.me ? null : h('button', { class: 'btn small ghost', title: m.admin ? 'Admin-Rechte entziehen' : 'Zum Gruppen-Admin machen', onclick: () => setGroupAdmin(g.id, m.id, !m.admin).then(drawMembers).catch((e) => toast(e.message)) }, m.admin ? 'Admin entziehen' : 'Zum Admin'),
+          m.me ? null : h('button', { class: 'btn small ghost', title: 'Aus der Gruppe entfernen', onclick: async () => {
+            if (await confirmBox(`${m.displayName} aus „${g.name}“ entfernen?`, 'Das Konto bleibt bestehen, sieht diese Gruppe aber nicht mehr.', 'Entfernen')) removeGroupMember(g.id, m.id).then(drawMembers).catch((e) => toast(e.message));
+          } }, icon('x', 16)))));
+    }).catch((e) => members.replaceChildren(h('p', { class: 'muted small' }, e.message)));
+    drawMembers();
+    return h('section', { class: 'card group-card' },
+      h('div', { class: 'group-head' }, h('h3', {}, icon('user', 18), g.name),
+        h('button', { class: 'btn small ghost', onclick: () => { const n = prompt('Neuer Name der Gruppe:', g.name); if (n && n.trim() !== g.name) updateGroup(g.id, { name: n.trim() }).then(load).catch((e) => toast(e.message)); } }, 'Umbenennen'),
+        profile.admin && groups.length > 1 ? h('button', { class: 'btn small ghost', onclick: async () => {
+          if (await confirmBox(`Gruppe „${g.name}“ löschen?`, 'Die Konten bleiben bestehen; wer nur in dieser Gruppe war, sieht danach niemanden mehr, bis er einer anderen Gruppe beitritt.', 'Löschen')) deleteGroup(g.id).then(load).catch((e) => toast(e.message));
+        } }, icon('trash', 16)) : null),
+      h('details', { class: 'invite-details', open: groups.filter((x) => x.admin).length === 1 || g.id === justCreated },
+        h('summary', {}, icon('copy', 16), ' Einladen: Link & QR-Code', g.invite ? '' : ' (ausgeschaltet)'), inviteBlock(g)), members);
+  }
+
+  function draw(groups) {
+    const mine = groups.filter((g) => g.admin);
+    if (!profile.admin && !mine.length) { main.replaceChildren(h('section', { class: 'card' }, h('p', {}, 'Die Verwaltung ist für den Administrator des Servers und für Gruppen-Admins.'))); return; }
+    const name = h('input', { class: 'select', type: 'text', maxlength: 32, placeholder: 'Name der neuen Gruppe, z. B. Schachfreunde' });
+    main.replaceChildren(
+      h('div', { class: 'section-title' }, 'Gruppen'),
+      h('p', { class: 'muted small' }, 'Jede Gruppe hat einen eigenen Einladungslink. Man sieht in Rangliste und Online-Lobby nur die Leute, mit denen man in einer Gruppe ist.'),
+      ...mine.map((g) => groupCard(g, groups)),
+      profile.admin ? h('section', { class: 'card' }, h('h3', {}, 'Neue Gruppe'),
+        h('div', { class: 'profile-row' }, name, h('button', { class: 'btn small primary', onclick: () => createGroup(name.value.trim()).then((g) => { justCreated = g.id; toast('Gruppe angelegt'); load(); }).catch((e) => toast(e.message)) }, 'Anlegen'))) : null,
+      profile.admin ? usersSection(groups) : null,
+      profile.admin ? operatorSection() : null);
+  }
+
+  function usersSection(groups) {
+    const gname = (id) => groups.find((g) => g.id === id)?.name || '?';
+    return h('div', {}, h('div', { class: 'section-title' }, 'Alle Konten'),
+      h('section', { class: 'card' }, ...users.map((u) => h('div', { class: 'admin-user' + (u.blocked ? ' blocked' : '') },
+        h('div', { class: 'grow' }, h('b', {}, u.displayName, u.displayName !== u.name ? h('span', { class: 'muted' }, ` (${u.name})`) : null, u.admin ? h('span', { class: 'admin-badge' }, 'Admin') : null, u.blocked ? h('span', { class: 'admin-badge blocked' }, 'gesperrt') : null),
+          h('div', { class: 'muted small' }, `${u.groups.length ? u.groups.map(gname).join(', ') : 'in keiner Gruppe'} · seit ${fmtDate(u.created)} · ${u.lastSync ? `zuletzt synchronisiert ${fmtDate(u.lastSync)}` : 'noch nie synchronisiert'}`)),
+        u.me ? null : h('div', { class: 'row-btns', style: 'margin:0' },
+          h('button', { class: 'btn small ghost', title: 'Vorläufiges Passwort erzeugen', onclick: async () => {
+            if (!(await confirmBox(`Passwort von „${u.displayName}“ zurücksetzen?`, 'Es wird ein vorläufiges Passwort erzeugt, das du weitergibst. Alle Geräte des Kontos werden abgemeldet; beim nächsten Anmelden wird um ein neues Passwort gebeten.', 'Zurücksetzen', 'primary'))) return;
+            adminResetPassword(u.id).then((r) => modal('Vorläufiges Passwort', h('div', {}, h('p', {}, `Für „${u.displayName}“ (Anmeldename ${u.name}):`), h('p', { class: 'temp-pw' }, r.password),
+              h('button', { class: 'btn small', onclick: () => copyText(r.password, 'Passwort') }, icon('copy', 16), 'Kopieren')))).catch((e) => toast(e.message));
+          } }, 'Passwort'),
+          h('button', { class: 'btn small ghost', onclick: async () => {
+            if (!u.blocked && !(await confirmBox(`„${u.displayName}“ sperren?`, 'Das Konto wird überall abgemeldet und kann sich nicht mehr anmelden, bis du es entsperrst. Daten bleiben erhalten.', 'Sperren'))) return;
+            adminBlock(u.id, !u.blocked).then(load).catch((e) => toast(e.message));
+          } }, u.blocked ? 'Entsperren' : 'Sperren'),
+          h('button', { class: 'btn small ghost', title: 'Konto löschen', onclick: async () => {
+            if (await confirmBox(`Konto „${u.displayName}“ löschen?`, 'Das Konto wird entfernt und abgemeldet. Der Fortschritt wird auf dem Server beiseitegelegt (nicht sofort gelöscht).', 'Löschen')) adminDeleteUser(u.id).then(() => { toast('Konto gelöscht'); load(); }).catch((e) => toast(e.message));
+          } }, icon('trash', 16)))))));
+  }
+
+  function operatorSection() {
     const server = String(syncState().server || location.origin);
     const op = h('textarea', { class: 'select', rows: 2, maxlength: 500, placeholder: 'z. B. Familie Muster · schach@example.org' });
     checkServer(server).then((hh) => { op.value = hh.operator || ''; }).catch(() => {});
-    main.append(h('div', { class: 'section-title' }, 'Betreiber (für die Datenschutz-Seite)'),
+    return h('div', {}, h('div', { class: 'section-title' }, 'Betreiber (für die Datenschutz-Seite)'),
       h('section', { class: 'card' },
         h('p', { class: 'muted small', style: 'margin-top:0' }, 'Wer betreibt diesen Server und wie erreicht man dich? Erscheint auf der Seite „Datenschutz“, die alle sehen – auch vor der Anmeldung.'),
         op, h('div', { class: 'row-btns' }, h('button', { class: 'btn small primary', onclick: () => adminOperator(op.value).then(() => toast('Gespeichert')).catch((e) => toast(e.message)) }, 'Speichern'),
           h('a', { class: 'btn small', href: '#/datenschutz' }, 'Seite ansehen'))));
-    return Promise.all([adminInvite().then((r) => drawInvite(r.code)), adminUsers().then(drawUsers)]);
-  }).catch((e) => { main.replaceChildren(h('section', { class: 'card' }, h('p', {}, e.message))); });
+  }
+  load();
 }
 
 // ---------- Beitreten per Einladungslink ----------
@@ -121,7 +176,12 @@ export function renderJoin(root, query = '') {
   const main = h('main', { class: 'page' });
   root.append(header('Willkommen!', { back: '#/' }), main);
   if (syncState().token) {
-    main.append(h('section', { class: 'card' }, h('h3', {}, `Du bist schon angemeldet (${syncState().name}).`), h('a', { class: 'btn primary', href: '#/rangliste' }, 'Zur Rangliste')));
+    // schon angemeldet: der Link ist eine Einladung in eine (weitere) Gruppe
+    const out = h('div');
+    main.append(h('section', { class: 'card' }, h('h3', {}, `Du bist angemeldet als ${syncState().name}.`),
+      code ? h('p', {}, 'Mit diesem Link trittst du einer Gruppe bei. Danach siehst du ihre Mitglieder in Rangliste und Online-Lobby.') : h('p', { class: 'muted' }, 'Kein Einladungscode im Link.'),
+      code ? h('button', { class: 'btn primary', onclick: (e) => { e.currentTarget.disabled = true; joinGroup(code).then((g) => out.replaceChildren(h('p', {}, `Willkommen in „${g.name}“!`), h('div', { class: 'row-btns' }, h('a', { class: 'btn primary', href: '#/online' }, 'Online spielen'), h('a', { class: 'btn', href: '#/rangliste' }, 'Rangliste')))).catch((err) => { out.replaceChildren(h('p', { class: 'muted' }, err.message)); e.target.disabled = false; }); } }, 'Gruppe beitreten') : null,
+      out));
     return;
   }
   const name = h('input', { class: 'select', type: 'text', placeholder: 'Dein Name (z. B. Papa, Lena …)', autocomplete: 'username', maxlength: 24 });

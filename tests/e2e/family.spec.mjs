@@ -18,8 +18,11 @@ test('Einladen per Link, Beitreten, Rangliste und neuer Code', async ({ browser 
   await admin.locator('.sync-form button[type=submit]').click();
   await expect(admin.locator('.profile-box')).toContainText('Verwaltung & Einladen');
   await admin.getByRole('link', { name: 'Verwaltung & Einladen' }).click();
-  await expect(admin.locator('.invite-qr svg')).toBeVisible();
-  const link = (await admin.locator('.invite-link').textContent()).trim();
+  // Gruppe „Familie“ (andere Tests legen evtl. weitere Gruppen an – dann ist die Einladung eingeklappt)
+  const fam = admin.locator('.group-card', { has: admin.locator('h3', { hasText: /^Familie$/ }) });
+  await fam.locator('details').evaluate((d) => { d.open = true; });
+  await expect(fam.locator('.invite-qr svg')).toBeVisible();
+  const link = (await fam.locator('.invite-link').textContent()).trim();
   expect(link).toContain('#/beitreten?code=');
 
   // Familienmitglied öffnet den Link: Code ist eingetragen
@@ -42,10 +45,11 @@ test('Einladen per Link, Beitreten, Rangliste und neuer Code', async ({ browser 
 
   // Verwaltung: Konten sichtbar; neuer Code macht den alten Link ungültig
   await admin.goto('/#/verwaltung');
-  await expect(admin.locator('.admin-user', { hasText: 'Kind-E2E' })).toBeVisible();
-  await admin.getByRole('button', { name: 'Neuen Code erzeugen' }).click();
+  await expect(fam.locator('.admin-user', { hasText: 'Kind-E2E' })).toBeVisible();
+  await fam.locator('details').evaluate((d) => { d.open = true; });
+  await fam.getByRole('button', { name: 'Neuen Code erzeugen' }).click();
   await admin.locator('.modal button.primary').click();
-  await expect(admin.locator('.invite-link')).not.toHaveText(link);
+  await expect(fam.locator('.invite-link')).not.toHaveText(link);
   const late = await newPage(browser);
   await late.goto(link.replace(/^https?:\/\/[^/]+/, ''));
   await late.locator('input[placeholder^="Dein Name"]').fill('Zu-Spaet');

@@ -15,9 +15,9 @@ export const onOnlineChange = (fn) => { listeners.add(fn); return () => listener
 export const localGameId = (id) => `online-${id}`;
 /** Anzahl der Dinge, die auf mich warten (am Zug, neue Herausforderung) */
 export function onlinePending(s = state) {
-  return s.games.filter((g) => (g.status === 'active' && g.turn === g.you) || (g.status === 'challenge' && !g.mine)).length;
+  return s.games.filter((g) => (g.status === 'active' && g.turn === g.you) || (g.status === 'challenge' && !g.mine && g.you)).length;
 }
-export const opponentOf = (g) => (g.you === 'w' ? g.black : g.white);
+export const opponentOf = (g) => (g.you ? (g.you === 'w' ? g.black : g.white) : g.white.id ? g.white : g.black); // offene Herausforderung: wer sucht
 
 /** Online-Partie im Format der lokalen Partien (für Analyse, Fehler-Training, Statistik). */
 export function toLocalGame(g) {
@@ -67,7 +67,8 @@ function announce(prev, next) {
     const o = old.get(g.id);
     const opp = opponentOf(g).name;
     if (here === `online/${g.id}`) continue; // die Partie ist gerade offen
-    if (!o && g.status === 'challenge' && !g.mine) toast(`${opp} fordert dich heraus`, 4000);
+    if (!o && g.status === 'challenge' && !g.mine && !g.you) toast(`${opp} sucht einen Gegner${g.openGroup ? ` (${g.openGroup})` : ''}`, 4000);
+    else if (!o && g.status === 'challenge' && !g.mine) toast(`${opp} fordert dich heraus`, 4000);
     else if (o?.status === 'challenge' && g.status === 'active' && g.mine) toast(`${opp} hat deine Herausforderung angenommen`, 4000);
     else if (o && g.status === 'active' && g.turn === g.you && g.moves.length > o.moves.length) toast(`${opp} hat gezogen – du bist am Zug`, 4000);
     else if (o && o.status === 'active' && g.status === 'finished') toast(`Partie gegen ${opp} beendet`, 4000);
@@ -91,7 +92,7 @@ export function watchOnline() {
     for (;;) {
       if (wait) await new Promise((r) => setTimeout(r, wait));
       const s = syncState();
-      if (!s.token || !s.server) { if (state.loaded) apply({ v: null, games: [] }); state.loaded = false; wait = 30000; continue; }
+      if (!s.token || !s.server) { if (state.loaded) apply({ v: null, games: [] }); state.loaded = false; wait = 3000; continue; } // nur ein lokaler Blick: kurz warten, damit es nach dem Anmelden gleich losgeht
       if (document.hidden) { wait = 5000; continue; }
       try {
         const next = await onlineApi.list(state.loaded ? state.v : null);

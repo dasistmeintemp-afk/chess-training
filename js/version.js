@@ -1,8 +1,20 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.13.0';
+export const APP_VERSION = '2.14.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.14.0',
+    date: '2026-12-11',
+    items: [
+      'Gruppen wie bei Lichess-Teams: z. B. „Familie“ und „Schachfreunde“, jede mit eigenem Einladungslink – man sieht nur Leute aus gemeinsamen Gruppen',
+      'Rangliste und Online-Lobby lassen sich nach Gruppe filtern',
+      'Offene Herausforderung „Wer spielt?“: wer aus der Gruppe zuerst annimmt, spielt',
+      'Gruppen-Admins können einladen, Codes erneuern und Mitglieder entfernen; Gruppen beitreten und verlassen unter Einstellungen → Synchronisierung',
+      'Administrator: vorläufiges Passwort erzeugen, Konten sperren; eigenes Passwort ändern in den Einstellungen',
+      'Bestehende Konten sind automatisch in der Gruppe „Familie“ (mit dem bisherigen Einladungscode)',
+    ],
+  },
   {
     version: '2.13.0',
     date: '2026-12-11',

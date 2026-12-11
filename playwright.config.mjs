@@ -27,7 +27,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'node server/server.mjs',
-    env: { PORT: String(PORT), DATA_DIR: dataDir, INVITE_CODE: 'e2e-einladung', ADMIN_NAMES: 'admin-e2e' },
+    env: { PORT: String(PORT), DATA_DIR: dataDir, INVITE_CODE: 'e2e-einladung', ADMIN_NAMES: 'admin-e2e,admin-gruppen' },
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
   },

@@ -29,6 +29,10 @@
 //   GET  /api/leaderboard?today=JJJJ-MM-TT&week=JJJJ-MM-TT -> [{ displayName, puzzleRating, streak, … }]
 //   Verwaltung (nur Administrator = ältestes Konto oder admin-Flag):
 //   GET  /api/admin/users · DELETE /api/admin/users/<id> · GET/POST /api/admin/invite
+//   POST /api/admin/users/<id>/password -> { password } (vorläufiges Passwort) · POST /api/admin/users/<id>/block { blocked }
+//   Gruppen (jede mit eigenem Einladungscode; man sieht nur, wer mit einem in einer Gruppe ist):
+//   GET /api/groups · POST /api/groups { name } (Administrator) · POST /api/groups/join { code }
+//   GET/POST/DELETE /api/groups/<id> · POST /api/groups/<id>/leave · POST/DELETE /api/groups/<id>/members/<uid>
 //   Online-Partien: /api/online/… (siehe online.mjs)
 import http from 'node:http';
 import { chownSync, copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -79,7 +83,31 @@ try {
 const SETTINGS = join(DATA_DIR, 'settings.json');
 let settings = {};
 try { settings = readJson(SETTINGS, {}); } catch (e) { console.error(`${SETTINGS} beschädigt (${e.message}) – verwende INVITE_CODE.`); }
-const inviteCode = () => (typeof settings.invite === 'string' ? settings.invite : INVITE_CODE);
+// ---------- Gruppen ----------
+// Jede Gruppe hat einen eigenen Einladungscode. Wer sich damit registriert (oder als Angemeldeter beitritt),
+// ist Mitglied. Rangliste, Spielerliste und Online-Herausforderungen zeigen nur Leute aus gemeinsamen Gruppen.
+if (!Array.isArray(accounts.groups)) {
+  // Übernahme: alle bisherigen Konten in eine Gruppe „Familie“ mit dem bisherigen Einladungscode
+  const first = accounts.users.reduce((a, u) => (!a || (u.created || 0) < (a.created || 0) ? u : a), null);
+  const code = typeof settings.invite === 'string' ? settings.invite : INVITE_CODE;
+  const g = { id: randomBytes(6).toString('hex'), name: 'Familie', invite: code, created: Date.now(), admins: first ? [first.id] : [] };
+  accounts.groups = [g];
+  for (const u of accounts.users) u.groups = [g.id];
+  writeJson(ACCOUNTS, accounts, true);
+}
+const groupById = (id) => accounts.groups.find((g) => g.id === id);
+const groupsOf = (u) => (Array.isArray(u?.groups) ? u.groups : []).filter((id) => groupById(id));
+const membersOf = (gid) => accounts.users.filter((u) => groupsOf(u).includes(gid));
+const shareGroup = (a, b) => a.id === b.id || groupsOf(a).some((g) => groupsOf(b).includes(g));
+const isGroupAdmin = (u, g) => !!g && (g.admins.includes(u.id) || isAdmin(u));
+/** Gruppe zum Einladungscode (zeitkonstant verglichen) */
+function groupByCode(code) {
+  const inv = Buffer.from(String(code || '').trim());
+  if (!inv.length) return null;
+  return accounts.groups.find((g) => { const w = Buffer.from(g.invite || ''); return w.length && w.length === inv.length && timingSafeEqual(w, inv); }) || null;
+}
+const inviteCode = () => accounts.groups[0]?.invite || '';  // Kompatibilität: Code der ersten Gruppe
+const registrationOpen = () => accounts.groups.some((g) => g.invite);
 const newCode = () => Array.from(randomBytes(10), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 /** Administrator: Konto mit admin-Flag, sonst das älteste Konto. */
 const ADMIN_NAMES = (process.env.ADMIN_NAMES || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
@@ -101,7 +129,7 @@ function cleanSummary(x) {
     woodpeckerBest: n(x.woodpeckerBest, 1e9), woodpeckerSize: n(x.woodpeckerSize, 1e4), lessonsDone: n(x.lessonsDone, 1e4),
   };
 }
-const profileOf = (u) => ({ name: u.name, displayName: u.displayName || u.name, showInRanking: u.showInRanking !== false, admin: isAdmin(u) });
+const profileOf = (u) => ({ name: u.name, displayName: u.displayName || u.name, showInRanking: u.showInRanking !== false, admin: isAdmin(u), groupAdmin: accounts.groups.some((g) => g.admins.includes(u.id)), mustChangePassword: !!u.tempPassword });
 
 /** Fortschritt eines Nutzers; bei beschädigter Datei die Sicherung. */
 function readUserDoc(id) {
@@ -137,7 +165,8 @@ function authUser(req) {
   if (!m) return null;
   const h = sha(m[1]);
   const t = accounts.tokens.find((x) => x.h === h && x.expires > Date.now());
-  return t ? accounts.users.find((u) => u.id === t.user) || null : null;
+  const u = t ? accounts.users.find((x) => x.id === t.user) : null;
+  return u && !u.blocked ? u : null;
 }
 
 // ---------- Schutz gegen Durchprobieren ----------
@@ -194,7 +223,7 @@ async function api(req, res, path) {
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
   const ip = clientIp(req);
 
-  if (path === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true, registration: !!inviteCode(), operator: typeof settings.operator === 'string' ? settings.operator : '' });
+  if (path === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true, registration: registrationOpen(), operator: typeof settings.operator === 'string' ? settings.operator : '' });
 
   if ((path === '/api/register' || path === '/api/login') && req.method === 'POST') {
     if (limited(`ip:${ip}`, 20, 15 * 60000)) return send(res, 429, { error: 'Zu viele Versuche – bitte in 15 Minuten erneut.' });
@@ -203,14 +232,14 @@ async function api(req, res, path) {
     const pw = String(b.password || '');
     if (path === '/api/register') {
       hit(`ip:${ip}`);
-      if (!inviteCode()) return send(res, 403, { error: 'Registrierung ist auf diesem Server ausgeschaltet.' });
-      const inv = Buffer.from(String(b.invite || '').trim()); const want = Buffer.from(inviteCode());
-      if (inv.length !== want.length || !timingSafeEqual(inv, want)) return send(res, 403, { error: 'Einladungscode stimmt nicht.' });
+      if (!registrationOpen()) return send(res, 403, { error: 'Registrierung ist auf diesem Server ausgeschaltet.' });
+      const group = groupByCode(b.invite);
+      if (!group) return send(res, 403, { error: 'Einladungscode stimmt nicht.' });
       if (!validName(name)) return send(res, 400, { error: 'Name: 2–24 Zeichen (Buchstaben, Ziffern, Leerzeichen, - _ .).' });
       if (pw.length < 8) return send(res, 400, { error: 'Das Passwort braucht mindestens 8 Zeichen.' });
       if (accounts.users.some((u) => u.key === name.toLowerCase())) return send(res, 409, { error: 'Diesen Namen gibt es schon.' });
       if (accounts.users.length >= MAX_ACCOUNTS) return send(res, 403, { error: 'Auf diesem Server ist kein Platz für weitere Konten.' });
-      const user = { id: randomBytes(8).toString('hex'), name, key: name.toLowerCase(), created: Date.now(), ...hashPassword(pw) };
+      const user = { id: randomBytes(8).toString('hex'), name, key: name.toLowerCase(), created: Date.now(), groups: [group.id], ...hashPassword(pw) };
       accounts.users.push(user);
       saveAccounts();
       return send(res, 200, { token: issueToken(user), name: user.name });
@@ -220,6 +249,7 @@ async function api(req, res, path) {
     if (limited(`user:${key}`, 8, 15 * 60000)) return send(res, 429, { error: 'Zu viele Fehlversuche für diesen Namen – bitte in 15 Minuten erneut.' });
     const user = accounts.users.find((u) => u.key === key);
     if (!user || !checkPassword(pw, user)) { hit(`ip:${ip}`); hit(`user:${key}`); return send(res, 401, { error: 'Name oder Passwort stimmt nicht.' }); }
+    if (user.blocked) return send(res, 403, { error: 'Dieses Konto ist gesperrt. Bitte an den Betreiber wenden.' });
     return send(res, 200, { token: issueToken(user), name: user.name });
   }
 
@@ -269,7 +299,9 @@ async function api(req, res, path) {
     const today = DAY_RE.test(q.get('today') || '') ? q.get('today') : null;
     const week = DAY_RE.test(q.get('week') || '') ? q.get('week') : null;
     const yesterday = today ? new Date(Date.parse(`${today}T12:00:00Z`) - 86400000).toISOString().slice(0, 10) : null;
-    const rows = accounts.users.filter((u) => u.showInRanking !== false && (u.summary || u.onlineGames)).map((u) => {
+    const gid = q.get('group');
+    const visible = (u) => (gid ? groupsOf(user).includes(gid) && groupsOf(u).includes(gid) : shareGroup(user, u));
+    const rows = accounts.users.filter((u) => visible(u) && u.showInRanking !== false && (u.summary || u.onlineGames)).map((u) => {
       const sm = u.summary || cleanSummary({});
       // Serie verfällt, wenn zuletzt vor gestern trainiert wurde; Wochenwert nur für die laufende Woche
       const streakAlive = !today || (sm.lastActiveDay && sm.lastActiveDay >= yesterday);
@@ -287,7 +319,26 @@ async function api(req, res, path) {
   if (path.startsWith('/api/admin/')) {
     if (!isAdmin(user)) return send(res, 403, { error: 'Nur für den Administrator.' });
     if (path === '/api/admin/users' && req.method === 'GET') {
-      return send(res, 200, accounts.users.map((u) => ({ id: u.id, name: u.name, displayName: u.displayName || u.name, created: u.created, lastSync: u.lastSync || null, admin: isAdmin(u), me: u.id === user.id })));
+      return send(res, 200, accounts.users.map((u) => ({ id: u.id, name: u.name, displayName: u.displayName || u.name, created: u.created, lastSync: u.lastSync || null, admin: isAdmin(u), me: u.id === user.id, blocked: !!u.blocked, groups: groupsOf(u) })));
+    }
+    const mp = /^\/api\/admin\/users\/([0-9a-f]{16})\/(password|block)$/.exec(path);
+    if (mp && req.method === 'POST') {
+      const target = accounts.users.find((u) => u.id === mp[1]);
+      if (!target) return send(res, 404, { error: 'Konto nicht gefunden.' });
+      if (target.id === user.id) return send(res, 400, { error: 'Für das eigene Konto bitte die Einstellungen benutzen.' });
+      if (mp[2] === 'password') {
+        // vorläufiges Passwort: der Administrator gibt es weiter, beim nächsten Mal ändert man es selbst
+        const pw = Array.from(randomBytes(10), (x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+        Object.assign(target, hashPassword(pw), { tempPassword: true });
+        accounts.tokens = accounts.tokens.filter((t) => t.user !== target.id);
+        saveAccounts();
+        return send(res, 200, { password: pw });
+      }
+      const b = await readBody(req, MAX_AUTH_BYTES);
+      target.blocked = !!b.blocked;
+      if (target.blocked) accounts.tokens = accounts.tokens.filter((t) => t.user !== target.id);
+      saveAccounts();
+      return send(res, 200, { blocked: target.blocked });
     }
     const m = /^\/api\/admin\/users\/([0-9a-f]{16})$/.exec(path);
     if (m && req.method === 'DELETE') {
@@ -312,12 +363,16 @@ async function api(req, res, path) {
       if (req.method === 'POST') {
         const b = await readBody(req, MAX_AUTH_BYTES);
         if (typeof b.code === 'string' && !/^[\w-]{6,40}$/.test(b.code)) return send(res, 400, { error: 'Eigener Code: 6–40 Zeichen (Buchstaben, Ziffern, - _).' });
-        settings.invite = b.disable ? '' : typeof b.code === 'string' ? b.code : newCode();
-        writeJson(SETTINGS, settings, true);
+        const code = b.disable ? '' : typeof b.code === 'string' ? b.code : newCode();
+        if (code && accounts.groups.some((g, i) => i > 0 && g.invite === code)) return send(res, 409, { error: 'Diesen Code hat schon eine andere Gruppe.' });
+        if (accounts.groups[0]) accounts.groups[0].invite = code;
+        saveAccounts();
         return send(res, 200, { code: inviteCode() });
       }
     }
   }
+
+  if (path === '/api/groups' || path.startsWith('/api/groups/')) return groupsApi(req, res, path, user);
 
   if (path === '/api/logout' && req.method === 'POST') {
     const h = sha((req.headers.authorization || '').slice(7));
@@ -331,6 +386,7 @@ async function api(req, res, path) {
     if (!checkPassword(String(b.old || ''), user)) return send(res, 403, { error: 'Altes Passwort stimmt nicht.' });
     if (String(b.password || '').length < 8) return send(res, 400, { error: 'Das Passwort braucht mindestens 8 Zeichen.' });
     Object.assign(user, hashPassword(String(b.password)));
+    delete user.tempPassword;
     accounts.tokens = accounts.tokens.filter((t) => t.user !== user.id); // überall abmelden
     saveAccounts();
     return send(res, 200, { ok: true, token: issueToken(user) });
@@ -365,7 +421,95 @@ async function api(req, res, path) {
 
 const online = await createOnline({
   dataDir: DATA_DIR, publicDir: PUBLIC_DIR, getAccounts: () => accounts, saveAccounts, writeJson, send, readBody,
+  shareGroup, groupsOf, groupById,
 });
+
+// ---------- Gruppen-API ----------
+const validGroupName = (n) => typeof n === 'string' && /^[\p{L}\p{N} _.&'-]{2,32}$/u.test(n.trim());
+function groupInfo(g, user) {
+  const admin = isGroupAdmin(user, g);
+  return {
+    id: g.id, name: g.name, member: groupsOf(user).includes(g.id), admin, members: membersOf(g.id).length,
+    ...(admin ? { invite: g.invite || '' } : {}),
+  };
+}
+async function groupsApi(req, res, path, user) {
+  if (path === '/api/groups' && req.method === 'GET') {
+    const list = accounts.groups.filter((g) => groupsOf(user).includes(g.id) || isAdmin(user));
+    return send(res, 200, list.map((g) => groupInfo(g, user)));
+  }
+  if (path === '/api/groups' && req.method === 'POST') {
+    if (!isAdmin(user)) return send(res, 403, { error: 'Neue Gruppen legt der Administrator an.' });
+    const b = await readBody(req, MAX_AUTH_BYTES);
+    const name = String(b.name || '').trim();
+    if (!validGroupName(name)) return send(res, 400, { error: 'Gruppenname: 2–32 Zeichen.' });
+    if (accounts.groups.length >= 50) return send(res, 400, { error: 'Höchstens 50 Gruppen.' });
+    const g = { id: randomBytes(6).toString('hex'), name, invite: newCode(), created: Date.now(), admins: [user.id] };
+    accounts.groups.push(g);
+    user.groups = [...groupsOf(user), g.id];
+    saveAccounts();
+    return send(res, 200, groupInfo(g, user));
+  }
+  if (path === '/api/groups/join' && req.method === 'POST') {
+    const b = await readBody(req, MAX_AUTH_BYTES);
+    if (limited(`join:${user.id}`, 10, 15 * 60000)) return send(res, 429, { error: 'Zu viele Versuche – bitte in 15 Minuten erneut.' });
+    const g = groupByCode(b.code);
+    if (!g) { hit(`join:${user.id}`); return send(res, 404, { error: 'Einladungscode stimmt nicht.' }); }
+    if (!groupsOf(user).includes(g.id)) { user.groups = [...groupsOf(user), g.id]; saveAccounts(); }
+    return send(res, 200, groupInfo(g, user));
+  }
+  const m = /^\/api\/groups\/([0-9a-f]{12})(?:\/(leave|members)(?:\/([0-9a-f]{16}))?)?$/.exec(path);
+  const g = m && groupById(m[1]);
+  if (!g || (!groupsOf(user).includes(g.id) && !isAdmin(user))) return send(res, 404, { error: 'Gruppe nicht gefunden.' });
+  const admin = isGroupAdmin(user, g);
+  if (!m[2] && req.method === 'GET') {
+    return send(res, 200, { ...groupInfo(g, user), list: membersOf(g.id).map((u) => ({ id: u.id, displayName: u.displayName || u.name, admin: g.admins.includes(u.id), me: u.id === user.id })) });
+  }
+  if (m[2] === 'leave' && req.method === 'POST') {
+    user.groups = groupsOf(user).filter((x) => x !== g.id);
+    g.admins = g.admins.filter((x) => x !== user.id);
+    saveAccounts();
+    return send(res, 200, { ok: true });
+  }
+  if (!admin) return send(res, 403, { error: 'Nur für Gruppen-Admins.' });
+  if (!m[2] && req.method === 'POST') {
+    const b = await readBody(req, MAX_AUTH_BYTES);
+    if (b.name !== undefined) { if (!validGroupName(String(b.name))) return send(res, 400, { error: 'Gruppenname: 2–32 Zeichen.' }); g.name = String(b.name).trim(); }
+    if (b.disable) g.invite = '';
+    else if (typeof b.code === 'string') {
+      if (!/^[\w-]{6,40}$/.test(b.code)) return send(res, 400, { error: 'Eigener Code: 6–40 Zeichen (Buchstaben, Ziffern, - _).' });
+      if (accounts.groups.some((x) => x !== g && x.invite === b.code)) return send(res, 409, { error: 'Diesen Code hat schon eine andere Gruppe.' });
+      g.invite = b.code;
+    } else if (b.newInvite) g.invite = newCode();
+    saveAccounts();
+    return send(res, 200, groupInfo(g, user));
+  }
+  if (!m[2] && req.method === 'DELETE') {
+    if (!isAdmin(user)) return send(res, 403, { error: 'Gruppen löscht der Administrator.' });
+    accounts.groups = accounts.groups.filter((x) => x !== g);
+    for (const u of accounts.users) u.groups = groupsOf(u);
+    saveAccounts();
+    return send(res, 200, { ok: true });
+  }
+  if (m[2] === 'members' && m[3]) {
+    const target = accounts.users.find((u) => u.id === m[3]);
+    if (!target || !groupsOf(target).includes(g.id)) return send(res, 404, { error: 'Mitglied nicht gefunden.' });
+    if (req.method === 'POST') {
+      const b = await readBody(req, MAX_AUTH_BYTES);
+      g.admins = b.admin ? [...new Set([...g.admins, target.id])] : g.admins.filter((x) => x !== target.id);
+      saveAccounts();
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === 'DELETE') {
+      if (target.id === user.id) return send(res, 400, { error: 'Zum Austreten bitte „Gruppe verlassen“ benutzen.' });
+      target.groups = groupsOf(target).filter((x) => x !== g.id);
+      g.admins = g.admins.filter((x) => x !== target.id);
+      saveAccounts();
+      return send(res, 200, { ok: true });
+    }
+  }
+  return send(res, 404, { error: 'Unbekannt' });
+}
 
 // ---------- Web-App ----------
 const MIME = {
@@ -438,7 +582,7 @@ server.keepAliveTimeout = 30000;
 
 server.listen(PORT, () => {
   dropPrivileges();
-  console.log(`Schachtrainer läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${inviteCode() ? 'mit Einladungscode' : 'aus'}${process.getuid?.() === 0 ? ' · WARNUNG: läuft als root' : ''}`);
+  console.log(`Schachtrainer läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${registrationOpen() ? 'mit Einladungscode' : 'aus'} · ${accounts.groups.length} Gruppe(n)${process.getuid?.() === 0 ? ' · WARNUNG: läuft als root' : ''}`);
 });
 
 /** Als root gestartet (Docker)? Dann den Datenordner übergeben und als einfacher Benutzer weiterlaufen. */

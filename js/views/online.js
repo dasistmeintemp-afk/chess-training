@@ -4,7 +4,7 @@ import { Chess } from '../vendor/chess.js';
 import { Board } from '../board.js';
 import { h, icon, toast, modal, avatar, userAvatar, fmtTime, playMoveSound, sound, COLOR_NAME, fmtDate } from '../ui.js';
 import { header, playerBar, renderCaptured, MoveList } from '../components.js';
-import { syncState, onlineApi } from '../sync.js';
+import { syncState, onlineApi, getGroups } from '../sync.js';
 import { onlineState, onOnlineChange, refreshOnline, opponentOf, saveFinished, localGameId, reasonText } from '../online.js';
 import { store } from '../storage.js';
 
@@ -54,13 +54,19 @@ export function renderOnline(root) {
   const main = h('main', { class: 'page online-page' });
   root.append(header('Online spielen', { back: '#/play' }), main);
   if (!syncState().token) { main.append(notLoggedIn()); return; }
-  let players = null; let playersError = null;
+  let players = null; let playersError = null; let groups = []; let groupFilter = null;
+  const groupSel = h('div', { class: 'seg group-seg', hidden: true });
+  const drawGroupSel = () => {
+    groupSel.hidden = groups.length < 2;
+    groupSel.replaceChildren(...[[null, 'Alle'], ...groups.map((g) => [g.id, g.name])].map(([id, label]) => h('button', { class: id === groupFilter ? 'active' : '', onclick: () => { groupFilter = id; drawGroupSel(); drawPlayers(); } }, label)));
+  };
+  const seekBtn = h('button', { class: 'btn primary seek-btn', onclick: () => challengeDialog(null) }, icon('globe', 18), 'Offene Herausforderung – wer spielt?');
   const challengesEl = h('div', { class: 'list' });
   const activeEl = h('div', { class: 'list' });
   const playersEl = h('div', { class: 'list' });
   const doneEl = h('div', { class: 'list' });
   const sec = (title, el) => [h('div', { class: 'section-title' }, title), el];
-  main.append(...sec('Herausforderungen', challengesEl), ...sec('Laufende Partien', activeEl), ...sec('Neue Partie – wen forderst du heraus?', playersEl), ...sec('Beendete Partien', doneEl));
+  main.append(...sec('Herausforderungen', challengesEl), ...sec('Laufende Partien', activeEl), h('div', { class: 'section-title' }, 'Neue Partie – wen forderst du heraus?'), seekBtn, groupSel, playersEl, ...sec('Beendete Partien', doneEl));
 
   const act = async (g, action, body) => {
     try { await onlineApi.act(g.id, action, body); } catch (e) { toast(e.message); }
@@ -71,14 +77,17 @@ export function renderOnline(root) {
     const ch = games.filter((g) => g.status === 'challenge');
     challengesEl.replaceChildren(...(ch.length ? ch.map((g) => {
       const opp = opponentOf(g);
-      return h('div', { class: 'list-item online-row' + (g.mine ? '' : ' attention') },
-        oppAvatar(opp.name),
-        h('div', { class: 'grow' }, h('b', {}, g.mine ? `An ${opp.name}` : `${opp.name} fordert dich heraus`),
-          h('div', { class: 'muted small' }, `${tcLabel(g.tc)} · du spielst ${g.you === 'w' ? 'Weiß' : 'Schwarz'}${g.rated ? ' · gewertet' : ''}`)),
+      const seek = g.open && !g.you; // offene Herausforderung von jemand anderem
+      const youPlay = seek ? (g.white.id ? 'Schwarz' : 'Weiß') : g.you === 'w' ? 'Weiß' : 'Schwarz';
+      const title = seek ? `${opp.name} sucht einen Gegner` : g.mine && g.open ? `Offen in „${g.openGroup || 'Gruppe'}“ – wer nimmt an?` : g.mine ? `An ${opp.name}` : `${opp.name} fordert dich heraus`;
+      return h('div', { class: 'list-item online-row' + (g.mine ? '' : ' attention') + (seek ? ' seek-row' : '') },
+        oppAvatar(g.mine && g.open ? '?' : opp.name),
+        h('div', { class: 'grow' }, h('b', {}, title),
+          h('div', { class: 'muted small' }, `${tcLabel(g.tc)} · du spielst ${youPlay}${g.rated ? ' · gewertet' : ''}${seek && g.openGroup ? ` · ${g.openGroup}` : ''}`)),
         g.mine ? h('button', { class: 'btn small', onclick: () => act(g, 'cancel') }, 'Zurückziehen')
           : h('div', { class: 'row-btns', style: 'margin:0' },
             h('button', { class: 'btn small primary', onclick: async () => { try { await onlineApi.act(g.id, 'accept'); location.hash = `#/online/${g.id}`; } catch (e) { toast(e.message); refreshOnline(); } } }, 'Annehmen'),
-            h('button', { class: 'btn small', onclick: () => act(g, 'decline') }, 'Ablehnen')));
+            seek ? null : h('button', { class: 'btn small', onclick: () => act(g, 'decline') }, 'Ablehnen')));
     }) : [h('p', { class: 'muted small' }, 'Keine offenen Herausforderungen.')]));
 
     const active = games.filter((g) => g.status === 'active').sort((a, b) => (b.turn === b.you) - (a.turn === a.you) || (b.lastMoveAt || 0) - (a.lastMoveAt || 0));
@@ -110,7 +119,7 @@ export function renderOnline(root) {
   const drawPlayers = () => {
     if (playersError) { playersEl.replaceChildren(h('p', { class: 'muted' }, playersError)); return; }
     if (!players) { playersEl.replaceChildren(h('p', { class: 'muted' }, 'Lade …')); return; }
-    const others = players.filter((p) => !p.me).sort((a, b) => b.online - a.online || a.displayName.localeCompare(b.displayName));
+    const others = players.filter((p) => !p.me && (!groupFilter || p.groups?.includes(groupFilter))).sort((a, b) => b.online - a.online || a.displayName.localeCompare(b.displayName));
     const me = players.find((p) => p.me);
     playersEl.replaceChildren(
       me ? h('p', { class: 'muted small', style: 'margin:0 0 4px' }, `Deine Online-Wertung: `, h('b', {}, me.rating), me.games ? ` (${me.games} Partien)` : ' (noch keine Partie)') : null,
@@ -119,27 +128,33 @@ export function renderOnline(root) {
         h('div', { class: 'grow' }, h('b', {}, p.displayName, p.online ? h('span', { class: 'online-dot', title: 'online' }) : null),
           h('div', { class: 'muted small' }, `Wertung ${p.rating}${p.online ? ' · gerade online' : ''}`, recordText(p.record))),
         h('span', { class: 'btn small primary' }, 'Herausfordern')))
-        : [h('p', { class: 'muted small' }, 'Noch niemand sonst auf dem Server. Lade deine Familie unter Einstellungen → Verwaltung ein.')]));
+        : [h('p', { class: 'muted small' }, groups.length ? 'Noch niemand sonst in deinen Gruppen. Einladen geht unter Einstellungen → Verwaltung (Gruppen-Admins).' : 'Du bist in keiner Gruppe. Tritt einer Gruppe mit einem Einladungscode bei (Einstellungen → Synchronisierung).')]));
   };
 
   async function challengeDialog(p) {
     let tcId = store.settings().onlineTc || '10+0'; let color = 'random'; let rated = true;
-    const groups = [...new Set(TIME_CONTROLS.map((t) => t.group))];
+    let openGroup = groupFilter || groups[0]?.id || null;
+    if (!p && !openGroup) { toast('Du bist in keiner Gruppe.'); return; }
+    const groupBox = !p && groups.length > 1 ? h('div', { class: 'seg' }, groups.map((g) => h('button', { class: g.id === openGroup ? 'active' : '', onclick: (e) => { openGroup = g.id; [...e.currentTarget.parentNode.children].forEach((x) => x.classList.toggle('active', x === e.currentTarget)); } }, g.name))) : null;
+    const tcGroups = [...new Set(TIME_CONTROLS.map((t) => t.group))];
     const tcBox = h('div', { class: 'tc-grid' });
-    const drawTc = () => tcBox.replaceChildren(...groups.map((gr) => h('div', { class: 'tc-group' }, h('div', { class: 'muted small' }, gr),
+    const drawTc = () => tcBox.replaceChildren(...tcGroups.map((gr) => h('div', { class: 'tc-group' }, h('div', { class: 'muted small' }, gr),
       h('div', { class: 'tc-row' }, TIME_CONTROLS.filter((t) => t.group === gr).map((t) => h('button', { class: 'tc-btn' + (t.id === tcId ? ' active' : ''), onclick: () => { tcId = t.id; drawTc(); } }, t.label))))));
     drawTc();
     const colorSeg = h('div', { class: 'seg' }, [['w', 'Weiß'], ['random', 'Zufall'], ['b', 'Schwarz']].map(([c, l]) => h('button', { class: c === color ? 'active' : '', onclick: (e) => { color = c; [...colorSeg.children].forEach((x) => x.classList.toggle('active', x === e.currentTarget)); } }, l)));
     const body = h('div', {},
-      h('p', { class: 'muted small', style: 'margin-top:0' }, `Wertung ${p.rating}${p.online ? ' · gerade online' : ' · gerade nicht online – Fernschach passt dann besser'}`),
+      p ? h('p', { class: 'muted small', style: 'margin-top:0' }, `Wertung ${p.rating}${p.online ? ' · gerade online' : ' · gerade nicht online – Fernschach passt dann besser'}`)
+        : h('p', { class: 'muted small', style: 'margin-top:0' }, 'Alle in der Gruppe sehen die Herausforderung – wer zuerst annimmt, spielt gegen dich.'),
+      groupBox ? h('div', { class: 'muted small' }, 'Gruppe') : null, groupBox,
       tcBox, h('div', { class: 'muted small', style: 'margin-top:10px' }, 'Deine Farbe'), colorSeg,
       h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: rated, onchange: (e) => { rated = e.target.checked; } }), ' Gewertet (Online-Wertung)'));
-    const ok = await modal(`${p.displayName} herausfordern`, body, [{ label: 'Abbrechen', value: false }, { label: 'Herausfordern', value: true, class: 'primary' }]);
+    const ok = await modal(p ? `${p.displayName} herausfordern` : 'Offene Herausforderung', body, [{ label: 'Abbrechen', value: false }, { label: p ? 'Herausfordern' : 'Veröffentlichen', value: true, class: 'primary' }]);
     if (!ok) return;
     store.saveSettings({ ...store.settings(), onlineTc: tcId });
     try {
-      await onlineApi.challenge({ opponent: p.id, color, rated, tc: TIME_CONTROLS.find((t) => t.id === tcId).tc });
-      toast(`Herausforderung an ${p.displayName} gesendet`);
+      const tc = TIME_CONTROLS.find((t) => t.id === tcId).tc;
+      await onlineApi.challenge(p ? { opponent: p.id, color, rated, tc } : { open: openGroup, color, rated, tc });
+      toast(p ? `Herausforderung an ${p.displayName} gesendet` : 'Offene Herausforderung veröffentlicht');
     } catch (e) { toast(e.message); }
     refreshOnline();
   }
@@ -147,6 +162,7 @@ export function renderOnline(root) {
   const off = onOnlineChange(draw);
   draw(onlineState());
   refreshOnline().then((s) => { if (s.error && !s.loaded) challengesEl.replaceChildren(h('p', { class: 'muted' }, s.error)); });
+  getGroups().then((gs) => { groups = gs.filter((g) => g.member); drawGroupSel(); drawPlayers(); }).catch(() => {});
   const loadPlayers = () => onlineApi.players().then((p) => { players = p; playersError = null; drawPlayers(); }).catch((e) => { playersError = e.message; drawPlayers(); });
   loadPlayers();
   const timer = setInterval(loadPlayers, 30000); // Online-Status auffrischen
@@ -201,12 +217,12 @@ export function renderOnlineGame(root, id) {
   function buildBars() {
     const opp = opponentOf(g);
     const live = g.tc.mode === 'live';
-    topBar = playerBar(oppAvatar(opp.name), opp.name, `(${opp.rating})`, live ? clockTop : null);
+    topBar = playerBar(oppAvatar(opp.id ? opp.name : '?'), opp.id ? opp.name : 'Noch offen', opp.rating != null ? `(${opp.rating})` : '', live ? clockTop : null);
     bottomBar = playerBar(userAvatar(true), 'Du', `${COLOR_NAME[myColor()]} (${(myColor() === 'w' ? g.white : g.black).rating})`, live ? clockBottom : null);
     topBar.querySelector('b')?.append(h('span', { class: 'online-dot' + (opp.online ? '' : ' off') }));
     topHost.replaceChildren(topBar); bottomHost.replaceChildren(bottomBar);
     board.setOrientation(myColor());
-    titleEl.textContent = `${tcLabel(g.tc).split(' · ')[0]} gegen ${opp.name}`;
+    titleEl.textContent = opp.id ? `${tcLabel(g.tc).split(' · ')[0]} gegen ${opp.name}` : 'Offene Herausforderung';
   }
 
   function updateClocks() {
@@ -237,7 +253,7 @@ export function renderOnlineGame(root, id) {
     updateClocks();
     const opp = opponentOf(g);
     let st;
-    if (g.status === 'challenge') st = g.mine ? [icon('clock', 16), ` Warte, bis ${opp.name} annimmt …`] : [`${opp.name} fordert dich heraus.`];
+    if (g.status === 'challenge') st = g.mine ? [icon('clock', 16), g.open ? ` Warte, bis jemand aus „${g.openGroup || 'der Gruppe'}“ annimmt …` : ` Warte, bis ${opp.name} annimmt …`] : [`${opp.name} ${g.open ? 'sucht einen Gegner' : 'fordert dich heraus'}.`];
     else if (g.status === 'active') st = g.turn === g.you ? [h('span', { class: 'turn-dot ' + g.you }), 'Du bist am Zug' + (c.inCheck() ? ' – Schach!' : '')] : [h('span', { class: 'spinner' }), `${opp.name} ist am Zug …`];
     else if (g.status === 'finished') { const r = resultFor(g); st = [h('b', {}, r === 'draw' ? 'Remis' : r === 'won' ? 'Du hast gewonnen' : 'Du hast verloren'), ` (${reasonText(g)})`]; }
     else st = [{ aborted: 'Partie abgebrochen', declined: 'Herausforderung abgelehnt', cancelled: 'Herausforderung zurückgezogen', expired: 'Herausforderung abgelaufen' }[g.status] || g.status, g.reason && g.status === 'aborted' ? ` (${g.reason})` : ''];

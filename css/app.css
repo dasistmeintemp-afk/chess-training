@@ -919,3 +919,16 @@ button.online-row { cursor: pointer; }
 .gdot.fail { background: var(--danger); }
 .guide-panel[hidden] { display: none; }
 .privacy-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+/* Gruppen */
+.group-head { display: flex; align-items: center; gap: 8px; }
+.group-head h3 { flex: 1; margin: 0; }
+.admin-badge.blocked { background: var(--danger); color: #fff; }
+.admin-user.blocked b { text-decoration: line-through; opacity: .7; }
+.temp-pw { font: 700 1.4em ui-monospace, monospace; letter-spacing: .08em; text-align: center; background: var(--surface2); padding: 10px; border-radius: 10px; user-select: all; }
+.group-list .list-item { margin-bottom: 6px; }
+.pw-warning { background: var(--danger); color: #fff; border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-weight: 600; }
+.pw-form { margin-top: 8px; }
+.seek-btn { width: 100%; justify-content: center; margin-bottom: 8px; }
+.invite-details { margin: 8px 0; }
+.invite-details > summary { cursor: pointer; font-weight: 650; color: var(--accent); padding: 6px 0; list-style: none; }
+.invite-details > summary::-webkit-details-marker { display: none; }

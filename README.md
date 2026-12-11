@@ -110,7 +110,14 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
   (bei Änderungen auf beiden Geräten werden die Daten vereinigt, nicht überschrieben).
 - Die **Webseite** nutzt automatisch den eigenen Server. In der **Android-App** einmal die HTTPS-Adresse
   des Servers eintragen (z. B. die per Cloudflare-Tunnel erreichbare Domain).
-- **Familie:** Rangliste (Puzzle-Wertung, Serie, Woche, Elo, Woodpecker – nur Zahlen, Anzeige abschaltbar,
+- **Gruppen** (wie Teams bei Lichess): Jede Gruppe (z. B. „Familie“, „Schachfreunde“) hat einen eigenen
+  Einladungslink mit QR-Code. Rangliste, Spielerliste und Online-Herausforderungen zeigen nur Leute aus gemeinsamen
+  Gruppen. Gruppen legt der Administrator an; er kann **Gruppen-Admins** ernennen, die einladen, Codes erneuern und
+  Mitglieder entfernen. Wer schon ein Konto hat, tritt mit einem weiteren Einladungslink einer Gruppe bei. Bestehende
+  Konten wurden bei der Umstellung in die Gruppe „Familie“ mit dem bisherigen Einladungscode übernommen.
+  **Offene Herausforderung:** „Wer spielt?“ – wer aus der Gruppe zuerst annimmt, spielt.
+  Der Administrator kann außerdem ein **vorläufiges Passwort** erzeugen (es gibt keine E-Mail) und Konten **sperren**.
+- **Rangliste:** Puzzle-Wertung, Serie, Woche, Elo, Online, Woodpecker (nur Zahlen, Anzeige abschaltbar,
   Anzeigename frei wählbar). Der **Administrator** (das zuerst angelegte Konto, oder per `ADMIN_NAMES`) hat unter
   *Einstellungen → Synchronisierung → Verwaltung & Einladen* einen Einladungslink mit QR-Code
   (`…/#/beitreten?code=…`, der Code ist dann schon eingetragen), kann den Code erneuern, selbst festlegen oder die

@@ -283,10 +283,28 @@ async function apiJson(path, { method = 'GET', body, timeout } = {}) {
 }
 export const getProfile = () => apiJson('/profile');
 export const saveProfile = (p) => apiJson('/profile', { method: 'POST', body: p });
-export const getLeaderboard = () => apiJson(`/leaderboard?today=${localDay()}&week=${weekStartDay()}`);
+export const getLeaderboard = (group) => apiJson(`/leaderboard?today=${localDay()}&week=${weekStartDay()}${group ? `&group=${group}` : ''}`);
 export const adminUsers = () => apiJson('/admin/users');
 export const adminDeleteUser = (id) => apiJson(`/admin/users/${id}`, { method: 'DELETE' });
 export const adminInvite = () => apiJson('/admin/invite');
+// ---------- Gruppen ----------
+export const getGroups = () => apiJson('/groups');
+export const createGroup = (name) => apiJson('/groups', { method: 'POST', body: { name } });
+export const joinGroup = (code) => apiJson('/groups/join', { method: 'POST', body: { code } });
+export const groupDetail = (id) => apiJson(`/groups/${id}`);
+export const updateGroup = (id, body) => apiJson(`/groups/${id}`, { method: 'POST', body });
+export const deleteGroup = (id) => apiJson(`/groups/${id}`, { method: 'DELETE' });
+export const leaveGroup = (id) => apiJson(`/groups/${id}/leave`, { method: 'POST' });
+export const setGroupAdmin = (id, uid, admin) => apiJson(`/groups/${id}/members/${uid}`, { method: 'POST', body: { admin } });
+export const removeGroupMember = (id, uid) => apiJson(`/groups/${id}/members/${uid}`, { method: 'DELETE' });
+export const adminResetPassword = (uid) => apiJson(`/admin/users/${uid}/password`, { method: 'POST' });
+export const adminBlock = (uid, blocked) => apiJson(`/admin/users/${uid}/block`, { method: 'POST', body: { blocked } });
+/** Eigenes Passwort ändern; danach sind alle anderen Geräte abgemeldet, dieses bekommt eine neue Anmeldung. */
+export async function changePassword(old, password) {
+  const r = await apiJson('/password', { method: 'POST', body: { old, password } });
+  if (r.token) saveState({ ...syncState(), token: r.token });
+  return r;
+}
 export const adminOperator = (text) => apiJson('/admin/operator', { method: 'POST', body: { text } });
 export const exportMyData = () => apiJson('/me/export');
 /** Konto auf dem Server endgültig löschen; auf diesem Gerät abmelden (lokale Daten bleiben). */
