@@ -135,30 +135,83 @@ export function clsSvg(cls) {
 }
 
 // ---------- Sounds (synthetisch, offline) ----------
-let ac = null;
-function tone(freq, dur, type = 'sine', vol = 0.15, delay = 0) {
-  if (!store.settings().sound) return;
+// Holzfiguren: kurzer Rauschimpuls durch einen Bandpass (Holzresonanz) plus tiefer „Körper“-Ton.
+// Erfolg: Glockenklang aus Grundton und Obertönen mit weichem Ausklingen – keine Piepstöne.
+let ac = null; let noiseBuf = null;
+function liveCtx() {
+  if (!store.settings().sound) return null;
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    const t0 = ac.currentTime + delay;
-    const o = ac.createOscillator();
-    const g = ac.createGain();
-    o.type = type; o.frequency.value = freq;
-    g.gain.setValueAtTime(vol, t0);
-    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-    o.connect(g).connect(ac.destination);
-    o.start(t0); o.stop(t0 + dur);
-  } catch { /* Audio nicht verfügbar */ }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  } catch { return null; }
+}
+function noiseOf(c) {
+  if (!noiseBuf || noiseBuf.sampleRate !== c.sampleRate) {
+    const len = Math.floor(c.sampleRate * 0.4);
+    noiseBuf = c.createBuffer(1, len, c.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = 0.6 * last + 0.4 * w; d[i] = last; } // leicht gedämpftes Rauschen
+  }
+  return noiseBuf;
+}
+function env(c, g, t, peak, attack, decay) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+}
+/** Holz auf Holz */
+function knock(c, out, t, { freq = 950, q = 1.4, vol = 0.55, decay = 0.07, body = 140, bodyVol = 0.32 } = {}) {
+  const src = c.createBufferSource(); src.buffer = noiseOf(c);
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = q;
+  const g = c.createGain(); env(c, g, t, vol, 0.0015, decay);
+  src.connect(bp).connect(g).connect(out); src.start(t); src.stop(t + decay + 0.03);
+  const o = c.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(body * 1.7, t); o.frequency.exponentialRampToValueAtTime(body, t + 0.025);
+  const og = c.createGain(); env(c, og, t, bodyVol, 0.002, decay * 1.2);
+  o.connect(og).connect(out); o.start(t); o.stop(t + decay * 1.2 + 0.03);
+}
+/** Glocke: Teiltöne mit leicht unharmonischen Verhältnissen, höhere klingen schneller aus */
+function bell(c, out, t, f, { vol = 0.14, dur = 1.1 } = {}) {
+  [[1, 1], [2, 0.42], [3.01, 0.2], [4.2, 0.1], [5.4, 0.05]].forEach(([r, a], i) => {
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f * r;
+    const g = c.createGain(); env(c, g, t, vol * a, 0.004, dur / (1 + i * 0.7));
+    o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.05);
+  });
+}
+/** weicher, tiefer Ton (für „nicht richtig“) */
+function soft(c, out, t, f, { vol = 0.1, dur = 0.22 } = {}) {
+  const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+  const g = c.createGain(); env(c, g, t, vol, 0.01, dur);
+  o.connect(lp).connect(g).connect(out); o.start(t); o.stop(t + dur + 0.05);
+}
+/** Klang-Bausteine: (Kontext, Ziel, Startzeit) – auch zum Vorhören/Rendern nutzbar */
+export const SOUNDS = {
+  move: (c, o, t) => knock(c, o, t),
+  capture: (c, o, t) => { knock(c, o, t, { freq: 1500, vol: 0.62, decay: 0.05, body: 200, bodyVol: 0.3 }); knock(c, o, t + 0.035, { freq: 800, vol: 0.5, decay: 0.09, body: 120, bodyVol: 0.38 }); },
+  check: (c, o, t) => { knock(c, o, t); bell(c, o, t + 0.02, 1175, { vol: 0.06, dur: 0.45 }); },
+  good: (c, o, t) => { bell(c, o, t, 1047, { vol: 0.13, dur: 1.2 }); bell(c, o, t + 0.11, 1568, { vol: 0.1, dur: 1.4 }); },
+  bad: (c, o, t) => { soft(c, o, t, 392); soft(c, o, t + 0.13, 311, { dur: 0.3 }); },
+  end: (c, o, t) => { bell(c, o, t, 523, { vol: 0.12, dur: 1.6 }); bell(c, o, t + 0.12, 659, { vol: 0.1, dur: 1.6 }); bell(c, o, t + 0.24, 784, { vol: 0.1, dur: 1.8 }); },
+  lowTime: (c, o, t) => { knock(c, o, t, { freq: 2600, vol: 0.4, decay: 0.03, body: 900, bodyVol: 0.08 }); knock(c, o, t + 0.16, { freq: 2600, vol: 0.4, decay: 0.03, body: 900, bodyVol: 0.08 }); },
+  notify: (c, o, t) => { bell(c, o, t, 988, { vol: 0.1, dur: 0.8 }); bell(c, o, t + 0.13, 1319, { vol: 0.09, dur: 1 }); },
+};
+function play(name) {
+  const c = liveCtx();
+  if (!c) return;
+  try { SOUNDS[name](c, c.destination, c.currentTime + 0.01); } catch { /* Audio nicht verfügbar */ }
 }
 export const sound = {
-  move: () => tone(420, 0.07, 'triangle', 0.2),
-  capture: () => { tone(260, 0.09, 'square', 0.08); tone(180, 0.1, 'triangle', 0.15, 0.03); },
-  check: () => { tone(660, 0.1, 'triangle', 0.15); tone(880, 0.12, 'triangle', 0.12, 0.08); },
-  good: () => { haptic([12, 40, 12]); tone(523, 0.1); tone(659, 0.1, 'sine', 0.15, 0.09); tone(784, 0.18, 'sine', 0.15, 0.18); },
-  bad: () => { haptic([40, 60, 40]); tone(300, 0.15, 'sawtooth', 0.06); tone(220, 0.25, 'sawtooth', 0.06, 0.12); },
-  end: () => { tone(392, 0.2); tone(523, 0.3, 'sine', 0.15, 0.18); },
-  lowTime: () => { haptic([30, 50, 30]); tone(880, 0.08, 'square', 0.07); tone(880, 0.08, 'square', 0.07, 0.15); },
-  notify: () => { haptic(20); tone(587, 0.12, 'triangle', 0.15); tone(784, 0.18, 'triangle', 0.15, 0.12); },
+  move: () => play('move'),
+  capture: () => play('capture'),
+  check: () => play('check'),
+  good: () => { haptic([12, 40, 12]); play('good'); },
+  bad: () => { haptic([40, 60, 40]); play('bad'); },
+  end: () => play('end'),
+  lowTime: () => { haptic([30, 50, 30]); play('lowTime'); },
+  notify: () => { haptic(20); play('notify'); },
 };
 export function playMoveSound(move) {
   if (!move) return;

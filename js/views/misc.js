@@ -1,5 +1,5 @@
 // Startseite, Trainings-Übersicht, Partienarchiv, Statistik, Einstellungen.
-import { h, modal, toast, fmtDate, CLS, CLS_ORDER, clsBadge, COLOR_NAME, icon, avatar, applyTheme } from '../ui.js';
+import { h, modal, toast, fmtDate, CLS, CLS_ORDER, clsBadge, COLOR_NAME, icon, avatar, applyTheme, sound } from '../ui.js';
 import { header, accuracyRing, accColor } from '../components.js';
 import { store, localDay } from '../storage.js';
 import { getBot } from '../bots.js';
@@ -429,6 +429,9 @@ export function renderSettings(root) {
       h('div', { class: 'section-title' }, 'Spiel'),
       h('section', { class: 'card' },
         row('Töne', check('sound')),
+        h('div', { class: 'sound-preview' }, h('span', { class: 'muted small' }, 'Anhören:'),
+          [['move', 'Zug'], ['capture', 'Schlagen'], ['check', 'Schach'], ['good', 'Gelöst'], ['bad', 'Falsch'], ['end', 'Partieende']].map(([k, l]) =>
+            h('button', { class: 'btn small ghost', onclick: () => { if (!store.settings().sound) toast('Töne sind ausgeschaltet'); sound[k](); } }, l))),
         row('Vibration', check('haptics'), 'Kurzes Feedback bei Zügen und Fehlern (Android)'),
         row('Automatisch zur Dame umwandeln', check('autoQueen', false)),
         row('Analysetiefe', select('analysisDepth', [[12, 'Schnell (12)'], [15, 'Normal (15)'], [18, 'Tief (18)'], [21, 'Sehr tief (21)']], true), 'Für die Partieanalyse. Tiefer = genauer, aber langsamer.')),

@@ -1090,3 +1090,4 @@ button.online-row { cursor: pointer; }
   .game-layout.fit-puzzle .board-row { max-width: clamp(240px, calc(100dvh - 56px - var(--tab-h) - 200px), 100%); margin: 0 auto; }
   .game-layout.fit-online .board-row { max-width: clamp(240px, calc(100dvh - 330px), 100%); margin: 0 auto; }
 }
+.sound-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 0 10px; }
