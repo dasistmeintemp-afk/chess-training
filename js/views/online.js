@@ -350,8 +350,8 @@ export function renderOnlineGame(root, id) {
     saveFinished(g);
     redraw();
     if (silent) return;
-    sound.end();
     const r = resultFor(g);
+    sound.end(r === 'won' ? 'win' : r === 'lost' ? 'loss' : 'draw');
     const d = g.rated && g.ratingChange ? g.ratingChange[g.you] : null;
     const v = await modal(r === 'draw' ? 'Remis' : r === 'won' ? 'Gewonnen!' : 'Verloren',
       `<p class="center muted">${reasonText(g)}</p>${d != null ? `<p class="center rating-change ${d >= 0 ? 'up' : 'down'}"><b>${d >= 0 ? '+' : ''}${d}</b> Online-Wertung</p>` : ''}<p class="center">Die Partie ist in „Meine Partien“ gespeichert. Besprich die wichtigsten Momente oder sieh dir die ganze Analyse an.</p>`,

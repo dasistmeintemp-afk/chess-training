@@ -23,3 +23,18 @@ test('erster Start: Willkommenskarte, verschwindet mit „Verstanden“', async 
   await expect(page.locator('.hero')).toBeVisible();
   await expect(page.locator('.welcome-card')).toHaveCount(0);
 });
+
+test('Klänge des Standard-Sets lassen sich laden und dekodieren', async ({ page }) => {
+  await page.goto('/#/settings');
+  const ok = await page.evaluate(async () => {
+    const c = new AudioContext();
+    const out = [];
+    for (const f of ['move', 'capture', 'check', 'castle', 'invalid', 'success', 'win', 'loss', 'lowtime']) {
+      const b = await c.decodeAudioData(await (await fetch(`sounds/mix/${f}.mp3`)).arrayBuffer());
+      out.push(b.duration > 0);
+    }
+    return out.every(Boolean);
+  });
+  expect(ok).toBe(true);
+  await page.getByRole('button', { name: 'Rochade' }).click(); // Vorhören ohne Fehler
+});

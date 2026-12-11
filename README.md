@@ -289,6 +289,7 @@ tools/            Puzzle-Generator und Datenprüfung (Node.js)
 - [chessground](https://github.com/lichess-org/chessground) – GPLv3 (Figuren „cburnett“: CC BY-SA 3.0 / GPLv2+)
 - [chess.js](https://github.com/jhlywa/chess.js) – BSD-2-Clause
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) – MIT
+- Klänge: [PyChess](https://github.com/pychess/pychess) – GPLv3; Lichess-Sets „piano“ und „sfx“ von [Enigmahack](https://github.com/Enigmahack) ([lila](https://github.com/lichess-org/lila)) – AGPLv3+ (Details: `sounds/README.md`)
 - Puzzle-Stellungen aus der [Lichess-Broadcast-Datenbank](https://database.lichess.org/#broadcasts) – CC0
 
 Dieses Projekt steht daher ebenfalls unter der **GPL-3.0-or-later**.

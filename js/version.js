@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.16.0';
+export const APP_VERSION = '2.17.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.17.0',
+    date: '2026-12-11',
+    items: [
+      'Neue Klänge: echte Figurenklänge beim Ziehen, Schlagen, Schach und Rochade, weiche Klaviertöne für gelöste Puzzles, Sieg und Niederlage',
+      'Einstellungen → Töne: Klang-Set wählen (Holzfiguren & Klavier, Lichess sfx, Synthetisch) und alle Klänge vorhören',
+    ],
+  },
   {
     version: '2.16.0',
     date: '2026-12-11',

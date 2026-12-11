@@ -10,6 +10,7 @@ COPY css /app/public/css
 COPY js /app/public/js
 COPY engine /app/public/engine
 COPY icons /app/public/icons
+COPY sounds /app/public/sounds
 COPY data/puzzles.json data/threats.json data/repertoire.json data/explorer.json data/master-games.json /app/public/data/
 # Starke Engine (optional in der App ladbar): offizielles Stockfish.js-Release, per SHA-256 geprüft
 RUN mkdir -p /app/public/engine-full && cd /app/public/engine-full \

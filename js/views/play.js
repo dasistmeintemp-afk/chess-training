@@ -648,7 +648,7 @@ export function renderGame(root) {
     store.saveGame({ ...game, opening: game.startFen === START_FEN ? detectOpening(game.sans) : 'Eigene Stellung' });
     store.clearCurrentGame();
     store.logActivity('game');
-    sound.end();
+    sound.end(draw ? 'draw' : won ? 'win' : 'loss');
     redraw();
     const v = await modal(draw ? 'Remis' : won ? 'Gewonnen!' : 'Verloren', `<p class="center muted">${reason}</p>${ratingHtml}<p class="center">Besprich die wichtigsten Momente – erst selbst den besseren Zug suchen, dann die Auflösung. Oder sieh dir die ganze Analyse an.</p>`,
       [{ label: 'Partie besprechen', value: 'guide', class: 'primary' }, { label: 'Analysieren', value: 'review' }, { label: 'Neue Partie', value: 'new' }, { label: 'Schließen', value: null }],

@@ -110,6 +110,7 @@ export const DEFAULT_SETTINGS = {
   animation: 250,
   appearance: 'dark',
   uiStyle: 'clean',
+  soundSet: 'mix',
   haptics: true,
   autoQueen: false,
   lastBot: 'b5',

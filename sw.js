@@ -1,10 +1,25 @@
 // Service Worker: speichert die komplette App inkl. Engine für die Offline-Nutzung.
-const VERSION = 'v2.16.0'; // gleich wie APP_VERSION in js/version.js
+const VERSION = 'v2.17.0'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
 const FULL_CACHE = 'engine-full-19'; // gleich wie in js/fullengine.js
 const ASSETS = [
   './',
   'index.html',
+  'sounds/lichess-sfx/capture.mp3',
+  'sounds/lichess-sfx/loss.mp3',
+  'sounds/lichess-sfx/lowtime.mp3',
+  'sounds/lichess-sfx/move.mp3',
+  'sounds/lichess-sfx/notify.mp3',
+  'sounds/lichess-sfx/win.mp3',
+  'sounds/mix/capture.mp3',
+  'sounds/mix/castle.mp3',
+  'sounds/mix/check.mp3',
+  'sounds/mix/invalid.mp3',
+  'sounds/mix/loss.mp3',
+  'sounds/mix/lowtime.mp3',
+  'sounds/mix/move.mp3',
+  'sounds/mix/success.mp3',
+  'sounds/mix/win.mp3',
   'manifest.webmanifest',
   'css/app.css',
   'css/chessground.base.css',

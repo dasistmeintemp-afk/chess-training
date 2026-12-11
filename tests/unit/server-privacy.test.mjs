@@ -31,6 +31,13 @@ test('kein Ausbruch aus dem App-Ordner (auch mit kodierten Schrägstrichen)', as
   assert.ok((await (await fetch(`${S.base}/js/app.js`)).text()).includes('import'));
 });
 
+test('Klänge werden ausgeliefert (audio/mpeg)', async () => {
+  const r = await fetch(`${S.base}/sounds/mix/move.mp3`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'audio/mpeg');
+  assert.ok((await r.arrayBuffer()).byteLength > 500);
+});
+
 test('Sicherheits-Header auf App und API', async () => {
   const r = await fetch(`${S.base}/`);
   const csp = r.headers.get('content-security-policy');

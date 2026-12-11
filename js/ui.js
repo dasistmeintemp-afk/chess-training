@@ -198,18 +198,54 @@ export const SOUNDS = {
   lowTime: (c, o, t) => { knock(c, o, t, { freq: 2600, vol: 0.4, decay: 0.03, body: 900, bodyVol: 0.08 }); knock(c, o, t + 0.16, { freq: 2600, vol: 0.4, decay: 0.03, body: 900, bodyVol: 0.08 }); },
   notify: (c, o, t) => { bell(c, o, t, 988, { vol: 0.1, dur: 0.8 }); bell(c, o, t + 0.13, 1319, { vol: 0.09, dur: 1 }); },
 };
+// ---------- Klang-Sets ----------
+// „mix“ (Standard): Figuren von PyChess, Erfolg/Partieende von Lichess „piano“; „lichess“: Lichess „sfx“;
+// „synth“: im Gerät erzeugt. Fehlt in einem Set ein Klang, wird der passende erzeugte Klang gespielt.
+const SOUND_SETS = {
+  mix: { move: 'mix/move', capture: 'mix/capture', check: 'mix/check', castle: 'mix/castle', bad: 'mix/invalid', good: 'mix/success', win: 'mix/win', loss: 'mix/loss', draw: 'mix/success', end: 'mix/success', lowTime: 'mix/lowtime', notify: 'mix/success' },
+  lichess: { move: 'lichess-sfx/move', capture: 'lichess-sfx/capture', check: 'lichess-sfx/move', castle: 'lichess-sfx/move', good: 'lichess-sfx/notify', win: 'lichess-sfx/win', loss: 'lichess-sfx/loss', draw: 'lichess-sfx/notify', end: 'lichess-sfx/notify', lowTime: 'lichess-sfx/lowtime', notify: 'lichess-sfx/notify' },
+  synth: {},
+};
+const SYNTH_FALLBACK = { castle: 'move', win: 'end', loss: 'end', draw: 'end' };
+const buffers = new Map(); // Datei -> AudioBuffer | Promise
+function loadBuffer(c, file) {
+  if (buffers.has(file)) return buffers.get(file);
+  const p = fetch(`sounds/${file}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+    .then((ab) => c.decodeAudioData(ab)).then((b) => { buffers.set(file, b); return b; })
+    .catch(() => { buffers.set(file, null); return null; });
+  buffers.set(file, p);
+  return p;
+}
+const soundSet = () => SOUND_SETS[store.settings().soundSet] || SOUND_SETS.mix;
+/** Klänge des gewählten Sets im Voraus laden (sonst wäre der erste Zug stumm) */
+export function preloadSounds() {
+  const c = liveCtx(); if (!c) return;
+  for (const f of new Set(Object.values(soundSet()))) loadBuffer(c, f);
+}
 function play(name) {
   const c = liveCtx();
   if (!c) return;
-  try { SOUNDS[name](c, c.destination, c.currentTime + 0.01); } catch { /* Audio nicht verfügbar */ }
+  const file = soundSet()[name];
+  const synth = () => { try { (SOUNDS[name] || SOUNDS[SYNTH_FALLBACK[name]] || SOUNDS.move)(c, c.destination, c.currentTime + 0.01); } catch { /* Audio nicht verfügbar */ } };
+  if (!file) return synth();
+  const b = buffers.get(file);
+  const start = (buf) => {
+    if (!buf) return synth();
+    try { const src = c.createBufferSource(); src.buffer = buf; src.connect(c.destination); src.start(); } catch { synth(); }
+  };
+  if (b instanceof AudioBuffer) start(b);
+  else if (b === null) synth();
+  else loadBuffer(c, file).then(start); // erstes Mal: kurz laden
 }
 export const sound = {
   move: () => play('move'),
   capture: () => play('capture'),
   check: () => play('check'),
+  castle: () => play('castle'),
   good: () => { haptic([12, 40, 12]); play('good'); },
   bad: () => { haptic([40, 60, 40]); play('bad'); },
-  end: () => play('end'),
+  /** Partieende; kind: 'win' | 'loss' | 'draw' (ohne Angabe: neutraler Klang) */
+  end: (kind) => play(kind || 'end'),
   lowTime: () => { haptic([30, 50, 30]); play('lowTime'); },
   notify: () => { haptic(20); play('notify'); },
 };
@@ -218,6 +254,7 @@ export function playMoveSound(move) {
   haptic(move.captured ? 14 : 8);
   if (move.san.includes('+') || move.san.includes('#')) sound.check();
   else if (move.captured) sound.capture();
+  else if (move.san.startsWith('O-O')) sound.castle();
   else sound.move();
 }
 

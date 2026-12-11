@@ -1,5 +1,5 @@
 // Startseite, Trainings-Übersicht, Partienarchiv, Statistik, Einstellungen.
-import { h, modal, toast, fmtDate, CLS, CLS_ORDER, clsBadge, COLOR_NAME, icon, avatar, applyTheme, sound } from '../ui.js';
+import { h, modal, toast, fmtDate, CLS, CLS_ORDER, clsBadge, COLOR_NAME, icon, avatar, applyTheme, sound, preloadSounds } from '../ui.js';
 import { header, accuracyRing, accColor } from '../components.js';
 import { store, localDay } from '../storage.js';
 import { getBot } from '../bots.js';
@@ -429,9 +429,10 @@ export function renderSettings(root) {
       h('div', { class: 'section-title' }, 'Spiel'),
       h('section', { class: 'card' },
         row('Töne', check('sound')),
+        row('Klänge', select('soundSet', [['mix', 'Holzfiguren & Klavier'], ['lichess', 'Lichess sfx'], ['synth', 'Synthetisch']], false, preloadSounds), 'Holzfiguren & Klavier: Figuren von PyChess, Erfolg und Partieende von Lichess'),
         h('div', { class: 'sound-preview' }, h('span', { class: 'muted small' }, 'Anhören:'),
-          [['move', 'Zug'], ['capture', 'Schlagen'], ['check', 'Schach'], ['good', 'Gelöst'], ['bad', 'Falsch'], ['end', 'Partieende']].map(([k, l]) =>
-            h('button', { class: 'btn small ghost', onclick: () => { if (!store.settings().sound) toast('Töne sind ausgeschaltet'); sound[k](); } }, l))),
+          [['move', 'Zug'], ['capture', 'Schlagen'], ['check', 'Schach'], ['castle', 'Rochade'], ['good', 'Gelöst'], ['bad', 'Falsch'], ['win', 'Sieg'], ['loss', 'Niederlage']].map(([k, l]) =>
+            h('button', { class: 'btn small ghost', onclick: () => { if (!store.settings().sound) toast('Töne sind ausgeschaltet'); if (k === 'win' || k === 'loss') sound.end(k); else sound[k](); } }, l))),
         row('Vibration', check('haptics'), 'Kurzes Feedback bei Zügen und Fehlern (Android)'),
         row('Automatisch zur Dame umwandeln', check('autoQueen', false)),
         row('Analysetiefe', select('analysisDepth', [[12, 'Schnell (12)'], [15, 'Normal (15)'], [18, 'Tief (18)'], [21, 'Sehr tief (21)']], true), 'Für die Partieanalyse. Tiefer = genauer, aber langsamer.')),
@@ -463,7 +464,7 @@ export function renderSettings(root) {
           }, icon('refresh', 16), 'Nach Updates suchen'))),
       h('section', { class: 'card small muted licenses' },
         h('h3', {}, 'Lizenzen & Dank'),
-        h('p', {}, 'Engine: Stockfish 19 (WebAssembly-Version von stockfish.js) – GPLv3. Brett: chessground von Lichess (GPLv3), Figuren „cburnett“ (CC BY-SA 3.0 / GPLv2+). Regeln: chess.js (BSD-2). QR-Codes: qrcode-generator (MIT).'),
+        h('p', {}, 'Engine: Stockfish 19 (WebAssembly-Version von stockfish.js) – GPLv3. Brett: chessground von Lichess (GPLv3), Figuren „cburnett“ (CC BY-SA 3.0 / GPLv2+). Regeln: chess.js (BSD-2). QR-Codes: qrcode-generator (MIT). Klänge: PyChess (GPLv3) und Lichess-Sets „piano“ und „sfx“ von Enigmahack (AGPLv3+).'),
         h('p', {}, 'Puzzles, Eröffnungs-Explorer und Beispielpartien stammen aus Turnierpartien der Lichess-Broadcast-Datenbank (database.lichess.org, CC0). Vielen Dank an Lichess, das diese Daten frei zur Verfügung stellt.'),
         h('p', {}, h('a', { href: '#/datenschutz' }, 'Datenschutz'), ' · Der Schachtrainer selbst steht unter der GPL-3.0-or-later. Die App funktioniert vollständig offline; online geht nur, was du einschaltest (Synchronisierung, Online-Partien).'))));
 }

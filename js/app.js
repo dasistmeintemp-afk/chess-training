@@ -22,7 +22,7 @@ import { renderExplorer, renderMasterGame } from './views/explorer.js';
 import { renderOnline, renderOnlineGame } from './views/online.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
-import { h, icon, applyTheme, toast } from './ui.js';
+import { h, icon, applyTheme, toast, preloadSounds } from './ui.js';
 import { initStorage, store } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
 import { setupSync } from './sync.js';
@@ -188,6 +188,8 @@ window.addEventListener('hashchange', route);
 render();
 // Engine früh im Hintergrund laden
 setTimeout(() => getEngine(), 300);
+// Klänge laden, sobald der Nutzer das erste Mal tippt (vorher erlaubt der Browser kein Audio)
+addEventListener('pointerdown', () => preloadSounds(), { once: true });
 
 setupUpdates();
 // Fortschritt mit dem eigenen Server abgleichen; bei neuen Daten die Ansicht auffrischen
