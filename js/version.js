@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.15.0';
+export const APP_VERSION = '2.15.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.15.1',
+    date: '2026-12-11',
+    items: [
+      'Dialoge passen auf jeden Bildschirm: der Inhalt scrollt, die Knöpfe bleiben immer erreichbar',
+      'Umschalter, die nichts zu wählen haben (z. B. nur eine Gruppe), werden wieder ausgeblendet',
+      'Listen und Einstellungen auf großen Bildschirmen angenehm schmal statt über die volle Breite',
+      'Keine leeren Kästen mehr (Endspiel-Training, Brettvision)',
+    ],
+  },
   {
     version: '2.15.0',
     date: '2026-12-11',

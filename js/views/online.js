@@ -51,7 +51,7 @@ const notLoggedIn = () => h('section', { class: 'card' },
 
 // ---------- Lobby ----------
 export function renderOnline(root) {
-  const main = h('main', { class: 'page online-page' });
+  const main = h('main', { class: 'page narrow online-page' });
   root.append(header('Online spielen', { back: '#/play' }), main);
   if (!syncState().token) { main.append(notLoggedIn()); return; }
   let players = null; let playersError = null; let groups = []; let groupFilter = null;
@@ -128,7 +128,7 @@ export function renderOnline(root) {
         h('div', { class: 'grow' }, h('b', {}, p.displayName, p.online ? h('span', { class: 'online-dot', title: 'online' }) : null),
           h('div', { class: 'muted small' }, `Wertung ${p.rating}${p.online ? ' · gerade online' : ''}`, recordText(p.record))),
         h('span', { class: 'btn small primary' }, 'Herausfordern')))
-        : [h('p', { class: 'muted small' }, groups.length ? 'Noch niemand sonst in deinen Gruppen. Einladen geht unter Einstellungen → Verwaltung (Gruppen-Admins).' : 'Du bist in keiner Gruppe. Tritt einer Gruppe mit einem Einladungscode bei (Einstellungen → Synchronisierung).')]));
+        : [h('p', { class: 'muted small' }, groups.length ? 'Noch niemand sonst in deinen Gruppen. Einladen: Einstellungen → Konto & Gruppen → Verwaltung (für Gruppen-Admins).' : 'Du bist in keiner Gruppe. Tritt einer Gruppe mit einem Einladungscode bei (Einstellungen → Synchronisierung).')]));
   };
 
   async function challengeDialog(p) {

@@ -65,11 +65,13 @@ export function showWhatsNew() {
   const seen = localStorage.getItem(KEY);
   safeSetItem(KEY, APP_VERSION);
   if (!seen || seen === APP_VERSION) return; // Erstinstallation oder nichts Neues
-  const fresh = CHANGELOG.filter((c) => cmp(c.version, seen) > 0);
-  if (!fresh.length) return;
+  const all = CHANGELOG.filter((c) => cmp(c.version, seen) > 0);
+  if (!all.length) return;
+  const fresh = all.slice(0, 4); // nach langer Pause nicht alles auf einmal
   setTimeout(() => modal(`Neu in Version ${APP_VERSION}`,
     h('div', {}, fresh.map((c) => h('div', {}, fresh.length > 1 ? h('div', { class: 'section-title', style: { margin: '8px 0 4px' } }, `Version ${c.version}`) : null,
-      h('ul', { class: 'whatsnew' }, c.items.map((i) => h('li', {}, i)))))),
+      h('ul', { class: 'whatsnew' }, c.items.map((i) => h('li', {}, i))))),
+      all.length > fresh.length ? h('p', { class: 'muted small' }, `… und ${all.length - fresh.length} ältere Versionen.`) : null),
     [{ label: 'Los geht’s', value: true, class: 'primary' }], { icon: 'sparkles', iconClass: 'g-green' }), 500);
 }
 

@@ -24,7 +24,7 @@ const BOARDS = {
 };
 
 export function renderLeaderboard(root) {
-  const main = h('main', { class: 'page' });
+  const main = h('main', { class: 'page narrow' });
   root.append(header('Rangliste', { back: '#/' }), main);
   if (!syncState().token) { main.append(notLoggedIn()); return; }
   let board = 'puzzles'; let rows = null; let error = null; let group = null; let groups = [];
@@ -90,7 +90,7 @@ function inviteBlock(g, onChange) {
 }
 
 export function renderAdmin(root) {
-  const main = h('main', { class: 'page' });
+  const main = h('main', { class: 'page narrow' });
   root.append(header('Verwaltung', { back: '#/settings' }), main);
   if (!syncState().token) { main.append(notLoggedIn()); return; }
   main.append(h('p', { class: 'muted' }, 'Lade …'));
@@ -210,7 +210,7 @@ export function renderJoin(root, query = '') {
 
 // ---------- Datenschutz ----------
 export function renderPrivacy(root) {
-  const main = h('main', { class: 'page privacy-page' });
+  const main = h('main', { class: 'page narrow privacy-page' });
   root.append(header('Datenschutz', { back: '#/settings' }), main);
   const opEl = h('p', {}, 'Diesen Server betreibt die Person, die dich eingeladen hat.');
   const server = String(syncState().server || (/^https?:$/.test(location.protocol) ? location.origin : ''));

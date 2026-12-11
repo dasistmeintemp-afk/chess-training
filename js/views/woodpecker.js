@@ -57,7 +57,7 @@ function startCycle(set) {
 }
 
 export function renderWoodpecker(root) {
-  const main = h('main', { class: 'page' });
+  const main = h('main', { class: 'page narrow' });
   root.append(header('Woodpecker', { back: '#/train' }), main);
   const draw = () => {
     const set = activeSet();

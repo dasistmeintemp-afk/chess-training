@@ -941,3 +941,14 @@ button.online-row { cursor: pointer; }
 .browse-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; margin: 6px 0; border-radius: var(--radius-sm); background: var(--accent-soft); }
 .browse-bar[hidden] { display: none; }
 .browse-bar > span { flex: 1; min-width: 140px; font-weight: 600; }
+
+/* „hidden“ gilt immer – auch für Elemente, deren Klasse ein display setzt (.seg, .list-item …) */
+[hidden] { display: none !important; }
+/* Listen- und Formularseiten auf großen Bildschirmen nicht über die ganze Breite ziehen */
+@media (min-width: 900px) { .page.narrow { max-width: 860px; } }
+/* leere Karten und Platzhalter nicht als leere Kästen zeigen */
+.card:empty, .vision-target:empty, .vision-opts:empty { display: none; }
+/* Dialoge nie höher als der Bildschirm: Inhalt scrollt, die Knöpfe bleiben sichtbar */
+.modal { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+.modal > .modal-body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+.modal > .modal-buttons, .modal > .result-ico, .modal > h2 { flex-shrink: 0; }

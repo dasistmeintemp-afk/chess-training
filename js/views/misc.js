@@ -222,7 +222,7 @@ export function renderGames(root) {
     }
   };
   draw();
-  root.append(header('Meine Partien', { back: '#/train' }), h('main', { class: 'page' }, filterEl, list));
+  root.append(header('Meine Partien', { back: '#/train' }), h('main', { class: 'page narrow' }, filterEl, list));
 }
 
 /** Einfaches Liniendiagramm (eine Reihe) mit Tooltip pro Punkt. */
@@ -419,7 +419,7 @@ export function renderSettings(root) {
   const select = (k, opts, num = false, after) => h('select', { class: 'select', onchange: (e) => { set(k, num ? +e.target.value : e.target.value); after?.(); } },
     opts.map(([v, l]) => h('option', { value: v, selected: s[k] === v }, l)));
   root.append(header('Einstellungen'),
-    h('main', { class: 'page' },
+    h('main', { class: 'page narrow settings-page' },
       h('div', { class: 'section-title' }, 'Darstellung'),
       h('section', { class: 'card' },
         row('Stil', select('uiStyle', [['classic', 'Klassisch'], ['modern', 'Modern']], false, applyTheme), 'Klassisch: kräftige grüne Buttons, warme Farben'),
@@ -651,7 +651,7 @@ function passwordBox(temp) {
 
 /** Konto & Gruppen: Gruppen, Profil, Passwort, eigene Daten, Konto löschen */
 export function renderAccount(root) {
-  const main = h('main', { class: 'page account-page' });
+  const main = h('main', { class: 'page narrow account-page' });
   root.append(header('Konto & Gruppen', { back: '#/settings' }), main);
   const s = syncState();
   if (!s.token) {
