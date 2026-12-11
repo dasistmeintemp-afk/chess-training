@@ -1,4 +1,4 @@
-// Online spielen gegen die Familie (eigener Server): Lobby mit Herausforderungen und Partie-Ansicht.
+// Online spielen gegen Familie & Freunde (eigener Server, Gruppen): Lobby mit Herausforderungen und Partie-Ansicht.
 // Fernschach (ein bis 14 Tage pro Zug) und Partien mit Uhr (Bullet bis Klassisch).
 import { Chess } from '../vendor/chess.js';
 import { Board } from '../board.js';
@@ -46,7 +46,7 @@ const recordText = (r) => {
 };
 const notLoggedIn = () => h('section', { class: 'card' },
   h('h3', {}, icon('globe', 18), 'Online spielen'),
-  h('p', { class: 'muted small' }, 'Online spielst du gegen alle, die ein Konto auf deinem Schachtrainer-Server haben – mit Uhr oder als Fernschach. Melde dich dafür unter Einstellungen → Synchronisierung an.'),
+  h('p', { class: 'muted small' }, 'Online spielst du gegen die Mitglieder deiner Gruppen auf deinem Schachtrainer-Server – mit Uhr oder als Fernschach. Melde dich dafür unter Einstellungen → Synchronisierung an.'),
   h('a', { class: 'btn primary', href: '#/settings' }, 'Zu den Einstellungen'));
 
 // ---------- Lobby ----------
@@ -176,7 +176,17 @@ export function renderOnlineGame(root, id) {
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, { orientation: 'w', onMove });
   const clockTop = h('div', { class: 'clock' }); const clockBottom = h('div', { class: 'clock' });
-  const moveList = new MoveList({ horizontal: true });
+  let oppDot = null;
+  let viewPly = null; // null = aktuelle Stellung, sonst angesehener Zug (Zurückblättern)
+  let lowWarned = false;
+  const moveList = new MoveList({ horizontal: true, onSelect: (i) => browse(i) });
+  const browseEl = h('div', { class: 'browse-bar', hidden: true });
+  /** Ältere Stellung ansehen (ohne die Partie zu verlassen); i = -1 Startstellung */
+  function browse(i) {
+    if (!g) return;
+    viewPly = i >= g.moves.length - 1 ? null : Math.max(-1, i);
+    redraw();
+  }
   const statusEl = h('div', { class: 'status' });
   const offerEl = h('div', { class: 'online-offer', hidden: true });
   const infoEl = h('div', { class: 'muted small online-info' });
@@ -187,7 +197,7 @@ export function renderOnlineGame(root, id) {
   const controls = h('div', { class: 'controls' });
   const moveStrip = h('div', { class: 'move-strip' }, moveList.el);
   const movesCard = h('div', { class: 'card moves-card' });
-  const boardCol = h('div', { class: 'board-col' }, moveStrip, topHost, h('div', { class: 'board-row' }, boardHost), bottomHost, offerEl, controls);
+  const boardCol = h('div', { class: 'board-col' }, moveStrip, topHost, h('div', { class: 'board-row' }, boardHost), browseEl, bottomHost, offerEl, controls);
   const sideCol = h('div', { class: 'side-col' }, h('div', { class: 'card' }, statusEl, infoEl), movesCard);
   const head = header('Online-Partie', { back: '#/online' });
   head.querySelector('h1').replaceWith(titleEl);
@@ -219,7 +229,8 @@ export function renderOnlineGame(root, id) {
     const live = g.tc.mode === 'live';
     topBar = playerBar(oppAvatar(opp.id ? opp.name : '?'), opp.id ? opp.name : 'Noch offen', opp.rating != null ? `(${opp.rating})` : '', live ? clockTop : null);
     bottomBar = playerBar(userAvatar(true), 'Du', `${COLOR_NAME[myColor()]} (${(myColor() === 'w' ? g.white : g.black).rating})`, live ? clockBottom : null);
-    topBar.querySelector('b')?.append(h('span', { class: 'online-dot' + (opp.online ? '' : ' off') }));
+    oppDot = h('span', { class: 'online-dot' + (opp.online ? '' : ' off'), title: opp.online ? 'online' : 'nicht online' });
+    if (opp.id) topBar.querySelector('b')?.append(oppDot);
     topHost.replaceChildren(topBar); bottomHost.replaceChildren(bottomBar);
     board.setOrientation(myColor());
     titleEl.textContent = opp.id ? `${tcLabel(g.tc).split(' · ')[0]} gegen ${opp.name}` : 'Offene Herausforderung';
@@ -235,21 +246,35 @@ export function renderOnlineGame(root, id) {
       el.classList.toggle('running', running(c));
       el.classList.toggle('low', t < 20000);
     }
+    // Warnton, wenn die eigene Uhr unter 10 Sekunden fällt
+    const mine = clockNow(bottom);
+    if (running(bottom) && mine < 10000 && !lowWarned) { lowWarned = true; sound.lowTime(); }
+    if (mine > 12000) lowWarned = false;
   }
 
   function redraw() {
     if (!g) return;
     const c = chessOf(g.moves);
-    const last = g.moves.length ? [g.moves.at(-1).slice(0, 2), g.moves.at(-1).slice(2, 4)] : null;
-    const canMove = g.status === 'active' && g.turn === g.you && !sending;
-    board.set(c, { lastMove: last, interactive: canMove ? g.you : null });
+    if (viewPly !== null && viewPly >= g.moves.length - 1) viewPly = null;
+    const shown = viewPly === null ? g.moves : g.moves.slice(0, viewPly + 1);
+    const sc = viewPly === null ? c : chessOf(shown);
+    const last = shown.length ? [shown.at(-1).slice(0, 2), shown.at(-1).slice(2, 4)] : null;
+    const canMove = g.status === 'active' && g.turn === g.you && !sending && viewPly === null;
+    board.set(sc, { lastMove: last, interactive: canMove ? g.you : null });
+    browseEl.hidden = viewPly === null;
+    if (viewPly !== null) {
+      browseEl.replaceChildren(h('span', {}, viewPly < 0 ? 'Startstellung' : `Du siehst Zug ${Math.floor(viewPly / 2) + 1}${viewPly % 2 ? '…' : '.'} ${g.sans[viewPly]}`),
+        h('button', { class: 'btn small', onclick: () => browse(viewPly - 1) }, icon('back', 16)),
+        h('button', { class: 'btn small', onclick: () => browse(viewPly + 1) }, icon('next', 16)),
+        h('button', { class: 'btn small primary', onclick: () => browse(Infinity) }, g.status === 'active' && g.turn === g.you ? 'Zurück – du bist am Zug' : 'Zur aktuellen Stellung'));
+    }
     // Vorzug: bei Partien mit Uhr schon während der Gegner überlegt den nächsten Zug eingeben
-    const premove = g.status === 'active' && g.tc.mode === 'live' && g.turn !== g.you;
+    const premove = g.status === 'active' && g.tc.mode === 'live' && g.turn !== g.you && viewPly === null;
     board.cg.set({ premovable: { enabled: premove } });
     if (premove) board.cg.set({ movable: { color: g.you === 'w' ? 'white' : 'black', dests: new Map() } });
     else if (g.status !== 'active') board.cg.cancelPremove();
-    moveList.render(g.sans.map((san) => ({ san })));
-    if (topBar) { renderCaptured(topBar.captured, c, oppColor()); renderCaptured(bottomBar.captured, c, myColor()); }
+    moveList.render(g.sans.map((san) => ({ san })), viewPly === null ? -1 : viewPly);
+    if (topBar) { renderCaptured(topBar.captured, sc, oppColor()); renderCaptured(bottomBar.captured, sc, myColor()); }
     updateClocks();
     const opp = opponentOf(g);
     let st;
@@ -329,11 +354,13 @@ export function renderOnlineGame(root, id) {
     const r = resultFor(g);
     const d = g.rated && g.ratingChange ? g.ratingChange[g.you] : null;
     const v = await modal(r === 'draw' ? 'Remis' : r === 'won' ? 'Gewonnen!' : 'Verloren',
-      `<p class="center muted">${reasonText(g)}</p>${d != null ? `<p class="center rating-change ${d >= 0 ? 'up' : 'down'}"><b>${d >= 0 ? '+' : ''}${d}</b> Online-Wertung</p>` : ''}<p class="center">Die Partie ist in „Meine Partien“ gespeichert. Lass sie analysieren: Du siehst jeden Fehler und den besseren Zug.</p>`,
-      [{ label: 'Analysieren', value: 'review', class: 'primary' }, { label: 'Revanche', value: 'rematch' }, { label: 'Zur Lobby', value: 'lobby' }, { label: 'Schließen', value: null }],
+      `<p class="center muted">${reasonText(g)}</p>${d != null ? `<p class="center rating-change ${d >= 0 ? 'up' : 'down'}"><b>${d >= 0 ? '+' : ''}${d}</b> Online-Wertung</p>` : ''}<p class="center">Die Partie ist in „Meine Partien“ gespeichert. Besprich die wichtigsten Momente oder sieh dir die ganze Analyse an.</p>`,
+      [{ label: 'Partie besprechen', value: 'guide', class: 'primary' }, { label: 'Analysieren', value: 'review' }, { label: 'Revanche', value: 'rematch' }, { label: 'Zur Lobby', value: 'lobby' }, { label: 'Schließen', value: null }],
       { icon: r === 'draw' ? 'handshake' : r === 'won' ? 'trophy' : 'flag', iconClass: r === 'draw' ? 'g-grey' : r === 'won' ? 'g-gold' : 'g-red' });
     if (destroyed) return;
-    if (v === 'review' && store.games().some((x) => x.id === localGameId(g.id))) location.hash = `#/review/${localGameId(g.id)}`;
+    const saved = store.games().some((x) => x.id === localGameId(g.id));
+    if (v === 'review' && saved) location.hash = `#/review/${localGameId(g.id)}`;
+    else if (v === 'guide' && saved) location.hash = `#/review/${localGameId(g.id)}?besprechen`;
     else if (v === 'rematch') rematch();
     else if (v === 'lobby') location.hash = '#/online';
   }
@@ -404,8 +431,22 @@ export function renderOnlineGame(root, id) {
   })();
   const ticker = setInterval(() => { if (g?.status === 'active') updateClocks(); }, 100);
   const corrTicker = setInterval(() => { if (g?.status === 'active' && g.tc.mode === 'corr' && !sending) redraw(); }, 60000);
+  // Pfeiltasten: in der Partie vor- und zurückblättern
+  document.onkeydown = (e) => {
+    if (!g || e.target.closest?.('input, textarea')) return;
+    const cur = viewPly ?? g.moves.length - 1;
+    if (e.key === 'ArrowLeft') browse(cur - 1);
+    else if (e.key === 'ArrowRight') browse(cur + 1);
+  };
+  // Online-Status des Gegners auffrischen (sonst nur bei neuen Zügen)
+  const presence = setInterval(() => {
+    if (!g || document.hidden || !['active', 'challenge'].includes(g.status)) return;
+    const opp = opponentOf(g);
+    if (!opp.id) return;
+    onlineApi.players().then((ps) => { const p = ps.find((x) => x.id === opp.id); if (p && oppDot) { oppDot.classList.toggle('off', !p.online); oppDot.title = p.online ? 'online' : 'nicht online'; } }).catch(() => {});
+  }, 30000);
   const offWatch = onOnlineChange(() => { if (g && !sending && g.rematch) redraw(); });
   const onVisible = () => { if (!document.hidden && !destroyed) load(null).catch(() => {}); };
   document.addEventListener('visibilitychange', onVisible);
-  return () => { destroyed = true; offWatch(); clearInterval(ticker); clearInterval(corrTicker); wide.onchange = null; document.removeEventListener('visibilitychange', onVisible); board.destroy(); };
+  return () => { destroyed = true; offWatch(); clearInterval(presence); document.onkeydown = null; clearInterval(ticker); clearInterval(corrTicker); wide.onchange = null; document.removeEventListener('visibilitychange', onVisible); board.destroy(); };
 }

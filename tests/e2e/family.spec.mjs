@@ -16,6 +16,7 @@ test('Einladen per Link, Beitreten, Rangliste und neuer Code', async ({ browser 
   await admin.locator('.sync-form input[type=password]').fill('geheim1234');
   await admin.locator('.sync-form input[placeholder="Einladungscode"]').fill(INVITE);
   await admin.locator('.sync-form button[type=submit]').click();
+  await admin.getByRole('link', { name: 'Konto & Gruppen' }).click();
   await expect(admin.locator('.profile-box')).toContainText('Verwaltung & Einladen');
   await admin.getByRole('link', { name: 'Verwaltung & Einladen' }).click();
   // Gruppe „Familie“ (andere Tests legen evtl. weitere Gruppen an – dann ist die Einladung eingeklappt)
@@ -68,6 +69,7 @@ test('Datenschutz: Seite ohne Anmeldung, Daten herunterladen und Konto löschen'
   await page.evaluate(([t, n]) => localStorage.setItem('sct.sync', JSON.stringify({ server: location.origin, token: t, name: n })), [token, name]);
   await page.goto('/#/settings');
   await expect(page.locator('.sync-card')).toContainText(`Angemeldet als ${name}`);
+  await page.getByRole('link', { name: 'Konto & Gruppen' }).click();
   const dl = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Meine Daten herunterladen' }).click();
   expect((await dl).suggestedFilename()).toMatch(/schachtrainer-meine-daten/);

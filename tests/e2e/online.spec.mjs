@@ -52,6 +52,11 @@ test('Herausforderung, Partie mit Uhr bis zum Matt, Analyse danach', async ({ re
   await playMove(anna, 'g2g4');
   await expect(ben.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 });
   await expect(ben.locator('.clock.running')).toHaveCount(1); // Uhr läuft ab dem ersten Zugpaar
+  // Zurückblättern: erste Stellung ansehen, dann zurück zur aktuellen
+  await ben.locator('.movelist .mv', { hasText: /^f3$/ }).first().click();
+  await expect(ben.locator('.browse-bar')).toContainText('Du siehst Zug 1. f3');
+  await ben.locator('.browse-bar button', { hasText: 'du bist am Zug' }).click();
+  await expect(ben.locator('.browse-bar')).toBeHidden();
   await playMove(ben, 'd8h4');
 
   await expect(ben.locator('.modal')).toContainText('Gewonnen!', { timeout: 10000 });
@@ -59,7 +64,7 @@ test('Herausforderung, Partie mit Uhr bis zum Matt, Analyse danach', async ({ re
   await expect(anna.locator('.modal')).toContainText('Schachmatt');
 
   // Partie ist lokal gespeichert und lässt sich analysieren
-  await ben.locator('.modal .btn.primary', { hasText: 'Analysieren' }).click();
+  await ben.locator('.modal .btn', { hasText: 'Analysieren' }).click();
   await expect(ben).toHaveURL(/#\/review\/online-[0-9a-f]{16}$/);
   await expect(ben.locator('main')).toContainText(`Anna-${suffix}`);
   await anna.locator('.modal button', { hasText: 'Schließen' }).click();

@@ -12,3 +12,14 @@ test('alle Bereiche laden ohne JavaScript-Fehler', async ({ page }) => {
     await page.waitForTimeout(250);
   }
 });
+
+test('erster Start: Willkommenskarte, verschwindet mit „Verstanden“', async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage(); // ohne „Was ist neu“-Unterdrückung = wirklich erster Start
+  await page.goto('/');
+  await expect(page.locator('.welcome-card')).toContainText('Willkommen im Schachtrainer');
+  await page.getByRole('button', { name: 'Verstanden' }).click();
+  await expect(page.locator('.welcome-card')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.hero')).toBeVisible();
+  await expect(page.locator('.welcome-card')).toHaveCount(0);
+});

@@ -11,7 +11,11 @@ import { getBot } from '../bots.js';
 import { addMistakesFromGame } from './mistakes.js';
 import { playFromPosition } from './play.js';
 
-export function renderReview(root, id) {
+export function renderReview(root, idParam) {
+  // „…?besprechen“: nach der Analyse gleich die geführte Besprechung starten
+  const autoGuide = /\?besprechen$/.test(idParam);
+  const id = idParam.replace(/\?.*$/, '');
+  let guideOffered = false;
   const stored = store.game(id);
   // Kopie mit entpackter Analyse (FENs, Erklärungen werden neu erzeugt)
   const game = stored && { ...stored, analysis: stored.analysis ? unpackAnalysis(stored.analysis, stored.startFen, stored.moves) : null };
@@ -397,6 +401,7 @@ export function renderReview(root, id) {
 
     render();
     mountBanner();
+    if (autoGuide && !guideOffered) { guideOffered = true; setTimeout(() => { if (!destroyed) startGuide(); }, 300); }
   }
 
   function insightsCard(A) {

@@ -106,7 +106,7 @@ export function renderSetup(root) {
       (() => {
         const n = onlinePending();
         return h('a', { class: 'list-item online-cta' + (n ? ' attention' : ''), href: '#/online', style: { marginBottom: '12px' } }, h('div', { class: 'lead g-blue' }, icon('globe', 20)),
-          h('div', { class: 'grow' }, h('b', {}, 'Online gegen die Familie'), h('div', { class: 'muted small' }, n ? `${n} ${n === 1 ? 'Partie wartet' : 'Partien warten'} auf dich` : 'Mit Uhr (Bullet bis Klassisch) oder Fernschach – danach lokal analysieren')),
+          h('div', { class: 'grow' }, h('b', {}, 'Online gegen Familie & Freunde'), h('div', { class: 'muted small' }, n ? `${n} ${n === 1 ? 'Partie wartet' : 'Partien warten'} auf dich` : 'Mit Uhr (Bullet bis Klassisch) oder Fernschach – danach lokal analysieren')),
           n ? h('span', { class: 'chip g-red' }, n) : null, icon('next', 20, 'chev'));
       })(),
       h('div', { class: 'setup-left' },
@@ -650,10 +650,11 @@ export function renderGame(root) {
     store.logActivity('game');
     sound.end();
     redraw();
-    const v = await modal(draw ? 'Remis' : won ? 'Gewonnen!' : 'Verloren', `<p class="center muted">${reason}</p>${ratingHtml}<p class="center">Lass die Partie analysieren: Du siehst jeden Fehler, den besseren Zug und warum er besser ist.</p>`,
-      [{ label: 'Analysieren', value: 'review', class: 'primary' }, { label: 'Neue Partie', value: 'new' }, { label: 'Schließen', value: null }],
+    const v = await modal(draw ? 'Remis' : won ? 'Gewonnen!' : 'Verloren', `<p class="center muted">${reason}</p>${ratingHtml}<p class="center">Besprich die wichtigsten Momente – erst selbst den besseren Zug suchen, dann die Auflösung. Oder sieh dir die ganze Analyse an.</p>`,
+      [{ label: 'Partie besprechen', value: 'guide', class: 'primary' }, { label: 'Analysieren', value: 'review' }, { label: 'Neue Partie', value: 'new' }, { label: 'Schließen', value: null }],
       { icon: draw ? 'handshake' : won ? 'trophy' : 'flag', iconClass: draw ? 'g-grey' : won ? 'g-gold' : 'g-red' });
     if (v === 'review') location.hash = `#/review/${game.id}`;
+    else if (v === 'guide') location.hash = `#/review/${game.id}?besprechen`;
     else if (v === 'new') location.hash = '#/play';
   }
 

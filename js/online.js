@@ -3,7 +3,7 @@
 import { onlineApi, syncState } from './sync.js';
 import { store, readJSON } from './storage.js';
 import { detectOpening } from './openings.js';
-import { toast } from './ui.js';
+import { toast, sound } from './ui.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let state = { v: null, games: [], error: null, loaded: false };
@@ -67,6 +67,7 @@ function announce(prev, next) {
     const o = old.get(g.id);
     const opp = opponentOf(g).name;
     if (here === `online/${g.id}`) continue; // die Partie ist gerade offen
+    if (!o && g.status === 'challenge' && !g.mine) sound.notify();
     if (!o && g.status === 'challenge' && !g.mine && !g.you) toast(`${opp} sucht einen Gegner${g.openGroup ? ` (${g.openGroup})` : ''}`, 4000);
     else if (!o && g.status === 'challenge' && !g.mine) toast(`${opp} fordert dich heraus`, 4000);
     else if (o?.status === 'challenge' && g.status === 'active' && g.mine) toast(`${opp} hat deine Herausforderung angenommen`, 4000);

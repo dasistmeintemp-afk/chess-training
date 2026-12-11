@@ -1,8 +1,20 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.14.0';
+export const APP_VERSION = '2.15.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.15.0',
+    date: '2026-12-11',
+    items: [
+      'Nach jeder Partie direkt „Partie besprechen“ – die Besprechung startet nach der Analyse von selbst',
+      'Online-Partie: frühere Stellungen ansehen (auf einen Zug tippen oder Pfeiltasten), Warnton unter 10 Sekunden, Ton bei neuer Herausforderung, Online-Status des Gegners wird laufend aufgefrischt',
+      'Neue Seite „Konto & Gruppen“ (Einstellungen → Synchronisierung): Gruppen, Profil, Passwort, eigene Daten',
+      'Willkommenskarte beim ersten Start',
+      'Puzzles bis Wertung 2500 – schwerere Aufgaben für starke Spieler',
+      'Texte passen jetzt zu Gruppen (Familie & Freunde)',
+    ],
+  },
   {
     version: '2.14.0',
     date: '2026-12-11',

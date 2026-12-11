@@ -157,6 +157,8 @@ export const sound = {
   good: () => { haptic([12, 40, 12]); tone(523, 0.1); tone(659, 0.1, 'sine', 0.15, 0.09); tone(784, 0.18, 'sine', 0.15, 0.18); },
   bad: () => { haptic([40, 60, 40]); tone(300, 0.15, 'sawtooth', 0.06); tone(220, 0.25, 'sawtooth', 0.06, 0.12); },
   end: () => { tone(392, 0.2); tone(523, 0.3, 'sine', 0.15, 0.18); },
+  lowTime: () => { haptic([30, 50, 30]); tone(880, 0.08, 'square', 0.07); tone(880, 0.08, 'square', 0.07, 0.15); },
+  notify: () => { haptic(20); tone(587, 0.12, 'triangle', 0.15); tone(784, 0.18, 'triangle', 0.15, 0.12); },
 };
 export function playMoveSound(move) {
   if (!move) return;

@@ -104,6 +104,7 @@ export function renderHome(root) {
       h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 22))),
     h('main', { class: 'page home-page' },
       h('div', { class: 'home-main' },
+      welcomeCard(),
       hero,
       dailyPlan(),
       h('div', { class: 'section-title' }, 'Trainieren'),
@@ -111,7 +112,7 @@ export function renderHome(root) {
         tile(nextLesson() ? `#/lesson/${nextLesson().id}` : '#/lessons', 'cap', 'g-teal', 'Lektionen', nextLesson() ? `Weiter: ${nextLesson().title}` : 'Alle Lektionen geschafft'),
         tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Dein Weg in vier Stufen'),
         tile('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer, 250–3200 Elo, mit Coach'),
-        tile('#/online', 'globe', 'g-blue', 'Online spielen', 'Gegen die Familie – mit Uhr oder Fernschach', onlinePending() ? `${onlinePending()}` : null),
+        tile('#/online', 'globe', 'g-blue', 'Online spielen', 'Gegen Familie & Freunde – mit Uhr oder Fernschach', onlinePending() ? `${onlinePending()}` : null),
         tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Taktik mit eigener Wertung'),
         tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', 'Deine eigenen Fehler üben', due ? `${due}` : null),
         tile('#/threats', 'alert', 'g-orange', 'Was droht?', 'Drohungen erkennen und abwehren'),
@@ -140,6 +141,24 @@ export function renderHome(root) {
       h('p', { class: 'muted small center offline-note', style: { marginTop: '18px' } }, 'Läuft komplett offline · Stockfish 19 im Gerät'))));
 }
 
+/** Willkommenskarte beim ersten Start: die wichtigsten Bereiche in vier Sätzen */
+function welcomeCard() {
+  if (localStorage.getItem('schachtrainer.welcome') !== '1') return null;
+  const loggedIn = !!syncState().token;
+  const item = (href, ic, grad, title, text) => h('a', { class: 'welcome-item', href }, h('div', { class: `lead ${grad}` }, icon(ic, 18)), h('div', {}, h('b', {}, title), h('div', { class: 'muted small' }, text)));
+  const card = h('section', { class: 'card welcome-card' },
+    h('h2', {}, 'Willkommen im Schachtrainer!'),
+    h('p', { class: 'muted' }, 'Alles läuft auf deinem Gerät, auch offline. So findest du dich zurecht:'),
+    h('div', { class: 'welcome-grid' },
+      item('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer (250–3200 Elo) mit Coach, der jeden Zug erklärt – oder online gegen deine Gruppe.'),
+      item('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Taktik aus echten Turnierpartien mit eigener Wertung.'),
+      item('#/train', 'dumbbell', 'g-orange', 'Training', 'Lektionen, Eröffnungen, Endspiele und deine eigenen Fehler zum Üben.'),
+      item('#/games', 'flask', 'g-teal', 'Analyse', 'Nach jeder Partie: Fehler sehen und die wichtigsten Momente besprechen.'),
+      loggedIn ? item('#/konto', 'user', 'g-purple', 'Konto & Gruppen', 'Dein Fortschritt wird gesichert und mit deinen anderen Geräten abgeglichen.') : null),
+    h('div', { class: 'row-btns' }, h('button', { class: 'btn primary', onclick: () => { localStorage.removeItem('schachtrainer.welcome'); card.remove(); } }, 'Verstanden')));
+  return card;
+}
+
 export function renderTraining(root) {
   const due = dueMistakes().length;
   const total = store.mistakes().length;
@@ -156,7 +175,7 @@ export function renderTraining(root) {
         tile('#/vision', 'eye', 'g-purple', 'Brettvision', 'Koordinaten blind finden'),
         tile('#/openings', 'book', 'g-orange', 'Eröffnungen', dueOpenings().length ? `${dueOpenings().length} Linie(n) wiederholen` : '18 Linien, jeder Zug erklärt', dueOpenings().length ? `${dueOpenings().length}` : null),
         tile('#/woodpecker', 'zap', 'g-gold', 'Woodpecker', 'Fester Puzzle-Satz, jedes Mal schneller'),
-        tile('#/rangliste', 'trophy', 'g-gold', 'Rangliste', 'Vergleich mit deiner Familie'),
+        tile('#/rangliste', 'trophy', 'g-gold', 'Rangliste', 'Vergleich in deinen Gruppen'),
         tile('#/explorer', 'search', 'g-blue', 'Eröffnungs-Explorer', 'Was die Meister spielen – 70.000 Partien'),
         tile('#/traps', 'alert', 'g-red', 'Fallen-Kurs', 'Eröffnungsfallen stellen und erkennen'),
         tile('#/endgames', 'crown', 'g-purple', 'Endspiele', '14 Lehrstellungen'),
@@ -493,27 +512,17 @@ function syncCard() {
           h('div', { class: 'grow' }, h('b', {}, `Angemeldet als ${s.name}`), h('div', { class: 'muted small sync-server' }, s.server))),
         status,
         h('p', { class: 'muted small' }, 'Partien, Puzzles, Lektionen und dein ganzer Fortschritt werden automatisch abgeglichen (beim Start, alle paar Minuten und beim Verlassen). Einstellungen wie Farben bleiben pro Gerät.'),
-        profileBox(),
+        (() => { // vorläufiges Passwort? deutlich darauf hinweisen
+          const warn = h('div');
+          getProfile().then((p) => { if (p.mustChangePassword) warn.replaceChildren(h('a', { class: 'pw-warning', href: '#/konto' }, icon('alert', 16), ' Vorläufiges Passwort – bitte unter „Konto & Gruppen“ ein eigenes festlegen.')); }).catch(() => {});
+          return warn;
+        })(),
         h('div', { class: 'row-btns' }, btnSync,
+          h('a', { class: 'btn small', href: '#/konto' }, icon('user', 16), 'Konto & Gruppen'),
           h('button', { class: 'btn small', onclick: async () => {
             if (!(await modal('Abmelden?', 'Die Daten auf diesem Gerät bleiben erhalten. Auf dem Server bleibt dein Stand gespeichert.', [{ label: 'Abbrechen', value: false }, { label: 'Abmelden', value: true, class: 'danger' }]))) return;
             await logout(); draw();
-          } }, 'Abmelden')),
-        h('div', { class: 'section-title', style: 'margin:14px 0 6px' }, 'Deine Daten'),
-        h('p', { class: 'muted small' }, 'Was auf dem Server gespeichert ist und wer es sieht: ', h('a', { href: '#/datenschutz' }, 'Datenschutz')),
-        h('div', { class: 'row-btns' },
-          h('button', { class: 'btn small', onclick: async () => {
-            try { saveTextFile(`schachtrainer-meine-daten-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportMyData(), null, 1)); } catch (e) { toast(e.message); }
-          } }, icon('download', 16), 'Meine Daten herunterladen'),
-          h('button', { class: 'btn small danger', onclick: async () => {
-            const pw = h('input', { class: 'select', type: 'password', placeholder: 'Passwort zur Bestätigung', autocomplete: 'current-password' });
-            const ok = await modal('Konto löschen?', h('div', {},
-              h('p', {}, 'Dein Konto und dein gespeicherter Fortschritt werden vom Server ', h('b', {}, 'endgültig gelöscht'), '. Laufende Online-Partien werden abgebrochen, in den Partien der anderen erscheinst du als „Gelöschtes Konto“.'),
-              h('p', { class: 'muted small' }, 'Auf diesem Gerät bleiben deine Daten erhalten (sie verschwinden erst, wenn du die App deinstallierst oder die Website-Daten im Browser löschst).'), pw),
-            [{ label: 'Abbrechen', value: false }, { label: 'Endgültig löschen', value: true, class: 'danger' }]);
-            if (!ok) return;
-            try { await deleteAccount(pw.value); toast('Dein Konto wurde gelöscht.'); draw(); } catch (e) { toast(e.message); }
-          } }, icon('trash', 16), 'Konto löschen')));
+          } }, 'Abmelden')));
       return;
     }
     let mode = 'login';
@@ -596,7 +605,7 @@ function engineCard() {
 }
 
 
-/** Profil für die Familie: Anzeigename, Sichtbarkeit in der Rangliste, Verwaltung (Administrator). */
+/** Profil: Gruppen, Anzeigename, Sichtbarkeit in der Rangliste, Verwaltung (Administrator). */
 function profileBox() {
   const box = h('div', { class: 'profile-box' }, h('div', { class: 'muted small' }, 'Profil wird geladen …'));
   getProfile().then((p) => {
@@ -638,4 +647,33 @@ function passwordBox(temp) {
     e.preventDefault();
     try { await changePassword(old.value, neu.value); toast('Passwort geändert – andere Geräte sind abgemeldet.'); location.reload(); } catch (err) { toast(err.message); }
   } }, old, neu, h('button', { class: 'btn small primary', type: 'submit' }, 'Passwort speichern'));
+}
+
+/** Konto & Gruppen: Gruppen, Profil, Passwort, eigene Daten, Konto löschen */
+export function renderAccount(root) {
+  const main = h('main', { class: 'page account-page' });
+  root.append(header('Konto & Gruppen', { back: '#/settings' }), main);
+  const s = syncState();
+  if (!s.token) {
+    main.append(h('section', { class: 'card' }, h('p', {}, 'Du bist nicht angemeldet. Melde dich unter Einstellungen → Synchronisierung an oder lege ein Konto an.'), h('a', { class: 'btn primary', href: '#/settings' }, 'Zu den Einstellungen')));
+    return;
+  }
+  main.append(h('section', { class: 'card' }, h('div', { class: 'sync-head' }, h('div', { class: 'lead g-green' }, icon('user', 18)),
+    h('div', { class: 'grow' }, h('b', {}, s.name), h('div', { class: 'muted small sync-server' }, s.server))), profileBox()),
+  h('section', { class: 'card' },
+    h('div', { class: 'section-title', style: 'margin:14px 0 6px' }, 'Deine Daten'),
+        h('p', { class: 'muted small' }, 'Was auf dem Server gespeichert ist und wer es sieht: ', h('a', { href: '#/datenschutz' }, 'Datenschutz')),
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small', onclick: async () => {
+            try { saveTextFile(`schachtrainer-meine-daten-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportMyData(), null, 1)); } catch (e) { toast(e.message); }
+          } }, icon('download', 16), 'Meine Daten herunterladen'),
+          h('button', { class: 'btn small danger', onclick: async () => {
+            const pw = h('input', { class: 'select', type: 'password', placeholder: 'Passwort zur Bestätigung', autocomplete: 'current-password' });
+            const ok = await modal('Konto löschen?', h('div', {},
+              h('p', {}, 'Dein Konto und dein gespeicherter Fortschritt werden vom Server ', h('b', {}, 'endgültig gelöscht'), '. Laufende Online-Partien werden abgebrochen, in den Partien der anderen erscheinst du als „Gelöschtes Konto“.'),
+              h('p', { class: 'muted small' }, 'Auf diesem Gerät bleiben deine Daten erhalten (sie verschwinden erst, wenn du die App deinstallierst oder die Website-Daten im Browser löschst).'), pw),
+            [{ label: 'Abbrechen', value: false }, { label: 'Endgültig löschen', value: true, class: 'danger' }]);
+            if (!ok) return;
+            try { await deleteAccount(pw.value); toast('Dein Konto wurde gelöscht.'); location.hash = '#/settings'; } catch (e) { toast(e.message); }
+          } }, icon('trash', 16), 'Konto löschen'))));
 }

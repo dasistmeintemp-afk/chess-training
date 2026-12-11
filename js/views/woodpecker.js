@@ -36,7 +36,7 @@ async function createSet(size, level) {
   let pool = [];
   // Bereich notfalls erweitern, bis genug Puzzles da sind
   for (let widen = 0; widen <= 600 && pool.length < size; widen += 100) {
-    const min = Math.max(400, rating + lo - widen); const max = Math.min(2200, rating + hi + widen);
+    const min = Math.max(400, rating + lo - widen); const max = Math.min(2700, rating + hi + widen);
     pool = all.filter((p) => p.rating >= min && p.rating <= max);
   }
   const ids = pool.map((p) => [Math.random(), p.id]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);

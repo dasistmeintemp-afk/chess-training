@@ -1,4 +1,4 @@
-// Bewertet die Schwierigkeit aller Puzzles neu und verteilt die Wertungen auf 500–2000.
+// Bewertet die Schwierigkeit aller Puzzles neu und verteilt die Wertungen auf 500–2500.
 //
 //   node tools/rate-puzzles.mjs            (liest/schreibt data/puzzles.json)
 //
@@ -67,11 +67,11 @@ for (const p of puzzles) {
   if (++n % 25 === 0) console.log(`${n}/${puzzles.length} bewertet`);
 }
 
-// Nach Rang auf 500–2000 verteilen (leicht nach unten gewichtet: mehr leichte als sehr schwere)
+// Nach Rang auf 500–2500 verteilen (leicht nach unten gewichtet: mehr leichte als sehr schwere)
 const sorted = puzzles.slice().sort((a, b) => a.raw - b.raw);
 sorted.forEach((p, i) => {
   const q = sorted.length > 1 ? i / (sorted.length - 1) : 0.5;
-  p.rating = Math.round((500 + 1500 * Math.pow(q, 1.15)) / 10) * 10;
+  p.rating = Math.round((500 + 2000 * Math.pow(q, 1.15)) / 10) * 10;
   delete p.raw;
 });
 puzzles.sort((a, b) => a.rating - b.rating); // IDs bleiben stabil

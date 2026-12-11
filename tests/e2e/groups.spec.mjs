@@ -58,7 +58,7 @@ test('Gruppe anlegen, per Link beitreten, nur die eigene Gruppe sehen, offene He
   await expect(friend.locator('a.online-row', { hasText: 'Admin-Gruppen' })).toBeVisible({ timeout: 15000 });
 
   // Einstellungen des Freundes: Gruppe in der Liste
-  await friend.goto('/#/settings');
+  await friend.goto('/#/konto');
   await expect(friend.locator('.group-list')).toContainText(`Freunde-${sfx}`);
   expect(admin.errors).toEqual([]);
 });

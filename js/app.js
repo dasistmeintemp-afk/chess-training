@@ -1,5 +1,5 @@
 // Einstieg: Hash-Router mit Seitenübergängen, Tab-Leiste, Service Worker.
-import { renderHome, renderGames, renderStats, renderSettings, renderTraining } from './views/misc.js';
+import { renderHome, renderGames, renderStats, renderSettings, renderTraining, renderAccount } from './views/misc.js';
 import { renderSetup, renderGame, shownGame } from './views/play.js';
 import { renderReview } from './views/review.js';
 import { renderPuzzles } from './views/puzzles.js';
@@ -73,6 +73,7 @@ const routes = [
   [/^games$/, renderGames, 'train', true],
   [/^stats$/, renderStats, 'stats', true],
   [/^settings$/, renderSettings, 'home', true],
+  [/^konto$/, renderAccount, 'home', true],
 ];
 
 const TABS = [
@@ -174,6 +175,8 @@ addEventListener('storage-full', () => reportError('Der Speicher ist voll – al
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 await initStorage();
+// Erster Start auf diesem Gerät: Willkommenskarte auf der Startseite zeigen (bis „Verstanden“)
+if (!localStorage.getItem('sct.seenVersion')) localStorage.setItem('schachtrainer.welcome', '1');
 await initFullEngine(); // starke Engine vorhanden? (vor dem ersten getEngine('analysis'))
 window.addEventListener('hashchange', route);
 render();

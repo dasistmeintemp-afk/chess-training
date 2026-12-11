@@ -1,4 +1,4 @@
-// Familie: Rangliste, Verwaltung (Einladung, Konten) und Beitritt per Einladungslink.
+// Gruppen: Rangliste, Verwaltung (Gruppen, Einladung, Konten), Beitritt per Einladungslink, Datenschutz.
 import { h, icon, toast, modal, fmtDate } from '../ui.js';
 import { header } from '../components.js';
 import qrcode from '../vendor/qrcode.js';
@@ -10,7 +10,7 @@ import {
 const fmtDur = (ms) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = s % 60; return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
 const notLoggedIn = () => h('section', { class: 'card' },
   h('h3', {}, icon('user', 18), 'Nicht angemeldet'),
-  h('p', { class: 'muted small' }, 'Die Rangliste vergleicht alle, die auf deinem Schachtrainer-Server ein Konto haben. Melde dich dafür unter Einstellungen → Synchronisierung an.'),
+  h('p', { class: 'muted small' }, 'Die Rangliste vergleicht dich mit den Mitgliedern deiner Gruppen auf deinem Schachtrainer-Server. Melde dich dafür unter Einstellungen → Synchronisierung an.'),
   h('a', { class: 'btn primary', href: '#/settings' }, 'Zu den Einstellungen'));
 
 // ---------- Rangliste ----------
@@ -39,7 +39,7 @@ export function renderLeaderboard(root) {
   const draw = () => {
     if (error) { list.replaceChildren(h('p', { class: 'muted' }, error)); return; }
     if (!rows) { list.replaceChildren(h('p', { class: 'muted' }, 'Lade …')); return; }
-    if (!rows.length) { list.replaceChildren(h('p', { class: 'muted small' }, 'Noch niemand in der Rangliste. Sobald sich Familienmitglieder synchronisieren, erscheinen sie hier.')); return; }
+    if (!rows.length) { list.replaceChildren(h('p', { class: 'muted small' }, 'Noch niemand in der Rangliste. Sobald sich Mitglieder deiner Gruppen synchronisieren, erscheinen sie hier.')); return; }
     const b = BOARDS[board];
     const sorted = rows.slice().sort((x, y) => b.value(y) - b.value(x));
     list.replaceChildren(...sorted.map((r, i) => h('div', { class: 'list-item rank-row' + (r.me ? ' me' : '') },
