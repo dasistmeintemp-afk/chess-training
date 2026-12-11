@@ -69,7 +69,7 @@ export function userAvatar(small = false) {
 export function applyTheme() {
   const pref = store.settings().appearance || 'dark';
   const dark = pref === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : pref === 'dark';
-  const style = store.settings().uiStyle || 'classic';
+  const style = store.settings().uiStyle || 'clean';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.documentElement.dataset.style = style;
   const bar = style === 'classic' ? (dark ? '#262421' : '#ffffff') : (dark ? '#15171a' : '#f3f4f6');

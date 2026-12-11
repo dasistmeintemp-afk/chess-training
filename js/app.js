@@ -172,6 +172,12 @@ addEventListener('unhandledrejection', (e) => {
 addEventListener('engine-problem', (e) => reportError(e.detail));
 addEventListener('storage-full', () => reportError('Der Speicher ist voll – alte Partien löschen (Meine Partien) oder ein Backup exportieren.'));
 
+// Einmalig: neuer Standard-Stil „Schlicht“ (wer will, stellt in den Einstellungen zurück)
+if (!localStorage.getItem('schachtrainer.style2')) {
+  const st = store.settings();
+  if (st.uiStyle === 'classic') store.saveSettings({ ...st, uiStyle: 'clean' });
+  localStorage.setItem('schachtrainer.style2', '1');
+}
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 await initStorage();

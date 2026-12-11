@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.15.1';
+export const APP_VERSION = '2.16.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.16.0',
+    date: '2026-12-11',
+    items: [
+      'Neues, schlichtes Design: ruhige Grautöne, eine Akzentfarbe, flache Knöpfe und Karten, dezent getönte Symbole',
+      'Aufgeräumte Startseite: die sechs wichtigsten Bereiche, alles Weitere im Training',
+      'Der bisherige Stil bleibt wählbar: Einstellungen → Darstellung → Stil „Klassisch“',
+      'Dazu: Dialoge passen auf jeden Bildschirm, ausgeblendete Umschalter bleiben verborgen, schmalere Listen am Desktop',
+    ],
+  },
   {
     version: '2.15.1',
     date: '2026-12-11',
