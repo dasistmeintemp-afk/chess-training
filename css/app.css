@@ -1067,3 +1067,26 @@ button.online-row { cursor: pointer; }
 :root[data-style="clean"] .ach { background: var(--surface); border: 1px solid var(--border); filter: grayscale(1); }
 :root[data-style="clean"] .ach.done { background: var(--surface); border-color: rgba(245, 197, 66, .35); filter: none; }
 :root[data-style="clean"] .ach.done .ach-ico { background: rgba(245, 197, 66, .16); color: #e9b931; }
+
+/* =====================================================================
+   Handy: Partie, Puzzle und Online-Partie füllen genau den Bildschirm.
+   Das Brett wird so groß, dass darunter Platz für Tipps und Knöpfe bleibt;
+   nur ein sehr langer Hinweis scrollt in seinem Bereich – das Brett bleibt stehen.
+   ===================================================================== */
+@media (max-width: 899px) {
+  body:has(.game-layout.fit) #app { padding-bottom: 0; }
+  .game-layout.fit {
+    display: flex; flex-direction: column; overflow: hidden; gap: 6px; padding-top: 4px; padding-bottom: calc(6px + env(safe-area-inset-bottom));
+    height: calc(100dvh - 57px - env(safe-area-inset-top));
+  }
+  body:not(.no-tabs) .game-layout.fit { height: calc(100dvh - 57px - env(safe-area-inset-top) - var(--tab-h) - env(safe-area-inset-bottom)); padding-bottom: 6px; }
+  .game-layout.fit > .board-col { flex: none; }
+  .game-layout.fit > .side-col { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .game-layout.fit > .side-col > :last-child { margin-bottom: 0; }
+  .game-layout.fit .controls { margin: 4px 0 0; }
+  .game-layout.fit .playerbar { padding: 2px; }
+  /* Platz unter dem Brett: Partie (Spielerleisten, Steuerung, Coach), Puzzle (Aufgabe + Knöpfe), Online (Leisten, Steuerung, Status) */
+  .game-layout.fit-game .board-row { max-width: clamp(240px, calc(100dvh - 405px), 100%); margin: 0 auto; }
+  .game-layout.fit-puzzle .board-row { max-width: clamp(240px, calc(100dvh - 56px - var(--tab-h) - 200px), 100%); margin: 0 auto; }
+  .game-layout.fit-online .board-row { max-width: clamp(240px, calc(100dvh - 330px), 100%); margin: 0 auto; }
+}

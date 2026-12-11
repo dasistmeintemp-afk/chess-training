@@ -144,7 +144,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   const rushBar = h('div', { class: 'rush-bar' });
 
   root.append(header(mode === 'rush' ? 'Puzzle-Rush' : 'Taktik-Puzzles', { back: mode === 'rush' ? '#/train' : null }),
-    h('main', { class: 'game-layout' },
+    h('main', { class: 'game-layout fit fit-puzzle' },
       h('div', { class: 'board-col' }, mode === 'rush' ? rushBar : null, h('div', { class: 'board-row' }, boardHost)),
       // Aufgabe direkt unter dem Brett, Wertung und Filter kompakt darunter
       h('div', { class: 'side-col' }, info, mode === 'rated' ? h('div', { class: 'card puzzle-bar' }, ratingEl,

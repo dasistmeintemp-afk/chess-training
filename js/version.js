@@ -8,6 +8,7 @@ export const CHANGELOG = [
     date: '2026-12-11',
     items: [
       'Neues, schlichtes Design: ruhige Grautöne, eine Akzentfarbe, flache Knöpfe und Karten, dezent getönte Symbole',
+      'Partie, Puzzle und Online-Partie passen auf dem Handy ohne Scrollen auf den Bildschirm – Tipps, Coach und Knöpfe sind direkt unter dem Brett sichtbar',
       'Aufgeräumte Startseite: die sechs wichtigsten Bereiche, alles Weitere im Training',
       'Der bisherige Stil bleibt wählbar: Einstellungen → Darstellung → Stil „Klassisch“',
       'Dazu: Dialoge passen auf jeden Bildschirm, ausgeblendete Umschalter bleiben verborgen, schmalere Listen am Desktop',

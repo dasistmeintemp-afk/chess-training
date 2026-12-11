@@ -220,7 +220,7 @@ export function renderGame(root) {
   const sideCol = h('div', { class: 'side-col' }, game.help ? coachEl : h('div', { class: 'card' }, openingEl, statusEl), movesCard);
   root.append(
     header(`${game.rated ? 'Gewertet · ' : ''}Partie gegen ${bot.name}`, { back: '#/' }),
-    h('main', { class: 'game-layout' }, boardCol, sideCol));
+    h('main', { class: 'game-layout fit fit-game' }, boardCol, sideCol));
   // Großer Bildschirm: Zugliste (als Tabelle) und Steuerung im rechten Panel wie bei chess.com;
   // Handy: Zugliste als Leiste über dem Brett, Steuerung darunter.
   const wide = matchMedia('(min-width: 1024px)');

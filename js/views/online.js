@@ -201,7 +201,7 @@ export function renderOnlineGame(root, id) {
   const sideCol = h('div', { class: 'side-col' }, h('div', { class: 'card' }, statusEl, infoEl), movesCard);
   const head = header('Online-Partie', { back: '#/online' });
   head.querySelector('h1').replaceWith(titleEl);
-  root.append(head, h('main', { class: 'game-layout' }, boardCol, sideCol));
+  root.append(head, h('main', { class: 'game-layout fit fit-online' }, boardCol, sideCol));
   const wide = matchMedia('(min-width: 1024px)');
   const arrange = () => {
     const w = wide.matches;
