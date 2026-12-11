@@ -17,7 +17,7 @@ import { renderRepertoire, renderRepertoireTrain } from './views/repertoire.js';
 import { renderTrapList, renderTrapDetail, renderTrapTrainer } from './views/traps.js';
 import { renderPath, renderPathExam } from './views/path.js';
 import { renderWoodpecker, renderWoodpeckerRun } from './views/woodpecker.js';
-import { renderLeaderboard, renderAdmin, renderJoin } from './views/family.js';
+import { renderLeaderboard, renderAdmin, renderJoin, renderPrivacy } from './views/family.js';
 import { renderExplorer, renderMasterGame } from './views/explorer.js';
 import { renderOnline, renderOnlineGame } from './views/online.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
@@ -52,6 +52,7 @@ const routes = [
   [/^master\/(\d+)(?:\/(\d+))?$/, renderMasterGame, 'train', false],
   [/^rangliste$/, renderLeaderboard, 'stats', true],
   [/^verwaltung$/, renderAdmin, 'home', true],
+  [/^datenschutz$/, renderPrivacy, 'home', true],
   [/^beitreten(?:\?(.*))?$/, renderJoin, 'home', true],
   [/^woodpecker$/, renderWoodpecker, 'train', true],
   [/^woodpecker\/run$/, renderWoodpeckerRun, 'train', false],

@@ -55,3 +55,21 @@ test('Einladen per Link, Beitreten, Rangliste und neuer Code', async ({ browser 
   // für andere Tests den ursprünglichen Code wiederherstellen
   await admin.evaluate(async (code) => { const m = await import('/js/sync.js'); await m.adminNewInvite(false, code); }, INVITE);
 });
+
+test('Datenschutz: Seite ohne Anmeldung, Daten herunterladen und Konto löschen', async ({ page, request }) => {
+  await page.goto('/#/datenschutz');
+  await expect(page.locator('main')).toContainText('Keine Werbung, keine Tracker');
+  const name = `Weg${Date.now() % 100000}`;
+  const { token } = await (await request.post('/api/register', { data: { name, password: 'geheim1234', invite: INVITE } })).json();
+  await page.evaluate(([t, n]) => localStorage.setItem('sct.sync', JSON.stringify({ server: location.origin, token: t, name: n })), [token, name]);
+  await page.goto('/#/settings');
+  await expect(page.locator('.sync-card')).toContainText(`Angemeldet als ${name}`);
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Meine Daten herunterladen' }).click();
+  expect((await dl).suggestedFilename()).toMatch(/schachtrainer-meine-daten/);
+  await page.getByRole('button', { name: 'Konto löschen' }).click();
+  await page.locator('.modal input[type=password]').fill('geheim1234');
+  await page.locator('.modal .btn.danger').click();
+  await expect(page.locator('.sync-card')).not.toContainText('Angemeldet als');
+  expect((await request.post('/api/login', { data: { name, password: 'geheim1234' } })).status()).toBe(401);
+});

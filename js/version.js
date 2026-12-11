@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.12.0';
+export const APP_VERSION = '2.13.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.13.0',
+    date: '2026-12-11',
+    items: [
+      'Datenschutz-Seite: was gespeichert wird und wer was sieht (Einstellungen → Lizenzen oder beim Registrieren)',
+      'Eigene Daten herunterladen und Konto selbst löschen (Einstellungen → Synchronisierung)',
+      'Server gehärtet: läuft ohne Root-Rechte, strenge Sicherheits-Header, Grenzen für Konten und Speicher, Schutz gegen gefälschte Absenderadressen',
+      'Verwaltung: Betreiberangabe für die Datenschutz-Seite',
+    ],
+  },
   {
     version: '2.12.0',
     date: '2026-12-10',

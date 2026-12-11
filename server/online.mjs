@@ -383,5 +383,19 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
     return fail(400, 'Unbekannte Aktion.');
   }
 
-  return { handle, count: () => games.size };
+  /** Datenexport: alle Partien eines Kontos */
+  const exportFor = (uid) => involved(uid).map((g) => view(g, uid));
+  /** Konto wird gelöscht: offene Partien beenden, Namen in den Partien der anderen entfernen */
+  function forget(uid) {
+    for (const g of involved(uid)) {
+      const c = colorOf(g, uid);
+      if (g.status === 'challenge') { g.status = 'cancelled'; g.ended = Date.now(); }
+      else if (g.status === 'active') { g.status = 'aborted'; g.reason = 'Konto gelöscht'; g.ended = Date.now(); g.drawOffer = null; g.takebackOffer = null; }
+      g.names = { ...(g.names || {}), [c]: 'Gelöschtes Konto' };
+      if (g.createdBy === uid) g.createdBy = null;
+      save(g);
+    }
+    lastSeen.delete(uid);
+  }
+  return { handle, exportFor, forget, count: () => games.size };
 }

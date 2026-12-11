@@ -124,6 +124,21 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
   Fehlversuchen, Registrierung nur mit Einladungscode. Für den Zugriff von außen gehört HTTPS davor
   (Cloudflare-Tunnel, Tailscale, Reverse-Proxy).
 
+#### Sicher betreiben, wenn Freunde mitmachen
+
+- **Nur über den Tunnel erreichbar machen** (Cloudflare-Tunnel o. Ä.), keinen Port im Router freigeben.
+- Container **nicht privilegiert**, kein Host-Netzwerk, nur das Volume `/data`. Der Server startet als root, übergibt
+  `/data` an `PUID`/`PGID` (Standard 99/100 = nobody/users) und läuft danach **ohne Root-Rechte**.
+- Einladungscode nach jeder Einladungswelle erneuern oder die Registrierung ausschalten (Verwaltung).
+- Grenzen: `MAX_ACCOUNTS` (Standard 200 Konten), `MAX_SYNC_MB` (Standard 20 MB Fortschritt pro Konto).
+- `TRUST_PROXY=auto` (Standard): Die Client-Adresse aus `CF-Connecting-IP`/`X-Forwarded-For` gilt nur, wenn die
+  Anfrage von einem Proxy im eigenen Netz kommt (z. B. cloudflared) – so lässt sich die Sperre gegen das
+  Durchprobieren von Passwörtern nicht mit gefälschten Headern umgehen.
+- Strenge Sicherheits-Header (Content-Security-Policy, kein Einbetten in fremde Seiten).
+- **Datenschutz:** Seite `#/datenschutz` (was gespeichert wird, wer was sieht); jeder kann seine Daten herunterladen
+  und sein Konto selbst löschen. Die Betreiberangabe (Name, Kontakt) trägt der Administrator in der Verwaltung ein.
+- Den Datenordner (`appdata/schachtrainer`) ins Backup aufnehmen.
+
 ### Variante B: GitHub Pages (ganz ohne Server)
 
 Das Repository enthält einen Workflow, der die App über GitHub Pages veröffentlicht

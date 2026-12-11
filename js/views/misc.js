@@ -9,7 +9,7 @@ import { nextLesson, lessonProgress } from './lessons.js';
 import { LESSONS } from '../lessons.js';
 import { achievementStatus, newAchievements } from '../achievements.js';
 import { APP_VERSION } from '../version.js';
-import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile } from '../sync.js';
+import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount } from '../sync.js';
 import { getEngine, canMultiThread } from '../engine.js';
 import { fullEngineSupport, fullEngineStatus, downloadFullEngine, removeFullEngine, FULL_SIZE_MB } from '../fullengine.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
@@ -445,18 +445,20 @@ export function renderSettings(root) {
         h('h3', {}, 'Lizenzen & Dank'),
         h('p', {}, 'Engine: Stockfish 19 (WebAssembly-Version von stockfish.js) – GPLv3. Brett: chessground von Lichess (GPLv3), Figuren „cburnett“ (CC BY-SA 3.0 / GPLv2+). Regeln: chess.js (BSD-2). QR-Codes: qrcode-generator (MIT).'),
         h('p', {}, 'Puzzles, Eröffnungs-Explorer und Beispielpartien stammen aus Turnierpartien der Lichess-Broadcast-Datenbank (database.lichess.org, CC0). Vielen Dank an Lichess, das diese Daten frei zur Verfügung stellt.'),
-        h('p', {}, 'Der Schachtrainer selbst steht unter der GPL-3.0-or-later. Die App funktioniert vollständig offline; online geht nur, was du einschaltest (Synchronisierung, Online-Partien).'))));
+        h('p', {}, h('a', { href: '#/datenschutz' }, 'Datenschutz'), ' · Der Schachtrainer selbst steht unter der GPL-3.0-or-later. Die App funktioniert vollständig offline; online geht nur, was du einschaltest (Synchronisierung, Online-Partien).'))));
 }
 
 function exportData() {
-  const name = `schachtrainer-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  // Android-App: Downloads gehen dort nicht – der native Teil öffnet „Speichern unter“
+  saveTextFile(`schachtrainer-backup-${new Date().toISOString().slice(0, 10)}.json`, store.exportAll());
+}
+/** Datei speichern: Webseite als Download, Android-App über „Speichern unter“ */
+function saveTextFile(name, text) {
   if (location.hostname === 'appassets.androidplatform.net') {
-    if (window.AndroidApp?.saveFile) window.AndroidApp.saveFile(name, store.exportAll());
+    if (window.AndroidApp?.saveFile) window.AndroidApp.saveFile(name, text);
     else toast('Für den Export bitte die neueste App-Version (APK) installieren.');
     return;
   }
-  const blob = new Blob([store.exportAll()], { type: 'application/json' });
+  const blob = new Blob([text], { type: 'application/json' });
   const a = h('a', { href: URL.createObjectURL(blob), download: name });
   document.body.append(a); a.click(); a.remove();
 }
@@ -496,7 +498,22 @@ function syncCard() {
           h('button', { class: 'btn small', onclick: async () => {
             if (!(await modal('Abmelden?', 'Die Daten auf diesem Gerät bleiben erhalten. Auf dem Server bleibt dein Stand gespeichert.', [{ label: 'Abbrechen', value: false }, { label: 'Abmelden', value: true, class: 'danger' }]))) return;
             await logout(); draw();
-          } }, 'Abmelden')));
+          } }, 'Abmelden')),
+        h('div', { class: 'section-title', style: 'margin:14px 0 6px' }, 'Deine Daten'),
+        h('p', { class: 'muted small' }, 'Was auf dem Server gespeichert ist und wer es sieht: ', h('a', { href: '#/datenschutz' }, 'Datenschutz')),
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small', onclick: async () => {
+            try { saveTextFile(`schachtrainer-meine-daten-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportMyData(), null, 1)); } catch (e) { toast(e.message); }
+          } }, icon('download', 16), 'Meine Daten herunterladen'),
+          h('button', { class: 'btn small danger', onclick: async () => {
+            const pw = h('input', { class: 'select', type: 'password', placeholder: 'Passwort zur Bestätigung', autocomplete: 'current-password' });
+            const ok = await modal('Konto löschen?', h('div', {},
+              h('p', {}, 'Dein Konto und dein gespeicherter Fortschritt werden vom Server ', h('b', {}, 'endgültig gelöscht'), '. Laufende Online-Partien werden abgebrochen, in den Partien der anderen erscheinst du als „Gelöschtes Konto“.'),
+              h('p', { class: 'muted small' }, 'Auf diesem Gerät bleiben deine Daten erhalten (sie verschwinden erst, wenn du die App deinstallierst oder die Website-Daten im Browser löschst).'), pw),
+            [{ label: 'Abbrechen', value: false }, { label: 'Endgültig löschen', value: true, class: 'danger' }]);
+            if (!ok) return;
+            try { await deleteAccount(pw.value); toast('Dein Konto wurde gelöscht.'); draw(); } catch (e) { toast(e.message); }
+          } }, icon('trash', 16), 'Konto löschen')));
       return;
     }
     let mode = 'login';

@@ -287,6 +287,15 @@ export const getLeaderboard = () => apiJson(`/leaderboard?today=${localDay()}&we
 export const adminUsers = () => apiJson('/admin/users');
 export const adminDeleteUser = (id) => apiJson(`/admin/users/${id}`, { method: 'DELETE' });
 export const adminInvite = () => apiJson('/admin/invite');
+export const adminOperator = (text) => apiJson('/admin/operator', { method: 'POST', body: { text } });
+export const exportMyData = () => apiJson('/me/export');
+/** Konto auf dem Server endgültig löschen; auf diesem Gerät abmelden (lokale Daten bleiben). */
+export async function deleteAccount(password) {
+  await apiJson('/me/delete', { method: 'POST', body: { password } });
+  const s = syncState();
+  localStorage.removeItem(BASE_KEY);
+  saveState({ server: s.server });
+}
 export const adminNewInvite = (disable = false, code) => apiJson('/admin/invite', { method: 'POST', body: code ? { code } : { disable } });
 /** Einladungslink für die Webseite des Servers. */
 export const inviteLink = (code) => `${String(syncState().server || location.origin).replace(/\/+$/, '')}/#/beitreten?code=${encodeURIComponent(code)}`;

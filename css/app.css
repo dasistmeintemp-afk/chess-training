@@ -918,3 +918,4 @@ button.online-row { cursor: pointer; }
 .gdot.ok { background: var(--accent); }
 .gdot.fail { background: var(--danger); }
 .guide-panel[hidden] { display: none; }
+.privacy-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; }

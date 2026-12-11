@@ -8,6 +8,11 @@
 //   INVITE_CODE=…        Einladungscode für neue Konten (leer = keine Registrierung möglich)
 //   EXTRA_ORIGINS=…      weitere erlaubte Origins (Komma-getrennt); die Android-App ist immer erlaubt
 //   ADMIN_NAMES=…        Kontonamen mit Verwaltungsrechten (Komma-getrennt); sonst das älteste Konto
+//   PUID=99 / PGID=100   startet der Server als root, läuft er danach als dieser Benutzer (Unraid: nobody/users)
+//   MAX_ACCOUNTS=200     höchstens so viele Konten
+//   MAX_SYNC_MB=20       höchstens so viel Fortschritt pro Konto
+//   TRUST_PROXY=auto     Client-Adresse aus CF-Connecting-IP/X-Forwarded-For nur von Proxys im lokalen Netz (auto),
+//                        immer (1) oder nie (0)
 //
 // API (JSON):
 //   GET  /api/health                         -> { ok, registration }
@@ -15,6 +20,8 @@
 //   POST /api/login    { name, password }    -> { token, name }
 //   POST /api/logout                          (Authorization: Bearer <token>)
 //   GET  /api/me                              -> { name }
+//   GET  /api/me/export                       -> alle eigenen Daten (Konto, Fortschritt, Online-Partien)
+//   POST /api/me/delete { password }          -> Konto und Fortschritt endgültig löschen
 //   POST /api/password { old, password }      -> { ok }
 //   GET  /api/sync                            -> { rev, data, updated }   (If-None-Match: "<rev>" -> 304)
 //   PUT  /api/sync     { baseRev, data }      -> { rev }   (409, wenn baseRev veraltet ist; data.summary -> Rangliste)
@@ -24,7 +31,7 @@
 //   GET  /api/admin/users · DELETE /api/admin/users/<id> · GET/POST /api/admin/invite
 //   Online-Partien: /api/online/… (siehe online.mjs)
 import http from 'node:http';
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { chownSync, copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { extname, join, normalize, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +45,9 @@ const PUBLIC_DIR = resolve(process.env.PUBLIC_DIR || (existsSync('/app/public') 
 const INVITE_CODE = (process.env.INVITE_CODE || '').trim();
 const ORIGINS = new Set(['https://appassets.androidplatform.net', ...(process.env.EXTRA_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean)]);
 const TOKEN_DAYS = 365;
-const MAX_SYNC_BYTES = 40 * 1024 * 1024;
+const MAX_SYNC_BYTES = Math.max(1, +(process.env.MAX_SYNC_MB || 20)) * 1024 * 1024;
+const MAX_ACCOUNTS = Math.max(1, +(process.env.MAX_ACCOUNTS || 200));
+const TRUST_PROXY = (process.env.TRUST_PROXY || 'auto').toLowerCase();
 const MAX_AUTH_BYTES = 16 * 1024;
 
 mkdirSync(join(DATA_DIR, 'users'), { recursive: true });
@@ -141,7 +150,16 @@ function limited(key, max, windowMs) {
 }
 function hit(key) { const l = attempts.get(key) || []; l.push(Date.now()); attempts.set(key, l); }
 setInterval(() => { const now = Date.now(); for (const [k, l] of attempts) if (!l.some((t) => now - t < 3600000)) attempts.delete(k); }, 600000).unref();
-const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '?');
+// Weitergeleitete Client-Adresse nur glauben, wenn die Anfrage von einem Proxy im eigenen Netz kommt
+// (cloudflared, Reverse-Proxy). Sonst könnte ein Angreifer den Header fälschen und die Sperre umgehen.
+const PRIVATE_IP = /^(::1|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|fc|fd|fe80:|::ffff:(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.))/i;
+function clientIp(req) {
+  const peer = String(req.socket.remoteAddress || '?');
+  const trust = TRUST_PROXY === '1' || (TRUST_PROXY === 'auto' && PRIVATE_IP.test(peer));
+  if (!trust) return peer;
+  const fwd = req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return String(fwd || peer);
+}
 
 // ---------- HTTP-Helfer ----------
 function cors(req, res) {
@@ -157,7 +175,7 @@ function cors(req, res) {
 }
 function send(res, status, obj, headers = {}) {
   const body = obj === undefined ? '' : JSON.stringify(obj);
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
   res.end(body);
 }
 function readBody(req, limit) {
@@ -176,7 +194,7 @@ async function api(req, res, path) {
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
   const ip = clientIp(req);
 
-  if (path === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true, registration: !!inviteCode() });
+  if (path === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true, registration: !!inviteCode(), operator: typeof settings.operator === 'string' ? settings.operator : '' });
 
   if ((path === '/api/register' || path === '/api/login') && req.method === 'POST') {
     if (limited(`ip:${ip}`, 20, 15 * 60000)) return send(res, 429, { error: 'Zu viele Versuche – bitte in 15 Minuten erneut.' });
@@ -191,6 +209,7 @@ async function api(req, res, path) {
       if (!validName(name)) return send(res, 400, { error: 'Name: 2–24 Zeichen (Buchstaben, Ziffern, Leerzeichen, - _ .).' });
       if (pw.length < 8) return send(res, 400, { error: 'Das Passwort braucht mindestens 8 Zeichen.' });
       if (accounts.users.some((u) => u.key === name.toLowerCase())) return send(res, 409, { error: 'Diesen Namen gibt es schon.' });
+      if (accounts.users.length >= MAX_ACCOUNTS) return send(res, 403, { error: 'Auf diesem Server ist kein Platz für weitere Konten.' });
       const user = { id: randomBytes(8).toString('hex'), name, key: name.toLowerCase(), created: Date.now(), ...hashPassword(pw) };
       accounts.users.push(user);
       saveAccounts();
@@ -209,6 +228,26 @@ async function api(req, res, path) {
 
   if (path === '/api/me' && req.method === 'GET') return send(res, 200, profileOf(user));
   if (await online.handle(req, res, path, user)) return;
+
+  // ---------- Datenschutz: eigene Daten herunterladen, Konto löschen ----------
+  if (path === '/api/me/export' && req.method === 'GET') {
+    const { hash: _h, salt: _s, ...account } = user;
+    return send(res, 200, {
+      exported: new Date().toISOString(), account: { ...account, admin: isAdmin(user) },
+      progress: readUserDoc(user.id), onlineGames: online.exportFor(user.id),
+    }, { 'Content-Disposition': 'attachment; filename="schachtrainer-meine-daten.json"' });
+  }
+  if (path === '/api/me/delete' && req.method === 'POST') {
+    const b = await readBody(req, MAX_AUTH_BYTES);
+    if (limited(`del:${user.id}`, 5, 15 * 60000)) return send(res, 429, { error: 'Zu viele Versuche – bitte in 15 Minuten erneut.' });
+    if (!checkPassword(String(b.password || ''), user)) { hit(`del:${user.id}`); return send(res, 403, { error: 'Passwort stimmt nicht.' }); }
+    online.forget(user.id);
+    accounts.users = accounts.users.filter((u) => u.id !== user.id);
+    accounts.tokens = accounts.tokens.filter((t) => t.user !== user.id);
+    saveAccounts();
+    for (const f of [userFile(user.id), `${userFile(user.id)}.bak`]) { try { if (existsSync(f)) unlinkSync(f); } catch { /* egal */ } }
+    return send(res, 200, { ok: true });
+  }
 
   if (path === '/api/profile') {
     if (req.method === 'GET') return send(res, 200, profileOf(user));
@@ -254,12 +293,19 @@ async function api(req, res, path) {
     if (m && req.method === 'DELETE') {
       if (m[1] === user.id) return send(res, 400, { error: 'Das eigene Konto kann hier nicht gelöscht werden.' });
       if (!accounts.users.some((u) => u.id === m[1])) return send(res, 404, { error: 'Konto nicht gefunden.' });
+      online.forget(m[1]);
       accounts.users = accounts.users.filter((u) => u.id !== m[1]);
       accounts.tokens = accounts.tokens.filter((t) => t.user !== m[1]);
       saveAccounts();
       // Fortschritt nicht sofort vernichten, sondern beiseitelegen
       try { if (existsSync(userFile(m[1]))) renameSync(userFile(m[1]), `${userFile(m[1])}.geloescht`); } catch { /* egal */ }
       return send(res, 200, { ok: true });
+    }
+    if (path === '/api/admin/operator' && req.method === 'POST') {
+      const b = await readBody(req, MAX_AUTH_BYTES);
+      settings.operator = String(b.text || '').trim().slice(0, 500);
+      writeJson(SETTINGS, settings, true);
+      return send(res, 200, { text: settings.operator });
     }
     if (path === '/api/admin/invite') {
       if (req.method === 'GET') return send(res, 200, { code: inviteCode() });
@@ -331,10 +377,19 @@ const COMPRESS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.web
 // Nur diese Bereiche werden ausgeliefert (kein Zugriff auf server/, tools/, .git …)
 const SERVE = [/^\/(index\.html|manifest\.webmanifest|sw\.js)$/, /^\/(css|js|engine|engine-full|icons)\//, /^\/data\/[\w.-]+\.json$/];
 
+// Nur eigene Skripte; WebAssembly für Stockfish; Verbindungen zu anderen Servern nur per HTTPS (Server-Adresse wählbar)
+const CSP = [
+  "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval' blob:", "worker-src 'self' blob:",
+  "connect-src 'self' https: blob: data:", "img-src 'self' data: blob:", "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+].join('; ');
+
 function serveStatic(req, res, path) {
   if (path === '/') path = '/index.html';
   let file = normalize(join(PUBLIC_DIR, path));
-  const allowed = SERVE.some((re) => re.test(path)) && !path.includes('.part.');
+  // die Freigabeliste gilt für den bereinigten Pfad (sonst kämen „/js/..%2f…“-Tricks aus dem Ordner heraus)
+  const rel = file.startsWith(PUBLIC_DIR + sep) ? '/' + file.slice(PUBLIC_DIR.length + 1).split(sep).join('/') : null;
+  const allowed = rel !== null && rel === path && SERVE.some((re) => re.test(rel)) && !rel.includes('.part.');
   if (!allowed || !file.startsWith(PUBLIC_DIR + sep) || !existsSync(file) || !statSync(file).isFile()) {
     file = join(PUBLIC_DIR, 'index.html'); path = '/index.html'; // Hash-Router: alles andere -> App
   }
@@ -347,6 +402,9 @@ function serveStatic(req, res, path) {
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Embedder-Policy': 'require-corp',
     'Cross-Origin-Resource-Policy': 'same-origin',
+    'Content-Security-Policy': CSP,
+    'X-Frame-Options': 'DENY',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     'Cache-Control': path === '/sw.js' || path === '/index.html' ? 'no-cache' : path.startsWith('/engine-full/') ? 'public, max-age=604800' : 'public, max-age=3600',
   };
   const big = statSync(file).size > 20 * 1024 * 1024; // starke Engine nicht bei jeder Anfrage neu komprimieren
@@ -373,4 +431,25 @@ const server = http.createServer(async (req, res) => {
 // Sauber beenden (docker stop / Update): keine neuen Anfragen, laufende abschließen
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
 
-server.listen(PORT, () => console.log(`Schachtrainer läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${inviteCode() ? 'mit Einladungscode' : 'aus'}`));
+// Zeitlimits gegen hängende Verbindungen (Long-Polling dauert höchstens 25 s)
+server.headersTimeout = 20000;
+server.requestTimeout = 180000;
+server.keepAliveTimeout = 30000;
+
+server.listen(PORT, () => {
+  dropPrivileges();
+  console.log(`Schachtrainer läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${inviteCode() ? 'mit Einladungscode' : 'aus'}${process.getuid?.() === 0 ? ' · WARNUNG: läuft als root' : ''}`);
+});
+
+/** Als root gestartet (Docker)? Dann den Datenordner übergeben und als einfacher Benutzer weiterlaufen. */
+function dropPrivileges() {
+  if (process.getuid?.() !== 0 || process.env.PUID === undefined) return;
+  const uid = +process.env.PUID; const gid = +(process.env.PGID ?? process.env.PUID);
+  if (!Number.isInteger(uid) || uid <= 0 || !Number.isInteger(gid)) return;
+  const walk = (p) => {
+    try { chownSync(p, uid, gid); } catch { /* egal */ }
+    try { if (statSync(p).isDirectory()) for (const f of readdirSync(p)) walk(join(p, f)); } catch { /* egal */ }
+  };
+  walk(DATA_DIR);
+  try { process.setgroups?.([gid]); process.setgid(gid); process.setuid(uid); } catch (e) { console.error(`Konnte nicht zu Benutzer ${uid}:${gid} wechseln: ${e.message}`); }
+}

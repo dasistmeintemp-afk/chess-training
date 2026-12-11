@@ -3,7 +3,7 @@ import { h, icon, toast, modal, fmtDate } from '../ui.js';
 import { header } from '../components.js';
 import qrcode from '../vendor/qrcode.js';
 import {
-  syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, adminInvite, adminNewInvite, inviteLink, syncNow,
+  syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, adminInvite, adminNewInvite, inviteLink, syncNow, adminOperator,
 } from '../sync.js';
 
 const fmtDur = (ms) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = s % 60; return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
@@ -100,6 +100,15 @@ export function renderAdmin(root) {
   };
   getProfile().then((p) => {
     if (!p.admin) { main.replaceChildren(h('section', { class: 'card' }, h('p', {}, 'Die Verwaltung ist nur für den Administrator des Servers (das zuerst angelegte Konto).'))); return null; }
+    // Betreiberangabe für die Datenschutz-Seite
+    const server = String(syncState().server || location.origin);
+    const op = h('textarea', { class: 'select', rows: 2, maxlength: 500, placeholder: 'z. B. Familie Muster · schach@example.org' });
+    checkServer(server).then((hh) => { op.value = hh.operator || ''; }).catch(() => {});
+    main.append(h('div', { class: 'section-title' }, 'Betreiber (für die Datenschutz-Seite)'),
+      h('section', { class: 'card' },
+        h('p', { class: 'muted small', style: 'margin-top:0' }, 'Wer betreibt diesen Server und wie erreicht man dich? Erscheint auf der Seite „Datenschutz“, die alle sehen – auch vor der Anmeldung.'),
+        op, h('div', { class: 'row-btns' }, h('button', { class: 'btn small primary', onclick: () => adminOperator(op.value).then(() => toast('Gespeichert')).catch((e) => toast(e.message)) }, 'Speichern'),
+          h('a', { class: 'btn small', href: '#/datenschutz' }, 'Seite ansehen'))));
     return Promise.all([adminInvite().then((r) => drawInvite(r.code)), adminUsers().then(drawUsers)]);
   }).catch((e) => { main.replaceChildren(h('section', { class: 'card' }, h('p', {}, e.message))); });
 }
@@ -122,7 +131,7 @@ export function renderJoin(root, query = '') {
   const go = h('button', { class: 'btn primary big', type: 'submit' }, 'Konto erstellen');
   main.append(h('section', { class: 'card' },
     h('h3', {}, 'Konto erstellen'),
-    h('p', { class: 'muted small' }, 'Mit deinem Konto wird dein Fortschritt gesichert und auf all deinen Geräten abgeglichen. Den Namen sehen die anderen in der Rangliste.'),
+    h('p', { class: 'muted small' }, 'Mit deinem Konto wird dein Fortschritt gesichert und auf all deinen Geräten abgeglichen. Den Namen sehen die anderen in der Rangliste. ', h('a', { href: '#/datenschutz' }, 'Was wird gespeichert?')),
     h('form', { class: 'sync-form', onsubmit: async (e) => {
       e.preventDefault();
       go.disabled = true; msg.textContent = 'Verbinde …';
@@ -137,4 +146,41 @@ export function renderJoin(root, query = '') {
           h('div', { class: 'row-btns' }, h('a', { class: 'btn primary', href: '#/' }, 'Los geht’s'), h('a', { class: 'btn', href: '#/rangliste' }, 'Rangliste'))));
       } catch (err) { msg.textContent = err.message; go.disabled = false; }
     } }, name, pw, invite, msg, go)));
+}
+
+// ---------- Datenschutz ----------
+export function renderPrivacy(root) {
+  const main = h('main', { class: 'page privacy-page' });
+  root.append(header('Datenschutz', { back: '#/settings' }), main);
+  const opEl = h('p', {}, 'Diesen Server betreibt die Person, die dich eingeladen hat.');
+  const server = String(syncState().server || (/^https?:$/.test(location.protocol) ? location.origin : ''));
+  if (server) checkServer(server).then((x) => { if (x.operator) opEl.replaceChildren('Betreiber dieses Servers: ', h('b', {}, x.operator)); }).catch(() => {});
+  const sec = (title, ...kids) => h('section', { class: 'card' }, h('h3', {}, title), ...kids);
+  const ul = (...items) => h('ul', { class: 'privacy-list' }, items.map((i) => h('li', {}, i)));
+  main.append(
+    sec('Kurz gesagt',
+      ul('Ohne Konto bleibt alles auf deinem Gerät. Die Engine (Stockfish) rechnet auf deinem Gerät.',
+        'Keine Werbung, keine Tracker, keine Analyse-Dienste, kein Verkauf von Daten.',
+        'Mit Konto liegt dein Fortschritt auf einem privaten Server – nicht bei einer Firma.',
+        'Du kannst deine Daten jederzeit herunterladen und dein Konto selbst löschen.')),
+    sec('Wer ist verantwortlich?', opEl,
+      h('p', { class: 'muted small' }, 'Der Schachtrainer ist freie Software (GPL). Es gibt keinen zentralen Anbieter: Jeder Server wird von seinem Betreiber selbst betrieben.')),
+    sec('Was wird mit Konto gespeichert?',
+      ul('Name und Anzeigename; das Passwort nur als nicht umkehrbarer Hash (scrypt).',
+        'Dein Trainingsstand: Partien und Analysen, Puzzles, Lektionen, Fehler-Training, Repertoire, Einstellungen zum Training, Serie und Erfolge.',
+        'Eine Zusammenfassung für die Rangliste (Puzzle-Wertung, Serie, Puzzles der Woche, Elo, Woodpecker) und der Zeitpunkt der letzten Synchronisierung.',
+        'Online-Partien: Züge, Zeiten, Ergebnis, Remis- und Revanche-Angebote; deine Online-Wertung.',
+        'Technisch: Anmelde-Schlüssel deiner Geräte (nur als Hash). IP-Adressen werden nur kurz im Arbeitsspeicher gehalten, um das Durchprobieren von Passwörtern zu bremsen (höchstens eine Stunde), und nicht gespeichert.'),
+      h('p', { class: 'muted small' }, 'Keine E-Mail-Adresse, keine Telefonnummer, kein Standort.')),
+    sec('Wer sieht was?',
+      ul('Andere mit einem Konto auf diesem Server: deinen Anzeigenamen, ob du gerade online bist, deine Online-Wertung und eure Bilanz – und, wenn du es nicht abschaltest, deine Zahlen in der Rangliste.',
+        'Deine Gegner: die gemeinsamen Online-Partien.',
+        'Niemand sonst sieht deine Partien, Fehler oder deinen Trainingsstand.',
+        'Der Betreiber sieht in der App nur die Kontenliste (Name, angelegt, zuletzt synchronisiert). Technisch hat er als Besitzer des Servers Zugriff auf alle dort gespeicherten Daten.'),
+      h('p', { class: 'muted small' }, 'Ist der Server über einen Dienst wie Cloudflare erreichbar, verarbeitet dieser die Verbindungsdaten (z. B. IP-Adresse). Die Android-App fragt bei GitHub nach Updates.')),
+    sec('Deine Rechte',
+      ul('Daten herunterladen: Einstellungen → Synchronisierung → „Meine Daten herunterladen“.',
+        'Konto löschen: Einstellungen → Synchronisierung → „Konto löschen“. Dein Fortschritt wird sofort vom Server entfernt.',
+        'Fragen oder Löschwunsch ohne Zugang: an den Betreiber wenden.'),
+      h('a', { class: 'btn small', href: '#/settings' }, 'Zu den Einstellungen')));
 }
