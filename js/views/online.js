@@ -36,10 +36,10 @@ const fmtLeft = (ms) => {
   if (hh >= 1) return `${hh} Std ${Math.floor((ms % 3600000) / 60000)} Min`;
   return `${Math.max(1, Math.floor(ms / 60000))} Min`;
 };
-const oppAvatar = (name, small = true) => avatar({ id: 'online', online: true, emoji: (name || '?').slice(0, 1).toUpperCase() }, small);
+export const oppAvatar = (name, small = true) => avatar({ id: 'online', online: true, emoji: (name || '?').slice(0, 1).toUpperCase() }, small);
 const resultFor = (g) => (g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (g.you === 'w') ? 'won' : 'lost');
 /** Bilanz gegen jemanden: „Bilanz 3 : 2“ (Remis zählen halb) */
-const recordText = (r) => {
+export const recordText = (r) => {
   if (!r || !(r.w + r.d + r.l)) return '';
   const half = (n) => (n % 1 ? `${Math.floor(n) || ''}½` : `${n}`);
   return ` · Bilanz ${half(r.w + r.d / 2)} : ${half(r.l + r.d / 2)}`;
@@ -131,33 +131,7 @@ export function renderOnline(root) {
         : [h('p', { class: 'muted small' }, groups.length ? 'Noch niemand sonst in deinen Gruppen. Einladen: Einstellungen → Konto & Gruppen → Verwaltung (für Gruppen-Admins).' : 'Du bist in keiner Gruppe. Tritt einer Gruppe mit einem Einladungscode bei (Einstellungen → Synchronisierung).')]));
   };
 
-  async function challengeDialog(p) {
-    let tcId = store.settings().onlineTc || '10+0'; let color = 'random'; let rated = true;
-    let openGroup = groupFilter || groups[0]?.id || null;
-    if (!p && !openGroup) { toast('Du bist in keiner Gruppe.'); return; }
-    const groupBox = !p && groups.length > 1 ? h('div', { class: 'seg' }, groups.map((g) => h('button', { class: g.id === openGroup ? 'active' : '', onclick: (e) => { openGroup = g.id; [...e.currentTarget.parentNode.children].forEach((x) => x.classList.toggle('active', x === e.currentTarget)); } }, g.name))) : null;
-    const tcGroups = [...new Set(TIME_CONTROLS.map((t) => t.group))];
-    const tcBox = h('div', { class: 'tc-grid' });
-    const drawTc = () => tcBox.replaceChildren(...tcGroups.map((gr) => h('div', { class: 'tc-group' }, h('div', { class: 'muted small' }, gr),
-      h('div', { class: 'tc-row' }, TIME_CONTROLS.filter((t) => t.group === gr).map((t) => h('button', { class: 'tc-btn' + (t.id === tcId ? ' active' : ''), onclick: () => { tcId = t.id; drawTc(); } }, t.label))))));
-    drawTc();
-    const colorSeg = h('div', { class: 'seg' }, [['w', 'Weiß'], ['random', 'Zufall'], ['b', 'Schwarz']].map(([c, l]) => h('button', { class: c === color ? 'active' : '', onclick: (e) => { color = c; [...colorSeg.children].forEach((x) => x.classList.toggle('active', x === e.currentTarget)); } }, l)));
-    const body = h('div', {},
-      p ? h('p', { class: 'muted small', style: 'margin-top:0' }, `Wertung ${p.rating}${p.online ? ' · gerade online' : ' · gerade nicht online – Fernschach passt dann besser'}`)
-        : h('p', { class: 'muted small', style: 'margin-top:0' }, 'Alle in der Gruppe sehen die Herausforderung – wer zuerst annimmt, spielt gegen dich.'),
-      groupBox ? h('div', { class: 'muted small' }, 'Gruppe') : null, groupBox,
-      tcBox, h('div', { class: 'muted small', style: 'margin-top:10px' }, 'Deine Farbe'), colorSeg,
-      h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: rated, onchange: (e) => { rated = e.target.checked; } }), ' Gewertet (Online-Wertung)'));
-    const ok = await modal(p ? `${p.displayName} herausfordern` : 'Offene Herausforderung', body, [{ label: 'Abbrechen', value: false }, { label: p ? 'Herausfordern' : 'Veröffentlichen', value: true, class: 'primary' }]);
-    if (!ok) return;
-    store.saveSettings({ ...store.settings(), onlineTc: tcId });
-    try {
-      const tc = TIME_CONTROLS.find((t) => t.id === tcId).tc;
-      await onlineApi.challenge(p ? { opponent: p.id, color, rated, tc } : { open: openGroup, color, rated, tc });
-      toast(p ? `Herausforderung an ${p.displayName} gesendet` : 'Offene Herausforderung veröffentlicht');
-    } catch (e) { toast(e.message); }
-    refreshOnline();
-  }
+  const challengeDialog = (p) => openChallengeDialog(p, groups, groupFilter);
 
   const off = onOnlineChange(draw);
   draw(onlineState());
@@ -168,6 +142,36 @@ export function renderOnline(root) {
   const timer = setInterval(loadPlayers, 30000); // Online-Status auffrischen
   return () => { off(); clearInterval(timer); };
 }
+
+/** Herausforderung an einen Spieler (p) oder offene Herausforderung (p = null) für eine Gruppe */
+export async function openChallengeDialog(p, groups = [], groupFilter = null) {
+  let tcId = store.settings().onlineTc || '10+0'; let color = 'random'; let rated = true;
+  let openGroup = groupFilter || groups[0]?.id || null;
+  if (!p && !openGroup) { toast('Du bist in keiner Gruppe.'); return; }
+  const groupBox = !p && groups.length > 1 ? h('div', { class: 'seg' }, groups.map((g) => h('button', { class: g.id === openGroup ? 'active' : '', onclick: (e) => { openGroup = g.id; [...e.currentTarget.parentNode.children].forEach((x) => x.classList.toggle('active', x === e.currentTarget)); } }, g.name))) : null;
+  const tcGroups = [...new Set(TIME_CONTROLS.map((t) => t.group))];
+  const tcBox = h('div', { class: 'tc-grid' });
+  const drawTc = () => tcBox.replaceChildren(...tcGroups.map((gr) => h('div', { class: 'tc-group' }, h('div', { class: 'muted small' }, gr),
+    h('div', { class: 'tc-row' }, TIME_CONTROLS.filter((t) => t.group === gr).map((t) => h('button', { class: 'tc-btn' + (t.id === tcId ? ' active' : ''), onclick: () => { tcId = t.id; drawTc(); } }, t.label))))));
+  drawTc();
+  const colorSeg = h('div', { class: 'seg' }, [['w', 'Weiß'], ['random', 'Zufall'], ['b', 'Schwarz']].map(([c, l]) => h('button', { class: c === color ? 'active' : '', onclick: (e) => { color = c; [...colorSeg.children].forEach((x) => x.classList.toggle('active', x === e.currentTarget)); } }, l)));
+  const body = h('div', {},
+    p ? h('p', { class: 'muted small', style: 'margin-top:0' }, `Wertung ${p.rating}${p.online ? ' · gerade online' : ' · gerade nicht online – Fernschach passt dann besser'}`)
+      : h('p', { class: 'muted small', style: 'margin-top:0' }, 'Alle in der Gruppe sehen die Herausforderung – wer zuerst annimmt, spielt gegen dich.'),
+    groupBox ? h('div', { class: 'muted small' }, 'Gruppe') : null, groupBox,
+    tcBox, h('div', { class: 'muted small', style: 'margin-top:10px' }, 'Deine Farbe'), colorSeg,
+    h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: rated, onchange: (e) => { rated = e.target.checked; } }), ' Gewertet (Online-Wertung)'));
+  const ok = await modal(p ? `${p.displayName} herausfordern` : 'Offene Herausforderung', body, [{ label: 'Abbrechen', value: false }, { label: p ? 'Herausfordern' : 'Veröffentlichen', value: true, class: 'primary' }]);
+  if (!ok) return;
+  store.saveSettings({ ...store.settings(), onlineTc: tcId });
+  try {
+    const tc = TIME_CONTROLS.find((t) => t.id === tcId).tc;
+    await onlineApi.challenge(p ? { opponent: p.id, color, rated, tc } : { open: openGroup, color, rated, tc });
+    toast(p ? `Herausforderung an ${p.displayName} gesendet` : 'Offene Herausforderung veröffentlicht');
+  } catch (e) { toast(e.message); }
+  refreshOnline();
+}
+
 
 // ---------- Partie ----------
 export function renderOnlineGame(root, id) {

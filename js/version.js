@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.17.0';
+export const APP_VERSION = '2.18.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.18.0',
+    date: '2026-12-12',
+    items: [
+      'Neuer Tab „Freunde“: wartende Partien und Herausforderungen, Rangliste, Mitglieder mit „Spielen“-Knopf, Einladen und Code eingeben – nach Gruppe filterbar',
+      'Die Statistik erreichst du jetzt über die Zahlen auf der Startseite oder die Kachel im Training',
+    ],
+  },
   {
     version: '2.17.0',
     date: '2026-12-11',

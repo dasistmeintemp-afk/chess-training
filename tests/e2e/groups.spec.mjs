@@ -62,3 +62,23 @@ test('Gruppe anlegen, per Link beitreten, nur die eigene Gruppe sehen, offene He
   await expect(friend.locator('.group-list')).toContainText(`Freunde-${sfx}`);
   expect(admin.errors).toEqual([]);
 });
+
+test('Tab „Freunde“: Rangliste, Mitglieder, Herausfordern, Code eingeben', async ({ browser, baseURL, request }) => {
+  const a = await signedIn(browser, baseURL, request, `Fa-${sfx}`, INVITE);
+  await request.post('/api/register', { data: { name: `Fb-${sfx}`, password: 'geheim1234', invite: INVITE } });
+  await a.goto('/');
+  await a.locator('.tab', { hasText: 'Freunde' }).click();
+  await expect(a).toHaveURL(/#\/freunde$/);
+  await expect(a.locator('.compact-rank')).toBeVisible();
+  const row = a.locator('.member-row', { hasText: `Fb-${sfx}` });
+  await expect(row).toBeVisible({ timeout: 10000 });
+  await row.getByRole('button', { name: 'Spielen' }).click();
+  await expect(a.locator('.modal')).toContainText(`Fb-${sfx} herausfordern`);
+  await a.locator('.modal .tc-btn', { hasText: '3 Tage' }).click();
+  await a.locator('.modal .btn.primary').click();
+  await expect(a.locator('.toast')).toContainText('Herausforderung');
+  await a.getByRole('button', { name: 'Code eingeben' }).click();
+  await expect(a.locator('.modal')).toContainText('Gruppe beitreten');
+  await a.locator('.modal button', { hasText: 'Abbrechen' }).click();
+  expect(a.errors).toEqual([]);
+});

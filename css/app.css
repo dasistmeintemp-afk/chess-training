@@ -1091,3 +1091,12 @@ button.online-row { cursor: pointer; }
   .game-layout.fit-online .board-row { max-width: clamp(240px, calc(100dvh - 330px), 100%); margin: 0 auto; }
 }
 .sound-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 0 10px; }
+/* Freunde-Tab */
+.section-title.title-row { display: flex; align-items: baseline; justify-content: space-between; }
+.section-title.title-row .more-link { margin: 0; font-size: .95em; }
+.friends-page .group-seg { margin-top: 4px; }
+.friends-actions { margin-top: 14px; }
+.friends-intro { text-align: center; padding: 22px 18px; }
+.friends-intro .big-ico { margin: 0 auto 10px; width: 60px; height: 60px; border-radius: 16px; display: grid; place-items: center; color: #fff; }
+.friends-intro .row-btns { justify-content: center; }
+a.stat-row { color: inherit; }

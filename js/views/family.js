@@ -1,9 +1,11 @@
 // Gruppen: Rangliste, Verwaltung (Gruppen, Einladung, Konten), Beitritt per Einladungslink, Datenschutz.
 import { h, icon, toast, modal, fmtDate } from '../ui.js';
 import { header } from '../components.js';
+import { onlineState, onOnlineChange, refreshOnline, opponentOf } from '../online.js';
+import { openChallengeDialog, tcLabel, oppAvatar, recordText } from './online.js';
 import qrcode from '../vendor/qrcode.js';
 import {
-  syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, inviteLink, syncNow, adminOperator,
+  onlineApi, syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, inviteLink, syncNow, adminOperator,
   getGroups, createGroup, joinGroup, groupDetail, updateGroup, deleteGroup, setGroupAdmin, removeGroupMember, adminResetPassword, adminBlock,
 } from '../sync.js';
 
@@ -243,4 +245,107 @@ export function renderPrivacy(root) {
         'Konto löschen: Einstellungen → Synchronisierung → „Konto löschen“. Dein Fortschritt wird sofort vom Server entfernt.',
         'Fragen oder Löschwunsch ohne Zugang: an den Betreiber wenden.'),
       h('a', { class: 'btn small', href: '#/settings' }, 'Zu den Einstellungen')));
+}
+
+// ---------- Freunde (Tab) ----------
+// Alles Soziale an einem Ort: wartende Partien, Rangliste, Mitglieder, Einladen.
+export function renderFriends(root) {
+  const main = h('main', { class: 'page narrow friends-page' });
+  root.append(header('Freunde', { back: null, right: syncState().token ? h('a', { class: 'icon-btn', href: '#/konto', 'aria-label': 'Konto & Gruppen' }, icon('settings', 22)) : null }), main);
+  if (!syncState().token) {
+    main.append(h('section', { class: 'card friends-intro' },
+      h('div', { class: 'big-ico g-blue' }, icon('globe', 30)),
+      h('h2', {}, 'Schach mit Familie & Freunden'),
+      h('p', { class: 'muted' }, 'Spielt online gegeneinander – mit Uhr oder als Fernschach –, vergleicht euch in der Rangliste und ladet weitere Leute in eure Gruppe ein. Dafür brauchst du ein Konto auf eurem Server.'),
+      h('div', { class: 'row-btns' }, h('a', { class: 'btn primary', href: '#/settings' }, 'Anmelden oder Konto erstellen'))));
+    return;
+  }
+  let groups = []; let group = null; let players = null; let rows = null; let error = null;
+  const chips = h('div', { class: 'seg group-seg' });
+  const pendingEl = h('div', { class: 'list' });
+  const rankEl = h('div', { class: 'list compact-rank' });
+  const membersEl = h('div', { class: 'list' });
+  const inviteEl = h('div', { class: 'row-btns friends-actions' });
+  main.append(chips,
+    h('div', { class: 'section-title pending-title' }, 'Wartet auf dich'), pendingEl,
+    h('div', { class: 'section-title title-row' }, h('span', {}, 'Rangliste'), h('a', { class: 'more-link', href: '#/rangliste' }, 'Alle zeigen', icon('next', 14))), rankEl,
+    h('div', { class: 'section-title title-row' }, h('span', {}, 'Mitglieder'), h('a', { class: 'more-link', href: '#/online' }, 'Online-Lobby', icon('next', 14))), membersEl,
+    inviteEl);
+
+  const inGroup = (p) => !group || (p.groups || []).includes(group);
+  const drawChips = () => {
+    chips.hidden = groups.length < 2;
+    chips.replaceChildren(...[[null, 'Alle'], ...groups.map((g) => [g.id, g.name])].map(([id, label]) => h('button', { class: id === group ? 'active' : '', onclick: () => { group = id; drawChips(); loadRank(); drawMembers(); drawInvite(); } }, label)));
+  };
+  const drawPending = (s = onlineState()) => {
+    const games = s.games || [];
+    const items = [
+      ...games.filter((g) => g.status === 'active' && g.turn === g.you).map((g) => h('a', { class: 'list-item online-row attention', href: `#/online/${g.id}` },
+        oppAvatar(opponentOf(g).name), h('div', { class: 'grow' }, h('b', {}, `Du bist am Zug gegen ${opponentOf(g).name}`), h('div', { class: 'muted small' }, tcLabel(g.tc))), icon('next', 18, 'chev'))),
+      ...games.filter((g) => g.status === 'challenge' && !g.mine).map((g) => {
+        const opp = opponentOf(g); const seek = g.open && !g.you;
+        return h('div', { class: 'list-item online-row attention' + (seek ? ' seek-row' : '') }, oppAvatar(opp.name),
+          h('div', { class: 'grow' }, h('b', {}, seek ? `${opp.name} sucht einen Gegner` : `${opp.name} fordert dich heraus`), h('div', { class: 'muted small' }, tcLabel(g.tc))),
+          h('button', { class: 'btn small primary', onclick: async () => { try { await onlineApi.act(g.id, 'accept'); location.hash = `#/online/${g.id}`; } catch (e) { toast(e.message); refreshOnline(); } } }, 'Annehmen'));
+      }),
+    ];
+    pendingEl.replaceChildren(...items);
+    pendingEl.hidden = !items.length;
+    main.querySelector('.pending-title').hidden = !items.length;
+  };
+  const drawRank = () => {
+    if (error) { rankEl.replaceChildren(h('p', { class: 'muted small' }, error)); return; }
+    if (!rows) { rankEl.replaceChildren(h('p', { class: 'muted small' }, 'Lade …')); return; }
+    const top = rows.slice().sort((a, b) => b.puzzleRating - a.puzzleRating).slice(0, 5);
+    rankEl.replaceChildren(...(top.length ? top.map((r, i) => h('a', { class: 'list-item rank-row' + (r.me ? ' me' : ''), href: '#/rangliste' },
+      h('div', { class: 'rank-pos' + (i < 3 ? ` top${i + 1}` : '') }, i < 3 ? ['🥇', '🥈', '🥉'][i] : `${i + 1}`),
+      h('div', { class: 'grow' }, h('b', {}, r.displayName, r.me ? ' (du)' : ''), h('div', { class: 'muted small' }, `Serie ${r.streak} · ${r.puzzlesSolved} Puzzles gelöst`)),
+      h('div', { class: 'rank-val' }, r.puzzleRating)))
+      : [h('p', { class: 'muted small' }, 'Noch niemand in der Rangliste.')]));
+  };
+  const drawMembers = () => {
+    if (!players) { membersEl.replaceChildren(h('p', { class: 'muted small' }, 'Lade …')); return; }
+    const others = players.filter((p) => !p.me && inGroup(p)).sort((a, b) => b.online - a.online || a.displayName.localeCompare(b.displayName));
+    membersEl.replaceChildren(...(others.length ? others.map((p) => h('div', { class: 'list-item online-row member-row' },
+      oppAvatar(p.displayName),
+      h('div', { class: 'grow' }, h('b', {}, p.displayName, p.online ? h('span', { class: 'online-dot', title: 'online' }) : null),
+        h('div', { class: 'muted small' }, `${p.online ? 'online · ' : ''}Wertung ${p.rating}`, recordText(p.record))),
+      h('button', { class: 'btn small primary', onclick: () => openChallengeDialog(p, groups, group) }, 'Spielen')))
+      : [h('p', { class: 'muted small' }, 'Noch niemand sonst hier – lade jemanden ein!')]));
+  };
+  const drawInvite = () => {
+    const adminGroups = groups.filter((g) => g.admin && (!group || g.id === group));
+    inviteEl.replaceChildren(
+      adminGroups.length ? h('button', { class: 'btn primary', onclick: () => inviteDialog(adminGroups) }, icon('copy', 16), 'Freunde einladen') : null,
+      h('button', { class: 'btn', onclick: joinDialog }, 'Code eingeben'),
+      groups.length ? h('button', { class: 'btn', onclick: () => openChallengeDialog(null, groups, group) }, icon('globe', 16), 'Offene Herausforderung') : null,
+      groups.some((g) => g.admin) ? h('a', { class: 'btn ghost', href: '#/verwaltung' }, 'Gruppen verwalten') : null);
+  };
+  async function inviteDialog(adminGroups) {
+    let g = adminGroups[0];
+    const box = h('div');
+    const draw = () => box.replaceChildren(
+      adminGroups.length > 1 ? h('div', { class: 'seg' }, adminGroups.map((x) => h('button', { class: x === g ? 'active' : '', onclick: () => { g = x; draw(); } }, x.name))) : null,
+      inviteBlock(g, () => getGroups().then((gs) => { groups = gs.filter((x) => x.member); })));
+    draw();
+    await modal(`Einladen in „${g.name}“`, box, [{ label: 'Fertig', value: true, class: 'primary' }]);
+  }
+  async function joinDialog() {
+    const code = h('input', { class: 'select', type: 'text', placeholder: 'Einladungscode', autocomplete: 'off' });
+    const ok = await modal('Gruppe beitreten', h('div', {}, h('p', { class: 'muted small' }, 'Den Code bekommst du von jemandem aus der Gruppe (oder öffne einfach den Einladungslink).'), code),
+      [{ label: 'Abbrechen', value: false }, { label: 'Beitreten', value: true, class: 'primary' }]);
+    if (!ok || !code.value.trim()) return;
+    try { const g = await joinGroup(code.value.trim()); toast(`Willkommen in „${g.name}“`); load(); } catch (e) { toast(e.message); }
+  }
+  const loadRank = () => getLeaderboard(group).then((r) => { rows = r; error = null; drawRank(); }).catch((e) => { error = e.message; drawRank(); });
+  const loadPlayers = () => onlineApi.players().then((p) => { players = p; drawMembers(); }).catch(() => {});
+  function load() {
+    getGroups().then((gs) => { groups = gs.filter((g) => g.member); if (group && !groups.some((g) => g.id === group)) group = null; drawChips(); drawInvite(); drawMembers(); }).catch(() => {});
+    loadRank(); loadPlayers(); refreshOnline();
+  }
+  drawChips(); drawPending(); drawRank(); drawMembers(); drawInvite();
+  load();
+  const off = onOnlineChange(drawPending);
+  const timer = setInterval(loadPlayers, 30000);
+  return () => { off(); clearInterval(timer); };
 }

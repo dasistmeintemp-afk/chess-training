@@ -17,7 +17,7 @@ import { renderRepertoire, renderRepertoireTrain } from './views/repertoire.js';
 import { renderTrapList, renderTrapDetail, renderTrapTrainer } from './views/traps.js';
 import { renderPath, renderPathExam } from './views/path.js';
 import { renderWoodpecker, renderWoodpeckerRun } from './views/woodpecker.js';
-import { renderLeaderboard, renderAdmin, renderJoin, renderPrivacy } from './views/family.js';
+import { renderLeaderboard, renderAdmin, renderJoin, renderPrivacy, renderFriends } from './views/family.js';
 import { renderExplorer, renderMasterGame } from './views/explorer.js';
 import { renderOnline, renderOnlineGame } from './views/online.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
@@ -50,7 +50,8 @@ const routes = [
   [/^repertoire\/train$/, renderRepertoireTrain, 'train', false],
   [/^explorer$/, renderExplorer, 'train', false],
   [/^master\/(\d+)(?:\/(\d+))?$/, renderMasterGame, 'train', false],
-  [/^rangliste$/, renderLeaderboard, 'stats', true],
+  [/^rangliste$/, renderLeaderboard, 'friends', true],
+  [/^freunde$/, renderFriends, 'friends', true],
   [/^verwaltung$/, renderAdmin, 'home', true],
   [/^datenschutz$/, renderPrivacy, 'home', true],
   [/^beitreten(?:\?(.*))?$/, renderJoin, 'home', true],
@@ -81,7 +82,7 @@ const TABS = [
   ['play', '#/play', 'knight', 'Spielen'],
   ['puzzles', '#/puzzles', 'puzzle', 'Puzzles'],
   ['train', '#/train', 'dumbbell', 'Training'],
-  ['stats', '#/stats', 'chart', 'Statistik'],
+  ['friends', '#/freunde', 'users', 'Freunde'],
 ];
 
 const root = document.getElementById('app');
@@ -97,7 +98,7 @@ const NAV_EXTRA = [
   ['#/explorer', 'search', 'Explorer'],
   ['#/analysis', 'flask', 'Analyse'],
   ['#/games', 'library', 'Meine Partien'],
-  ['#/rangliste', 'trophy', 'Rangliste'],
+  ['#/stats', 'chart', 'Statistik'],
 ];
 
 function drawTabs(active) {
@@ -111,7 +112,7 @@ function drawTabs(active) {
   tabbar.replaceChildren(
     h('a', { class: 'nav-logo', href: '#/' }, h('span', { class: 'logo' }, icon('knight', 18)), h('span', {}, 'Schachtrainer')),
     ...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active && !NAV_EXTRA.some(([hr]) => extraActive(hr)) ? ' active' : ''), href },
-      icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : id === 'play' && dueOnline ? h('span', { class: 'dot' }, dueOnline) : id === 'puzzles' && duePuzzles ? h('span', { class: 'dot' }, duePuzzles) : null)),
+      icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : id === 'friends' && dueOnline ? h('span', { class: 'dot' }, dueOnline) : id === 'puzzles' && duePuzzles ? h('span', { class: 'dot' }, duePuzzles) : null)),
     h('div', { class: 'nav-sep' }),
     ...NAV_EXTRA.map(([href, ic, label]) => h('a', { class: 'tab nav-extra' + (extraActive(href) ? ' active' : ''), href }, icon(ic, 20), h('span', {}, label))),
     h('a', { class: 'tab nav-extra nav-settings' + (path === 'settings' ? ' active' : ''), href: '#/settings' }, icon('settings', 20), h('span', {}, 'Einstellungen')));
@@ -202,7 +203,7 @@ setupSync(() => {
     if (cur && !cur.result && (cur.id !== shownGame.id || cur.moves.length !== shownGame.n)) render();
     return;
   }
-  if (['', 'stats', 'train', 'program', 'path', 'lessons', 'games', 'settings', 'traps', 'repertoire', 'mistakes', 'openings', 'endgames'].includes(r)) render();
+  if (['', 'stats', 'freunde', 'train', 'program', 'path', 'lessons', 'games', 'settings', 'traps', 'repertoire', 'mistakes', 'openings', 'endgames'].includes(r)) render();
 });
 // Online-Partien: Herausforderungen und „Du bist am Zug“ im Hintergrund beobachten
 let lastPending = 0;

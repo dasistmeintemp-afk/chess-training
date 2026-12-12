@@ -3,7 +3,7 @@ import { test, expect } from './helpers.mjs';
 
 const ROUTES = ['', 'play', 'puzzles', 'rush', 'train', 'lessons', 'lesson/fork', 'threats', 'classics', 'vision', 'program', 'calc',
   'repertoire', 'path', 'traps', 'trap/schaefer', 'explorer', 'mistakes', 'openings', 'opening/italian', 'endgames', 'endgame/kq',
-  'analysis', 'games', 'stats', 'settings'];
+  'analysis', 'games', 'stats', 'freunde', 'settings'];
 
 test('alle Bereiche laden ohne JavaScript-Fehler', async ({ page }) => {
   for (const r of ROUTES) {

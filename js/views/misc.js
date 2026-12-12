@@ -127,7 +127,7 @@ export function renderHome(root) {
         return h('a', { class: 'list-item program-cta', href: '#/program' }, h('div', { class: 'lead g-blue' }, icon('target', 18)),
           h('div', { class: 'grow' }, h('b', {}, `Ziel ${pg.goal.target} · aktuell ${st.value}`), h('div', { class: 'mini-bar' }, h('div', { style: { width: `${pct}%` } }))), icon('next', 20, 'chev'));
       })(),
-      h('div', { class: 'stat-row' },
+      h('a', { class: 'stat-row', href: '#/stats', title: 'Statistik ansehen' },
         h('div', { class: 'stat' }, icon('flame', 20), h('b', {}, streak), h('span', {}, 'Tage Serie')),
         h('div', { class: 'stat' }, icon('puzzle', 20), h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung')),
         h('div', { class: 'stat' }, icon('trophy', 20), h('b', {}, pr.games ? pr.r : '–'), h('span', {}, pr.games ? (pr.games < 10 ? 'Elo (vorläufig)' : 'Deine Elo') : 'Elo: gewertet spielen'))),
@@ -173,6 +173,7 @@ export function renderTraining(root) {
         tile('#/vision', 'eye', 'g-purple', 'Brettvision', 'Koordinaten blind finden'),
         tile('#/openings', 'book', 'g-orange', 'Eröffnungen', dueOpenings().length ? `${dueOpenings().length} Linie(n) wiederholen` : '18 Linien, jeder Zug erklärt', dueOpenings().length ? `${dueOpenings().length}` : null),
         tile('#/woodpecker', 'zap', 'g-gold', 'Woodpecker', 'Fester Puzzle-Satz, jedes Mal schneller'),
+        tile('#/stats', 'chart', 'g-blue', 'Statistik', 'Elo, Genauigkeit, Schwächen, Erfolge'),
         tile('#/rangliste', 'trophy', 'g-gold', 'Rangliste', 'Vergleich in deinen Gruppen'),
         tile('#/explorer', 'search', 'g-blue', 'Eröffnungs-Explorer', 'Was die Meister spielen – 70.000 Partien'),
         tile('#/traps', 'alert', 'g-red', 'Fallen-Kurs', 'Eröffnungsfallen stellen und erkennen'),
@@ -389,7 +390,7 @@ export function renderStats(root) {
     requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${((cls[k] || 0) / totalMoves) * 100}%`; }));
     return h('div', { class: 'cls-bar-row' }, clsBadge(k), h('span', {}, CLS[k].label), h('div', { class: 'cls-bar' }, fill), h('b', {}, cls[k] || 0));
   }));
-  root.append(header('Statistik', { back: null }),
+  root.append(header('Statistik', { back: '#/' }),
     h('main', { class: 'page' },
       h('div', { class: 'stat-row' },
         h('div', { class: 'stat' }, icon('trophy', 20), h('b', {}, `${w}/${d}/${l}`), h('span', {}, 'S / R / N')),
