@@ -20,6 +20,7 @@ import { renderWoodpecker, renderWoodpeckerRun } from './views/woodpecker.js';
 import { renderLeaderboard, renderAdmin, renderJoin, renderPrivacy, renderFriends } from './views/family.js';
 import { renderExplorer, renderMasterGame } from './views/explorer.js';
 import { renderOnline, renderOnlineGame } from './views/online.js';
+import { renderCounters, renderCounter } from './views/counters.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast, preloadSounds } from './ui.js';
@@ -67,6 +68,8 @@ const routes = [
   [/^lesson\/(.+)$/, renderLesson, 'train', false],
   [/^mistakes(?:\/(\w+))?$/, (r, m) => renderMistakes(r, m || null), 'train', false],
   [/^openings$/, renderOpeningList, 'train', true],
+  [/^konter$/, renderCounters, 'train', true],
+  [/^konter\/(k-[\w-]+)$/, renderCounter, 'train', false],
   [/^opening\/(.+)$/, renderOpeningTrainer, 'train', false],
   [/^endgames$/, renderEndgameList, 'train', true],
   [/^endgame\/(.+)$/, renderEndgame, 'train', false],

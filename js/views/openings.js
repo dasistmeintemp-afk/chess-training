@@ -1,5 +1,6 @@
 // Eröffnungstrainer: Lernen (mit Pfeil + Erklärung) und Üben (aus dem Gedächtnis).
 import { Chess } from '../vendor/chess.js';
+import { COUNTERS } from '../counters.js';
 import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
 import { header } from '../components.js';
@@ -11,7 +12,7 @@ const OP_INTERVALS = [1, 3, 7, 16, 35, 90];
 /** Eröffnungslinien, deren Wiederholung fällig ist. */
 export function dueOpenings() {
   const prog = store.openingProgress();
-  return LINES.filter((l) => prog[l.id]?.due && prog[l.id].due <= Date.now());
+  return [...LINES, ...COUNTERS].filter((l) => prog[l.id]?.due && prog[l.id].due <= Date.now());
 }
 
 /** Passende Trainingslinie zu einer Partie (längste gemeinsame Zugfolge, mind. 4 Halbzüge). */
@@ -94,7 +95,7 @@ export function renderOpeningTrainer(root, rawId) {
   const listEl = h('div', { class: 'card op-moves' });
   const ctrl = h('div', { class: 'card' });
 
-  root.append(header(line.name, { back: '#/openings' }),
+  root.append(header(line.name, { back: line.id.startsWith('k-') ? `#/konter/${line.id}` : '#/openings' }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, boardHost)),
       h('div', { class: 'side-col' }, ctrl, info, listEl)));

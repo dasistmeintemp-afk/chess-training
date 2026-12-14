@@ -2,6 +2,7 @@
 // "lines": trainierbare Hauptvarianten mit einer Erklärung zu JEDEM Zug.
 // "names": zusätzliche Namen zur Erkennung (ohne Training).
 // Jeder Zug: [SAN, Erklärung]
+import { COUNTERS } from './counters.js';
 
 export const LINES = [
   {
@@ -494,10 +495,14 @@ const ALL = [
   ...NAMES.map(([s, n]) => ({ name: n, sans: s.split(' ') })),
 ];
 
+// Für die Namenserkennung auch die Eröffnungen aus dem Konter-Training (nur die kennzeichnenden Züge;
+// nicht für isBook, sonst gälten fragwürdige Gambit-Züge in der Analyse als „Buchzug“).
+const NAMED = [...ALL, ...COUNTERS.map((c) => ({ name: c.name, sans: c.moves.slice(0, c.key).map((m) => m[0]) }))];
+
 /** Name der Eröffnung für eine SAN-Zugfolge (längster passender Eintrag). */
 export function detectOpening(sans) {
   let best = null;
-  for (const e of ALL) {
+  for (const e of NAMED) {
     if (e.sans.length > sans.length) continue;
     let ok = true;
     for (let i = 0; i < e.sans.length; i++) if (strip(e.sans[i]) !== strip(sans[i])) { ok = false; break; }
@@ -519,4 +524,5 @@ export function isBook(sans, n) {
 
 export function strip(san) { return san.replace(/[+#!?]/g, ''); }
 
-export function getLine(id) { return LINES.find((l) => l.id === id); }
+/** Trainierbare Linie: Eröffnungen und Konter-Linien (id beginnt mit „k-“) */
+export function getLine(id) { return LINES.find((l) => l.id === id) || COUNTERS.find((l) => l.id === id); }

@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.18.0';
+export const APP_VERSION = '2.19.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.19.0',
+    date: '2026-12-14',
+    items: [
+      'Neu: Konter-Training (Training → Konter-Training) – 55 Eröffnungen, die dir als Gegner begegnen, vom Schäfermatt-Versuch bis zum Londoner System',
+      'Zu jeder Eröffnung: was der Gegner vorhat, Stärken und Schwachstellen, der Konter-Plan und eine mit Stockfish geprüfte Antwortlinie mit Erklärung zu jedem Zug',
+      'Lernen, Üben in wachsenden Abständen oder direkt gegen den Computer ausspielen – und sehen, welche Eröffnungen dir in deinen Partien am häufigsten begegnen',
+    ],
+  },
   {
     version: '2.18.0',
     date: '2026-12-12',

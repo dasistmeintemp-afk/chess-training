@@ -35,3 +35,24 @@ test('Stufen-Pfad zeigt die Stufen und startet die Prüfung', async ({ page }) =
   await page.goto('/#/path/exam/s1');
   await expect(page.locator('.side-col')).toContainText('Aufgabe 1/10');
 });
+
+test('Konter-Training: Übersicht, Detail mit Vor-/Nachteilen, Lernen und gegen Computer ausspielen', async ({ page }) => {
+  await page.goto('/#/train');
+  await page.locator('.tile', { hasText: 'Konter-Training' }).click();
+  await expect(page.locator('main')).toContainText('Eröffnungen, die dir als Gegner begegnen');
+  await page.locator('input[type=search]').fill('London');
+  await page.locator('.counter-row', { hasText: 'Londoner System' }).click();
+  await expect(page).toHaveURL(/#\/konter\/k-london$/);
+  await expect(page.locator('.pros-cons')).toContainText('Stärken der Eröffnung');
+  await expect(page.locator('.pros-cons')).toContainText('Schwachstellen');
+  await expect(page.locator('.counter-plan')).toContainText('So konterst du');
+  await page.getByRole('button', { name: 'Weiter' }).click();
+  await expect(page.locator('.counter-move')).toContainText('du');
+  await page.getByRole('link', { name: 'Lernen' }).click();
+  await expect(page).toHaveURL(/#\/opening\/k-london\?c=b$/);
+  await expect(page.locator('main')).toContainText('Weiß baut immer gleich auf');
+  await page.goto('/#/konter/k-london');
+  await page.getByRole('button', { name: 'Gegen Computer ausspielen' }).click();
+  await expect(page).toHaveURL(/#\/game$/);
+  await expect(page.locator('.movelist')).toContainText('d4', { timeout: 20000 }); // der Computer eröffnet mit 1.d4
+});

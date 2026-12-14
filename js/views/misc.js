@@ -172,6 +172,7 @@ export function renderTraining(root) {
         tile('#/calc', 'flask', 'g-red', 'Rechnen & Visualisieren', 'Lösungen im Kopf, ohne zu ziehen'),
         tile('#/vision', 'eye', 'g-purple', 'Brettvision', 'Koordinaten blind finden'),
         tile('#/openings', 'book', 'g-orange', 'Eröffnungen', dueOpenings().length ? `${dueOpenings().length} Linie(n) wiederholen` : '18 Linien, jeder Zug erklärt', dueOpenings().length ? `${dueOpenings().length}` : null),
+        tile('#/konter', 'flag', 'g-red', 'Konter-Training', 'Gegner-Eröffnungen bestrafen – Stärken, Schwächen, Antworten'),
         tile('#/woodpecker', 'zap', 'g-gold', 'Woodpecker', 'Fester Puzzle-Satz, jedes Mal schneller'),
         tile('#/stats', 'chart', 'g-blue', 'Statistik', 'Elo, Genauigkeit, Schwächen, Erfolge'),
         tile('#/rangliste', 'trophy', 'g-gold', 'Rangliste', 'Vergleich in deinen Gruppen'),

@@ -1100,3 +1100,16 @@ button.online-row { cursor: pointer; }
 .friends-intro .big-ico { margin: 0 auto 10px; width: 60px; height: 60px; border-radius: 16px; display: grid; place-items: center; color: #fff; }
 .friends-intro .row-btns { justify-content: center; }
 a.stat-row { color: inherit; }
+/* Konter-Training */
+.counter-row .chip { flex: none; }
+.counter-move { min-height: 3.4em; padding: 8px 4px 0; font-size: .95em; }
+.you-tag, .opp-tag { display: inline-block; font-size: .72em; font-weight: 700; padding: 1px 7px; border-radius: 99px; vertical-align: middle; }
+.you-tag { background: var(--accent-soft); color: var(--accent); }
+.opp-tag { background: var(--surface2); color: var(--muted); }
+.pros-cons { display: grid; gap: 10px; }
+@media (min-width: 560px) { .pros-cons { grid-template-columns: 1fr 1fr; } }
+.pros-cons h3 { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.pros-cons > div:first-child h3 { color: var(--accent); }
+.pros-cons > div:last-child h3 { color: var(--danger); }
+.pc-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.counter-plan h3 { display: flex; align-items: center; gap: 4px; }

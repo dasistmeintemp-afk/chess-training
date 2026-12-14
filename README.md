@@ -25,6 +25,7 @@ ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
 | **🧩 Puzzles** | Über 2500 Taktikaufgaben aus echten Turnierpartien (beide Spieler Elo 2200+, Lichess-Broadcast-Datenbank) mit Angabe der Partie, eigener Puzzle-Wertung, Themenfilter (Gabel, Fesselung, Spieß, Abzug, Opfer, Endspiel …), Hinweisen und Lösung. Nach jedem Puzzle eine **Erklärung** und bei falschen Zügen die Widerlegung; ungewerteter **Lernmodus**. Mit Stockfish geprüft und nach Schwierigkeit bewertet (Wertung 500–2500). |
 | **🔎 Eröffnungs-Explorer** | Zugstatistik aus 70.000 Turnierpartien (beide Spieler Elo 2200+, Lichess-Broadcasts eines Jahres): Häufigkeit, Weiß/Remis/Schwarz, Elo-Schnitt, Stockfish-Bewertung, Beispielpartien zum Nachspielen und ein Training gegen die Datenbank (der Gegner antwortet wie die Meister). |
 | **🪜 Stufen-Pfad** | Vier Stufen (bis 800, 800–1200, 1200–1600, 1600+) mit Lektionen, Endspielen, Fallen und Puzzles im passenden Bereich; jede Stufe endet mit einer Prüfung (10 Puzzles, 7 richtig), die man auch direkt ablegen kann. |
+| **⚔️ Konter-Training** | 55 Eröffnungen, die einem als Gegner begegnen (Schäfermatt-Versuche, Fried Liver, Stafford-, Englund-, Königs- und Evans-Gambit, Londoner System, Sizilianisch, Französisch, Caro-Kann, Holländisch, Königsindisch, Grob …): Idee des Gegners, Stärken und Schwachstellen, Konter-Plan und eine mit Stockfish geprüfte Antwortlinie mit Erklärung zu jedem Zug. Lernen, Üben in wachsenden Abständen und direkt gegen den Computer ausspielen; zeigt, welche Eröffnungen dir in deinen Partien am häufigsten begegnen. |
 | **🪤 Fallen-Kurs** | 12 bekannte Eröffnungsfallen (Schäfermatt, Seekadettenmatt, Elefantenfalle, Arche-Noah-Falle …): selbst stellen und im kritischen Moment erkennen, mit Erklärung zu jedem wichtigen Zug. |
 | **↻ Puzzle-Wiederholung** | Verpatzte oder nur mit Hilfe gelöste Puzzles kommen nach 1, 3, 7 und 16 Tagen wieder (eingestreut oder über den Filter „Wiederholen“); nach vier sauberen Lösungen gelten sie als gemeistert. Wiederholungen zählen nicht für die Wertung. |
 | **🐦 Woodpecker** | Die Woodpecker-Methode: ein fester Satz (50/100/200 Puzzles, leicht/passend/fordernd) wird in mehreren Durchgängen gelöst – mit Uhr, Trefferquote, Vergleich zum vorigen Durchgang und Zielzeit (etwa die Hälfte). Pausieren jederzeit möglich. |
@@ -265,6 +266,7 @@ npm run serve
 - `node tools/master-puzzles.mjs <datei.pgn> [Worker] [Anzahl]` – Puzzles aus Turnierpartien (Lichess-Broadcast-PGN, CC0); danach `MASTERS_ONLY=1 node tools/generate-puzzles.mjs merge`, `tag-puzzles`, `rate-puzzles`
 - `node tools/build-explorer.mjs <datei.pgn> …` – baut den Eröffnungs-Explorer (data/explorer.json, data/master-games.json)
 - `node tools/check-traps.mjs` – prüft den Fallen-Kurs mit Stockfish
+- `node tools/check-counters.mjs` – prüft das Konter-Training mit Stockfish (jeder Konter-Zug nahe am besten Zug)
 - `node tools/tag-puzzles.mjs` – erkennt Motive (Fesselung, Spieß, Abzug, Grundreihe …) in allen Puzzles
 - `node tools/build-repertoire.mjs` – berechnet die Nebenvarianten für das Repertoire
 
