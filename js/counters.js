@@ -2,6 +2,8 @@
 // Jede Linie: [SAN, Erklärung]; side = die Farbe, die kontert (du), by = wer die Eröffnung spielt.
 // key = Halbzüge, an denen man die Eröffnung erkennt (für „Gegen diese Eröffnungen spielst du am häufigsten“).
 // Alle Linien sind mit Stockfish geprüft (tools/check-counters.mjs).
+import { Chess } from './vendor/chess.js';
+import { COUNTER_EVALS } from './counter-evals.js';
 
 export const COUNTER_GROUPS = [
   ['e4e5', 'Gegen 1.e4 e5 (du hast Schwarz)'],
@@ -318,7 +320,9 @@ export const COUNTERS = [
       ['d5', 'Schwarz blockt.'],
       ['Bxd5+', 'Noch ein Schach.'],
       ['Kg6', 'Der König steht völlig offen.'],
-      ['h4', 'Droht h5+ – Weiß hat einen gewaltigen Angriff.'],
+      ['Qg3+', 'Schach – die Dame bringt sich mit Tempo in den Angriff.'],
+      ['Qg5', 'Schwarz bietet den Damentausch an.'],
+      ['Qxc7', 'Weiß nimmt noch einen Bauern und bleibt im Angriff – entscheidender Vorteil.'],
     ],
   },
   {
@@ -961,20 +965,243 @@ export const COUNTERS = [
   },
 ];
 
-export const getCounter = (id) => COUNTERS.find((c) => c.id === id);
+export const getCounter = (id) => COUNTERS.find((c) => c.id === id);  // auch nach den Ergänzungen unten gültig
 
-/** Wie oft kam diese Eröffnung in eigenen Partien vor (du auf der Konter-Seite)? -> { games, score } */
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const posKey = (fen) => fen.split(' ').slice(0, 2).join(' ');
+let keyPositions = null;
+/** Stellung, an der man die Eröffnung erkennt (unabhängig von der Zugfolge) */
+function keyPos() {
+  if (keyPositions) return keyPositions;
+  keyPositions = new Map();
+  for (const c of COUNTERS) {
+    const ch = new Chess();
+    for (const [san] of c.moves.slice(0, c.key)) ch.move(san);
+    keyPositions.set(c.id, posKey(ch.fen()));
+  }
+  return keyPositions;
+}
+/** Konter-Kapitel zu einer Partie: die genaueste Eröffnung, deren Stellung erreicht wurde (du auf der Konter-Seite) */
+export function counterForGame(g) {
+  if (!g || !Array.isArray(g.sans) || (g.startFen && g.startFen !== START)) return null;
+  const seen = new Set();
+  const ch = new Chess();
+  seen.add(posKey(ch.fen()));
+  for (const san of g.sans.slice(0, 24)) { try { ch.move(san); } catch { break; } seen.add(posKey(ch.fen())); }
+  let best = null;
+  for (const c of COUNTERS) {
+    if (c.side !== g.userColor || !seen.has(keyPos().get(c.id))) continue;
+    if (!best || c.key > best.key) best = c;
+  }
+  return best;
+}
+/** Wie oft kam diese Eröffnung in eigenen Partien vor (du auf der Konter-Seite)? -> { id: { games, points } } */
 export function counterStats(games) {
   const stats = {};
-  for (const c of COUNTERS) {
-    const key = c.moves.slice(0, c.key).map((m) => m[0]);
-    for (const g of games) {
-      if (g.userColor !== c.side || !Array.isArray(g.sans) || g.sans.length < key.length) continue;
-      if (!key.every((s, i) => g.sans[i] === s)) continue;
-      const st = (stats[c.id] = stats[c.id] || { games: 0, points: 0 });
-      st.games++;
-      st.points += g.result === '1/2-1/2' ? 0.5 : (g.result === '1-0') === (g.userColor === 'w') ? 1 : 0;
-    }
+  for (const g of games) {
+    const c = counterForGame(g);
+    if (!c) continue;
+    const st = (stats[c.id] = stats[c.id] || { games: 0, points: 0 });
+    st.games++;
+    st.points += g.result === '1/2-1/2' ? 0.5 : (g.result === '1-0') === (g.userColor === 'w') ? 1 : 0;
   }
   return stats;
+}
+/** Einstufung nach Stockfish (Gewinnchance der konternden Seite am Ende der Hauptlinie) */
+export function counterVerdict(c) {
+  const pct = COUNTER_EVALS[c.id]?.[0];
+  if (pct == null) return null;
+  if (pct >= 65) return { key: 'punish', label: 'Bestrafbar', text: 'Die Eröffnung ist unkorrekt – mit der richtigen Antwort stehst du klar besser.', pct };
+  if (pct >= 55) return { key: 'edge', label: 'Riskant', text: 'Mit genauem Spiel bekommst du einen spürbaren Vorteil.', pct };
+  return { key: 'equal', label: 'Ausgeglichen', text: 'Mit der richtigen Antwort stehst du gut – aber es gibt keinen Gewinn auf Knopfdruck: Ziel ist ein bequemer Ausgleich.', pct };
+}
+
+// ---------------------------------------------------------------------------
+// Ergänzungen je Eröffnung: Häufigkeit (3 häufig · 2 gelegentlich · 1 selten), weitere Stärken/Schwächen,
+// „Vorsicht“ (typische Fehler) und Abzweigungen. Eine Abzweigung übernimmt die ersten `at` Halbzüge
+// der Hauptlinie und beginnt mit einem anderen Zug des Gegners.
+const EXTRA = {
+  'k-scholar': { freq: 3, pros: ['Funktioniert auch mit Df3 statt Dh5'],
+    beware: ['Nach 2.Dh5 nicht 2…Sf6?? – dann 3.Dxe5+ mit Bauerngewinn', 'Nach 3.Lc4 unbedingt f7 decken: 3…Sf6?? 4.Dxf7#'],
+    branches: [{ name: '2.Df3 (Dame über f3)', at: 2, moves: [['Qf3', 'Die Dame zielt über f3 auf f7.'], ['Nf6', 'Entwickelt und versperrt die f-Linie.'], ['Bc4', 'Der Läufer kommt dazu.'], ['Nc6', 'Entwickeln – f7 ist gedeckt.'], ['Ne2', 'Weiß entwickelt.'], ['Na5', 'Greift den Läufer c4 an – der wichtigste Angreifer verschwindet oder muss weichen.']] }] },
+  'k-friedliver': { freq: 3, pros: ['Viele Hobbyspieler kennen die richtige Abwehr nicht'],
+    beware: ['5…Sxd5?? 6.Sxf7! – der echte Fried-Liver-Angriff mit Königsjagd', 'Nach …h6 und …e4 nicht zu gierig werden: erst Figuren entwickeln'],
+    branches: [
+      { name: '6.d3 (ruhig)', at: 10, moves: [['d3', 'Weiß schützt den Läufer nicht mit Schach, sondern ruhig.'], ['h6', 'Vertreibt den Springer.'], ['Nf3', 'Zurück.'], ['e4', 'Mit Tempo gegen den Springer.'], ['Qe2', 'Fesselt den Bauern e4.'], ['Nxc4', 'Tauscht den starken Läufer.'], ['dxc4', 'Zurückschlagen.'], ['Bc5', 'Entwickeln – Schwarz hat gute Kompensation.']] },
+      { name: '8.Df3 (Bogoljubow)', at: 14, moves: [['Qf3', 'Die Dame greift c6 an und zielt auf a8.'], ['Be7', 'Ruhig entwickeln: Nimmt Weiß auf c6, bekommt Schwarz mit …Ld7 und …Tb8 starken Angriff.'], ['Be2', 'Der Läufer zieht sich zurück.'], ['O-O', 'Rochade.'], ['d3', 'Solide.'], ['Nd5', 'Der Springer steht stark – Schwarz hat gute Kompensation für den Bauern.']] }] },
+  'k-evans': { freq: 1,
+    beware: ['f7 immer im Blick behalten: Db3 und Lc4 zielen gemeinsam darauf'],
+    branches: [{ name: '6.O-O (erst rochieren)', at: 10, moves: [['O-O', 'Weiß rochiert, bevor er d4 spielt.'], ['d6', 'Solide.'], ['d4', 'Jetzt doch ins Zentrum.'], ['Bb6', 'Der Läufer steht sicher auf b6.']] }] },
+  'k-kingsgambit': { freq: 2,
+    beware: ['Nach 2…exf4 nicht gierig mit …g5 alles halten wollen – einfacher ist …d5'],
+    branches: [{ name: '3.Lc4 (Läufergambit)', at: 4, moves: [['Bc4', 'Das Läufergambit: …Dh4+ ist jetzt möglich, aber der König kann nach f1.'], ['Nf6', 'Entwickeln und e4 angreifen.'], ['Nc3', 'Deckt e4.'], ['c6', 'Bereitet …d5 vor.'], ['Bb3', 'Der Läufer weicht aus.'], ['d5', 'Der Konter im Zentrum.']] }] },
+  'k-danish': { freq: 1,
+    beware: ['Nicht 3…dxc3 4.Lc4 cxb2 5.Lxb2 – zwei Bauern mehr, aber die weißen Läufer werden sehr gefährlich'],
+    branches: [{ name: '6.Sc3 statt Sf3', at: 10, moves: [['Nc3', 'Greift die Dame an – lässt aber d4 ungedeckt.'], ['Qxd4', 'Die Dame nimmt den Bauern: Schwarz ist einen Bauern voraus.'], ['Bd3', 'Weiß entwickelt.'], ['Bg4', 'Aktiver Läufer, verhindert Sf3 ohne Fesselung.'], ['Nf3', 'Weiß entwickelt.'], ['Qd7', 'Die Dame zieht sich sicher zurück – Schwarz behält den Mehrbauern.']] }] },
+  'k-center': { freq: 1, pros: ['Bringt den Gegner früh in offene Stellungen'],
+    beware: ['Die Dame nicht vorschnell tauschen – dann hat Weiß keine Probleme mehr'],
+    branches: [{ name: '4.Da4', at: 6, moves: [['Qa4', 'Die Dame weicht nach a4 aus.'], ['Nf6', 'Entwickeln.'], ['Nc3', 'Deckt e4.'], ['Bb4', 'Fesselung.'], ['Bd2', 'Löst sie.'], ['O-O', 'Rochade – Schwarz ist voraus in der Entwicklung.']] }] },
+  'k-vienna': { freq: 2, pros: ['Kann leicht in scharfe Gambits übergehen'], cons: ['Der Bauer e4 wird nach …d5 zum Angriffsziel'],
+    beware: ['Auf 3.f4 nicht 3…exf4?! 4.e5 – der Springer muss zurück'],
+    branches: [{ name: '3.g3 (Fianchetto)', at: 4, moves: [['g3', 'Ruhige Fianchetto-Variante.'], ['d5', 'Zentrum.'], ['exd5', 'Tausch.'], ['Nxd5', 'Der Springer steht zentral.'], ['Bg2', 'Druck auf d5.'], ['Nxc3', 'Tauschen.'], ['bxc3', 'Zurück.'], ['Bd6', 'Entwickeln – ausgeglichen und bequem.']] }] },
+  'k-bishop': { freq: 1, pros: ['Wenig Theorie'],
+    beware: ['Den Läufer c4 im Blick behalten: Mit …c6 und …d5 nimmst du ihm die Diagonale'],
+    branches: [{ name: '3.d4 (Urusow-Ideen)', at: 4, moves: [['d4', 'Weiß öffnet sofort.'], ['exd4', 'Nehmen.'], ['Nf3', 'Gambit-Spiel.'], ['Nxe4', 'Den Bauern nehmen.'], ['Qxd4', 'Weiß holt einen Bauern zurück.'], ['Nf6', 'Der Springer zieht sich zurück.'], ['Bg5', 'Fesselt.'], ['Nc6', 'Entwickelt mit Tempo gegen die Dame – Schwarz ist voraus in der Entwicklung.']] }] },
+  'k-ponziani': { freq: 1, pros: ['Ungewohnt – viele Gegner kennen keine Theorie'],
+    beware: ['Nach 4.d4 nicht passiv werden – …Sxe4 ist die aktive Antwort'],
+    branches: [{ name: '5.Ld3', at: 8, moves: [['Bd3', 'Greift den Springer e4 an.'], ['d5', 'Stützt den Springer.'], ['Nxe5', 'Weiß holt den Bauern.'], ['Bd6', 'Entwickeln und den Springer e5 angreifen.'], ['O-O', 'Weiß rochiert.'], ['Nxe5', 'Tauschen.'], ['dxe5', 'Zurück.'], ['Bxe5', 'Schwarz ist einen Bauern voraus.']] }] },
+  'k-scotchgambit': { freq: 2, pros: ['Kann in den Max-Lange-Angriff übergehen'],
+    beware: ['Nach 5.e5 sofort …d5 – nicht den Springer passiv nach g8 zurückziehen'],
+    branches: [{ name: '5.O-O', at: 8, moves: [['O-O', 'Weiß rochiert und lässt e4 hängen.'], ['Nxe4', 'Nehmen.'], ['Re1', 'Fesselt den Springer.'], ['d5', 'Stützt den Springer mit Tempo gegen den Läufer.'], ['Bxd5', 'Weiß opfert zurück.'], ['Qxd5', 'Nehmen.'], ['Nc3', 'Greift die Dame an.'], ['Qa5', 'Die Dame steht sicher – Schwarz hat Material.']] }] },
+  'k-fourknights': { freq: 2, pros: ['Klare Entwicklungszüge'], cons: ['Sehr symmetrisch, schwer zu gewinnen'],
+    beware: ['Nach Lg5 die Fesselung mit …De7 auflösen – nicht …h6/…g5 überstürzen'],
+    branches: [{ name: '4.d4 (Schottisches Vierspringerspiel)', at: 6, moves: [['d4', 'Weiß öffnet das Zentrum.'], ['exd4', 'Nehmen.'], ['Nxd4', 'Zurück.'], ['Bb4', 'Fesselung und Druck auf e4.'], ['Nxc6', 'Weiß tauscht.'], ['bxc6', 'Zurück zur Mitte.'], ['Bd3', 'Deckt e4.'], ['d5', 'Der befreiende Zentrumsvorstoß.']] }] },
+  'k-halloween': { freq: 1, pros: ['Großes Bauernzentrum'],
+    beware: ['Die Mehrfigur nicht für zwei Bauern zurückgeben, nur um Ruhe zu haben – mit …d5 und Entwicklung ist sie sicher'],
+    branches: [{ name: '6.Lc4 statt e5', at: 10, moves: [['Bc4', 'Weiß entwickelt zuerst.'], ['Bb4', 'Fesselung, Druck auf e4.'], ['e5', 'Weiß greift den Springer an.'], ['Ne4', 'Der Springer springt ins Zentrum.']] }] },
+  'k-jerome': { freq: 1, pros: ['Für Überraschungspartien im Blitz'], cons: ['Mit ruhiger Verteidigung gewinnt Schwarz leicht'],
+    beware: ['Den König nicht „aktiv“ machen – erst …d6, …Sf6 und Turm nach f8'],
+    branches: [{ name: '6.Dh5+', at: 10, moves: [['Qh5+', 'Schach – Weiß jagt den König.'], ['Ng6', 'Der Springer blockt.'], ['Qd5+', 'Noch ein Schach.'], ['Kf8', 'Der König geht in Sicherheit.'], ['Qxc5+', 'Weiß holt eine Figur zurück.'], ['d6', 'Schwarz bleibt eine Figur voraus.']] }] },
+  'k-latvian': { freq: 1, pros: ['Schwarz spielt sofort auf Angriff'],
+    beware: ['Erst 3.Sxe5 bringt klaren Vorteil – nicht ziellos 3.exf5 spielen'],
+    branches: [{ name: '3…Sc6', at: 5, moves: [['Nc6', 'Schwarz greift den Springer an.'], ['Qh5+', 'Schach auf der geschwächten Diagonale.'], ['g6', 'Blockt.'], ['Nxg6', 'Der Springer schlägt – nach …hxg6 nimmt die Dame den Turm h8.'], ['Nf6', 'Greift die Dame an.'], ['Qh3', 'Die Dame bleibt auf der h-Linie.'], ['Rg8', 'Schwarz greift den Springer an.'], ['Nxf8', 'Weiß tauscht – mit Mehrbauern und zerstörter schwarzer Stellung.']] }] },
+  'k-damiano': { freq: 1, pros: ['Wirkt für Anfänger natürlich'],
+    beware: ['Spielt Schwarz 3…De7 statt …fxe5, den Springer mit Sf3 zurückziehen – nicht gierig bleiben'],
+    branches: [{ name: '3…De7', at: 5, moves: [['Qe7', 'Schwarz greift den Springer an.'], ['Nf3', 'Zurück.'], ['Qxe4+', 'Schwarz holt den Bauern.'], ['Be2', 'Blockt – Weiß ist weit voraus in der Entwicklung.']] }] },
+  'k-elephant': { freq: 1, pros: ['Wenig bekannt'],
+    beware: ['Nach 3…e4 nicht 4.Se5?! – 4.De2 fesselt den Bauern und gewinnt ihn'],
+    branches: [{ name: '3…Ld6', at: 5, moves: [['Bd6', 'Schwarz deckt e5 mit dem Läufer.'], ['d4', 'Weiß greift e5 an.'], ['e4', 'Vorstoß.'], ['Ne5', 'Der Springer steht stark.'], ['Nf6', 'Entwickeln.'], ['Nc3', 'Entwickeln – Weiß ist einen Bauern voraus.']] }] },
+  'k-stafford': { freq: 3, pros: ['Schwarz bekommt schnelle, aktive Figuren'], cons: ['Wer die Fallen kennt, steht einfach besser'],
+    beware: ['Nicht 5.e5? Se4! – dann drohen Fallen mit …Lc5 und …Lxf2+', 'g4 und e4 müssen gedeckt bleiben – deshalb Le2'],
+    branches: [{ name: '5…Ld6', at: 9, moves: [['Bd6', 'Schwarz entwickelt ruhig.'], ['Nc3', 'Entwickeln.'], ['O-O', 'Rochade.'], ['Be2', 'Entwickeln.'], ['Re8', 'Druck auf e4.'], ['O-O', 'Rochade – Weiß bleibt Bauer mehr.']] }] },
+  'k-philidor': { freq: 2, pros: ['Klarer, fester Aufbau'],
+    beware: ['Nicht zu schnell auf f7 opfern – Schwarz steht fest, den Raumvorteil geduldig nutzen'],
+    branches: [{ name: '3…exd4', at: 5, moves: [['exd4', 'Schwarz gibt das Zentrum auf.'], ['Nxd4', 'Zurück.'], ['Nf6', 'Entwickeln.'], ['Nc3', 'Deckt e4.'], ['Be7', 'Entwickeln.'], ['Bf4', 'Aktiver Läufer.'], ['O-O', 'Rochade.'], ['Qd2', 'Plant lange Rochade – Weiß hat mehr Raum.']] }] },
+  'k-petrov': { freq: 2, pros: ['Viele Abtausch-Varianten'], cons: ['Gegen ruhige Linien wenig Gegenspiel'],
+    beware: ['Spielt Schwarz 3…Sxe4??, gewinnt 4.De2! Material – nicht verpassen', 'Kein 4.Sxf7?! (Cochrane-Gambit) – unnötig riskant'],
+    branches: [{ name: '3…Sxe4?? (die Falle)', at: 5, moves: [['Nxe4', 'Ein Fehler!'], ['Qe2', 'Fesselt den Springer – Schwarz verliert Material.'], ['Qe7', 'Schwarz deckt den Springer.'], ['Qxe4', 'Weiß nimmt.'], ['d6', 'Greift den Springer an.'], ['d4', 'Deckt den Springer – Weiß ist einen Bauern voraus.']] }] },
+  'k-sicilian': { freq: 3, cons: ['Gegen das Alapin wirken viele schwarze Lieblingssysteme nicht'],
+    beware: ['Ohne d4 hat Weiß nichts erreicht – c3 ist nur die Vorbereitung'],
+    branches: [{ name: '2…d5', at: 3, moves: [['d5', 'Schwarz greift sofort e4 an.'], ['exd5', 'Tausch.'], ['Qxd5', 'Die Dame steht zentral.'], ['d4', 'Zentrum.'], ['Nf6', 'Entwickeln.'], ['Nf3', 'Entwickeln.'], ['Bg4', 'Fesselt.'], ['Be2', 'Löst die Fesselung vor.'], ['e6', 'Schwarz entwickelt.'], ['O-O', 'Rochade – Weiß hat ein schönes Zentrum.']] }] },
+  'k-french': { freq: 3,
+    beware: ['Nicht zu früh f4 – erst die Kette c3/d4 sichern'],
+    branches: [{ name: '4…Db6', at: 7, moves: [['Qb6', 'Sofort Druck auf d4 und b2.'], ['Nf3', 'Deckt d4.'], ['Bd7', 'Schwarz entwickelt.'], ['a3', 'Bereitet b4 vor.']] }] },
+  'k-carokann': { freq: 3, pros: ['Sehr schwer zu überrumpeln'], cons: ['Wenige Gewinnchancen gegen ruhiges Spiel'],
+    beware: ['Auf …c5 ruhig bleiben: mit Le3 und c3 das Zentrum halten'],
+    branches: [{ name: '3…c5', at: 5, moves: [['c5', 'Schwarz greift sofort an.'], ['dxc5', 'Nehmen.'], ['Nc6', 'Entwickeln.'], ['Bb5', 'Fesselt den Springer.'], ['e6', 'Schwarz entwickelt.'], ['Be3', 'Hält den Mehrbauern.']] }] },
+  'k-scandi': { freq: 3, cons: ['Die Dame steht früh im Mittelpunkt und wird zum Ziel'],
+    beware: ['Nach 2…Sf6 den Bauern d5 nicht krampfhaft halten – d4 und c4 genügen'],
+    branches: [{ name: '2…Sf6', at: 3, moves: [['Nf6', 'Schwarz holt den Bauern später mit dem Springer.'], ['d4', 'Zentrum.'], ['Nxd5', 'Nehmen.'], ['Nf3', 'Entwickeln.'], ['g6', 'Fianchetto.'], ['c4', 'Vertreibt den Springer.'], ['Nb6', 'Zurück.'], ['Nc3', 'Weiß hat ein großes Zentrum.']] }] },
+  'k-pirc': { freq: 2, pros: ['Schwer zu knacken, wenn Weiß zu schnell angreift'], cons: ['Wenig Raum'],
+    beware: ['Nicht zu früh e5 – Schwarz wartet auf solche Ziele'],
+    branches: [{ name: '4…c6 (vor …Lg7)', at: 7, moves: [['c6', 'Schwarz plant …b5.'], ['Qd2', 'Plant Lh6.'], ['b5', 'Raum am Damenflügel.'], ['f3', 'Sichert e4.'], ['Nbd7', 'Schwarz entwickelt.'], ['g4', 'Angriff am Königsflügel – Weiß hat viel Raum.']] }] },
+  'k-modern': { freq: 2, pros: ['Schwarz legt sich spät fest'], cons: ['Schwarz steht oft beengt'],
+    beware: ['Nicht ohne Plan Figuren tauschen – der Raumvorteil zählt'],
+    branches: [{ name: '3…c6', at: 5, moves: [['c6', 'Schwarz plant …d5.'], ['Be3', 'Stützt d4.'], ['d5', 'Angriff auf e4.'], ['e5', 'Vorstoß mit Raumgewinn.']] }] },
+  'k-alekhine': { freq: 1, pros: ['Wenig Theorie bei ruhigem Weiß'],
+    beware: ['Nicht überdehnen: Der Vierbauernangriff (c4, f4) ist scharf – die ruhige Variante ist sicherer'],
+    branches: [{ name: '4…g6', at: 7, moves: [['g6', 'Fianchetto.'], ['Bc4', 'Greift den Springer an.'], ['Nb6', 'Zurück.'], ['Bb3', 'Der Läufer zielt auf f7.'], ['Bg7', 'Schwarz entwickelt.'], ['Ng5', 'Druck auf f7.']] }] },
+  'k-nimzowitsch': { freq: 1, pros: ['Flexibel – kann in viele Eröffnungen übergehen'], cons: ['Wenig Raum'],
+    beware: ['Nach 2…e5 (statt …d5) mit dxe5 und Sf3 einfach entwickeln'],
+    branches: [{ name: '2…e5', at: 3, moves: [['e5', 'Schwarz greift d4 an.'], ['dxe5', 'Nehmen.'], ['Nxe5', 'Zurück.'], ['Nf3', 'Tauschangebot.'], ['Nxf3+', 'Tausch.'], ['Qxf3', 'Weiß ist voraus in der Entwicklung.']] }] },
+  'k-owen': { freq: 1, pros: ['Schwarz legt sich spät fest'], cons: ['Der Läufer b7 kann blockiert werden'],
+    beware: ['Den Bauern e4 gut decken – er ist das Ziel des Läufers b7'],
+    branches: [{ name: '3…Sf6', at: 5, moves: [['Nf6', 'Druck auf e4.'], ['Qe2', 'Deckt e4.'], ['e6', 'Entwickeln.'], ['Nf3', 'Entwickeln.'], ['c5', 'Angriff auf d4.'], ['c3', 'Hält das Zentrum.']] }] },
+  'k-stgeorge': { freq: 1, pros: ['Kann in Igel-Strukturen übergehen'], cons: ['Der Damenflügel wird geschwächt'],
+    beware: ['Nach …b5 nicht Lxb5?? – a6 deckt b5'],
+    branches: [{ name: '2…e6', at: 3, moves: [['e6', 'Erst …e6.'], ['Nf3', 'Entwickeln.'], ['b5', 'Raum.'], ['Bd3', 'Deckt e4.'], ['Bb7', 'Druck auf e4.'], ['O-O', 'Rochade.'], ['c5', 'Angriff auf d4.'], ['c3', 'Hält das Zentrum.']] }] },
+  'k-smithmorra': { freq: 2, pros: ['Weiß bekommt leichtes Figurenspiel'],
+    beware: ['Wer annimmt (3…dxc3), muss die Theorie kennen – Ablehnen ist sicherer'],
+    branches: [{ name: '3.Sf3 (doch offen)', at: 4, moves: [['Nf3', 'Weiß verzichtet auf das Gambit.'], ['Nc6', 'Entwickeln.'], ['Nxd4', 'Zurück.'], ['Nf6', 'Entwickeln.'], ['Nc3', 'Offenes Sizilianisch.'], ['d6', 'Solide und flexibel.']] }] },
+  'k-wing': { freq: 1, pros: ['Schnelles Spiel'], cons: ['Schwächt den Damenflügel'],
+    beware: ['Nicht krampfhaft am Mehrbauern festhalten – Entwicklung zuerst'],
+    branches: [{ name: '3.d4', at: 4, moves: [['d4', 'Zentrum statt a3.'], ['d5', 'Angriff auf e4.'], ['e5', 'Vorstoß.'], ['Nc6', 'Entwickeln.'], ['a3', 'Weiß will den Bauern zurück.'], ['Bf5', 'Entwickeln – Schwarz steht bequem.']] }] },
+  'k-grandprix': { freq: 2, pros: ['Einfacher Angriffsplan mit f5'], cons: ['Der Läufer c4 ist ein Ziel für …d5'],
+    beware: ['Nicht zu lange mit …d5 warten – sonst kommt f5 und der Angriff'],
+    branches: [{ name: '5.Lb5', at: 8, moves: [['Bb5', 'Fesselung statt Lc4.'], ['Nd4', 'Der Springer springt ins Zentrum.'], ['Nxd4', 'Tausch.'], ['cxd4', 'Zurück.'], ['Ne2', 'Der Springer weicht aus.'], ['Qb6', 'Druck auf b2 und Läufer b5.']] }] },
+  'k-london': { freq: 3,
+    beware: ['7…Lf5?? 8.Dxf5 – erst …g6', 'Nach …c4 auf b3/a4-Ideen achten – die Kette c4 bewachen'],
+    branches: [{ name: '6.Tb1', at: 10, moves: [['Rb1', 'Weiß deckt b2 mit dem Turm.'], ['cxd4', 'Tausch im Zentrum.'], ['exd4', 'Zurück.'], ['Bf5', 'Aktiver Läufer.'], ['Ngf3', 'Entwickeln.'], ['e6', 'Solide – Schwarz steht aktiv.']] }] },
+  'k-colle': { freq: 2, pros: ['Funktioniert gegen fast alles'], cons: ['Wenig Druck, wenn Schwarz den Läufer d3 abtauscht'],
+    beware: ['Vor …Lf5 an …e6 denken, damit der Läufer nach dem Tausch gut ersetzt ist'],
+    branches: [{ name: '3.Lf4 (London-Aufbau)', at: 4, moves: [['Bf4', 'Weiß wechselt zum London.'], ['c5', 'Angriff auf d4.'], ['e3', 'Stützt d4.'], ['Nc6', 'Druck.'], ['c3', 'Stützt d4.'], ['Qb6', 'Druck auf b2.']] }] },
+  'k-trompowsky': { freq: 1, pros: ['Schwarz muss früh Entscheidungen treffen'], cons: ['Der Läufer g5 kann Zielscheibe werden'],
+    beware: ['Nach 2…Se4 nicht vergessen: …c5 und …Da5+ greifen den Damenflügel an'],
+    branches: [{ name: '3.Lh4', at: 4, moves: [['Bh4', 'Der Läufer bleibt auf der Diagonale.'], ['c5', 'Angriff auf d4.'], ['f3', 'Vertreibt den Springer.'], ['Qa5+', 'Schach.'], ['c3', 'Blockt.'], ['Nf6', 'Zurück – Schwarz steht aktiv.']] }] },
+  'k-bdg': { freq: 1, pros: ['Bei unvorbereiteten Gegnern sehr erfolgreich'],
+    beware: ['Nicht zu gierig mit …Dxd4 – erst entwickeln'],
+    branches: [{ name: '4.Lg5', at: 6, moves: [['Bg5', 'Fesselt den Springer.'], ['Bf5', 'Deckt e4.'], ['f3', 'Das Gambit.'], ['Nbd7', 'Genau: erst entwickeln und e4 halten – nach …exf3 bekäme Weiß das gewünschte Spiel.']] }] },
+  'k-qg': { freq: 3, pros: ['Eine der ältesten, bewährtesten Eröffnungen'], cons: ['Schwarz steht lange etwas passiv'],
+    beware: ['Nicht 2…dxc4 und dann den Bauern mit …b5 halten wollen – Weiß holt ihn zurück'],
+    branches: [{ name: '4.cxd5 (Abtauschvariante)', at: 6, moves: [['cxd5', 'Abtausch.'], ['exd5', 'Zurück.'], ['Bg5', 'Fesselt.'], ['Be7', 'Löst die Fesselung.'], ['e3', 'Solide.'], ['O-O', 'Rochade.'], ['Bd3', 'Entwickeln.'], ['Nbd7', 'Schwarz entwickelt.']] }] },
+  'k-stonewallw': { freq: 1, pros: ['Feste Bauernstruktur'], cons: ['Wenig flexibel'],
+    beware: ['Den Springer e5 nicht unterschätzen – rechtzeitig mit …Sd7 tauschen'],
+    branches: [{ name: '5.Sf3', at: 8, moves: [['Nf3', 'Erst entwickeln.'], ['Bg4', 'Fesselt.'], ['Nbd2', 'Entwickeln.'], ['e6', 'Solide.'], ['O-O', 'Rochade.'], ['Bd6', 'Aktiver Läufer.']] }] },
+  'k-englund': { freq: 2, pros: ['Fallen funktionieren im Blitz oft'], cons: ['Schwarz verliert Zeit mit der Dame'],
+    beware: ['6.Lc3?? Lb4! verliert die Dame – 6.Sc3! ist richtig'],
+    branches: [{ name: '3…d6', at: 5, moves: [['d6', 'Schwarz opfert noch einen Bauern.'], ['exd6', 'Nehmen.'], ['Bxd6', 'Zurück.'], ['Nc3', 'Entwickeln – Weiß bleibt Bauer mehr.']] }] },
+  'k-budapest': { freq: 1, pros: ['Wenig bekannt, viele Fallen'], cons: ['Der Springer g4 steht exponiert'],
+    beware: ['Den Bauern e5 nicht um jeden Preis halten – Entwicklung abschließen'],
+    branches: [{ name: '3…Se4 (Fajarowicz)', at: 5, moves: [['Ne4', 'Der Springer springt ins Zentrum.'], ['Nf3', 'Entwickeln.'], ['d6', 'Angriff auf e5.'], ['Qc2', 'Nicht sofort nehmen: Erst den Springer e4 angreifen, der keinen sicheren Platz hat.'], ['Nc5', 'Der Springer weicht aus.'], ['Bg5', 'Entwickeln mit Tempo gegen die Dame.'], ['Be7', 'Schwarz blockt.'], ['Bxe7', 'Tausch.'], ['Qxe7', 'Zurück.'], ['exd6', 'Jetzt nehmen – Weiß ist einen Bauern voraus und besser entwickelt.']] }] },
+  'k-dutch': { freq: 2, pros: ['Kontrolliert e4 von Anfang an'], cons: ['Der König steht nach …f5 luftiger'],
+    beware: ['Gegen das Stonewall-Holländisch (…d5, …e6, …c6) auf das Feld e5 zielen'],
+    branches: [{ name: 'Leningrader System (…g6)', at: 3, moves: [['g6', 'Leningrad: Fianchetto.'], ['Bg2', 'Entwickeln.'], ['Bg7', 'Entwickeln.'], ['Nf3', 'Entwickeln.'], ['Nf6', 'Entwickeln.'], ['O-O', 'Rochade.'], ['O-O', 'Rochade.'], ['c4', 'Raum am Damenflügel.']] }] },
+  'k-kid': { freq: 2, pros: ['Viele Pläne für Schwarz'], cons: ['Weiß kann ruhig und sicher aufbauen'],
+    beware: ['Nach …f5 nicht passiv werden – mit c5 und Druck auf der c-Linie antworten'],
+    branches: [{ name: '6…c5', at: 11, moves: [['c5', 'Benoni-artiger Konter.'], ['O-O', 'Rochade.'], ['cxd4', 'Tausch.'], ['Nxd4', 'Zurück.'], ['Nc6', 'Druck auf d4.'], ['Be3', 'Deckt d4 – Weiß hat mehr Raum.']] }] },
+  'k-grunfeld': { freq: 1, pros: ['Schwarz greift das Zentrum sofort an'], cons: ['Schwarz muss viel wissen'],
+    beware: ['Nach …c5 die Mitte mit Le3 und Tc1 halten, nicht d5 übereilen'],
+    branches: [{ name: '6…c5 sofort', at: 11, moves: [['c5', 'Sofortiger Angriff auf d4.'], ['Nf3', 'Entwickeln.'], ['Bg7', 'Druck auf d4.'], ['Be3', 'Stützt d4.']] }] },
+  'k-benoni': { freq: 1, pros: ['Unsymmetrisch, Gewinnchancen'], cons: ['Schwarz hat weniger Raum'],
+    beware: ['e5 im richtigen Moment vorbereiten – nicht vorschnell, sonst bekommt Schwarz Felder'],
+    branches: [{ name: '6…a6', at: 11, moves: [['a6', 'Schwarz plant …b5.'], ['a4', 'Verhindert …b5.'], ['g6', 'Fianchetto.'], ['Nf3', 'Entwickeln.'], ['Bg7', 'Entwickeln.'], ['Be2', 'Ruhig – Weiß hat Raum.']] }] },
+  'k-benko': { freq: 1, pros: ['Klare Pläne für Schwarz'], cons: ['Schwarz muss lange mit dem Minusbauern leben'],
+    beware: ['Nicht bxa6 nehmen und dann passiv werden – dann bekommt Schwarz sein typisches Spiel'],
+    branches: [{ name: '4…e6', at: 7, moves: [['e6', 'Schwarz greift d5 an.'], ['Nc3', 'Stützt d5.'], ['exd5', 'Tausch.'], ['Nxd5', 'Der Springer steht zentral – Weiß ist besser.']] }] },
+  'k-albin': { freq: 1, pros: ['Viel Initiative für Schwarz'], cons: ['Der d4-Bauer ist leicht zu belagern'],
+    beware: ['4.e3?? Lb4+ 5.Ld2 dxe3! – die Lasker-Falle'],
+    branches: [{ name: '4…c5', at: 7, moves: [['c5', 'Stützt d4.'], ['e3', 'Jetzt geht e3.'], ['Nc6', 'Entwickeln.'], ['exd4', 'Nehmen.'], ['cxd4', 'Zurück.'], ['Bd3', 'Entwickeln – der Bauer d4 ist ein Ziel.']] }] },
+  'k-chigorin': { freq: 1, pros: ['Für Liebhaber von Springerspiel'], cons: ['Die Bauernstruktur leidet oft'],
+    beware: ['…e5-Vorstöße nicht ignorieren – d4 bleibt das Ziel'],
+    branches: [{ name: '3…Lf5? (bestrafbar)', at: 5, moves: [['Bf5', 'Ungenau: Der Springer c6 hängt nach dem Tausch auf d5.'], ['cxd5', 'Greift den Springer c6 an.'], ['Bxb1', 'Schwarz schlägt zuerst.'], ['dxc6', 'Weiß nimmt den Springer.'], ['Be4', 'Der Läufer rettet sich.'], ['cxb7', 'Noch ein Bauer.'], ['Bxb7', 'Zurück.'], ['e3', 'Entwickeln – Weiß steht klar besser (Läuferpaar, Entwicklung).']] }] },
+  'k-nimzo': { freq: 2, pros: ['Viele Strukturen, schwer vorzubereiten'], cons: ['Doppelbauern-Strukturen sind langwierig'],
+    beware: ['Nicht zu lange mit der Entwicklung des Königsflügels warten'],
+    branches: [{ name: '4…d5', at: 7, moves: [['d5', 'Schwarz greift die Mitte an.'], ['a3', 'Fragt den Läufer.'], ['Bxc3+', 'Tausch.'], ['Qxc3', 'Zurück.'], ['Ne4', 'Aktiver Springer.'], ['Qc2', 'Die Dame weicht aus.']] }] },
+  'k-english': { freq: 2, pros: ['Viele Zugumstellungen'], cons: ['Schwarz bekommt freie Wahl der Struktur'],
+    beware: ['Nicht zu passiv werden – …d5 ist der befreiende Hebel'],
+    branches: [{ name: '2.g3', at: 2, moves: [['g3', 'Erst Fianchetto.'], ['Nf6', 'Entwickeln.'], ['Bg2', 'Entwickeln.'], ['d5', 'Zentrum.'], ['cxd5', 'Tausch.'], ['Nxd5', 'Zurück.'], ['Nc3', 'Druck auf d5.'], ['Nb6', 'Der Springer weicht aus.']] }] },
+  'k-reti': { freq: 2, pros: ['Schwer vorzubereiten'], cons: ['Wenig direkter Druck'],
+    beware: ['Nach c4 nicht …dxc4 nehmen und den Bauern halten wollen'],
+    branches: [{ name: '3.e3', at: 4, moves: [['e3', 'Ruhig.'], ['Nf6', 'Entwickeln.'], ['Nc3', 'Entwickeln.'], ['e6', 'Solide.'], ['d4', 'Zentrum.'], ['Nbd7', 'Ein solides Halbslawisch.']] }] },
+  'k-bird': { freq: 1, pros: ['Kontrolliert e5'], cons: ['Die Diagonale e1–h4 ist geschwächt'],
+    beware: ['Das From-Gambit (1…e5) ist scharf – mit …d5 und Fianchetto bist du sicherer'],
+    branches: [{ name: '2.e3 zuerst', at: 2, moves: [['e3', 'Erst e3.'], ['Nf6', 'Entwickeln.'], ['Nf3', 'Entwickeln.'], ['g6', 'Fianchetto.'], ['b3', 'Doppel-Fianchetto.'], ['Bg7', 'Entwickeln.']] }] },
+  'k-larsen': { freq: 1, pros: ['Wenig Theorie'], cons: ['Der Läufer b2 kann ins Leere schauen'],
+    beware: ['Auf Lb5 die Fesselung mit …Ld6 auffangen, nicht …a6?! mit Zeitverlust'],
+    branches: [{ name: '3.c4', at: 4, moves: [['c4', 'Englischer Aufbau.'], ['Nf6', 'Entwickeln.'], ['e3', 'Öffnet den Läufer f1.'], ['d5', 'Zentrum.'], ['cxd5', 'Tausch.'], ['Nxd5', 'Der Springer steht zentral.']] }] },
+  'k-grob': { freq: 1, pros: ['Schnelle Partien'], cons: ['Der Bauer g4 kann angegriffen werden'],
+    beware: ['Nach 2.Lg2 nicht …Lxg4 nehmen, wenn c4 und Db3 auf b7 drohen – erst …c6'],
+    branches: [{ name: '2.h3', at: 2, moves: [['h3', 'Stützt g4 sofort.'], ['e5', 'Zentrum.'], ['Bg2', 'Druck auf d5.'], ['c6', 'Blockt die Diagonale.'], ['d4', 'Angriff auf e5.'], ['e4', 'Vorstoß – Schwarz hat Raum.']] }] },
+  'k-sokolsky': { freq: 1, pros: ['Seltene Strukturen'], cons: ['Weiß verliert Zeit, um den Bauern zurückzuholen'],
+    beware: ['Den Läufer b4 nach Lxe5 nicht hängen lassen'],
+    branches: [{ name: '2.a3', at: 2, moves: [['a3', 'Weiß deckt b4.'], ['d5', 'Zentrum.'], ['Bb2', 'Druck auf e5.'], ['Bd6', 'Deckt e5.'], ['e3', 'Entwickeln.'], ['Nf6', 'Entwickeln – Schwarz steht gut.']] }] },
+  'k-kia': { freq: 2, cons: ['Wenig Druck in der Eröffnung'],
+    beware: ['Den Läufer g2 nicht unterschätzen: …c6 hält die Diagonale geschlossen'],
+    branches: [{ name: '4.d3 vor der Rochade', at: 6, moves: [['d3', 'Erst d3.'], ['Bg4', 'Aktiver Läufer.'], ['Nbd2', 'Entwickeln.'], ['Nbd7', 'Entwickeln.'], ['e4', 'Angriff auf d5.'], ['e6', 'Solide – Schwarz steht gut.']] }] },
+};
+for (const c of COUNTERS) {
+  const x = EXTRA[c.id] || {};
+  c.freq = x.freq || 1;
+  c.pros = [...c.pros, ...(x.pros || [])];
+  c.cons = [...c.cons, ...(x.cons || [])];
+  c.beware = x.beware || [];
+  c.branches = x.branches || [];
+}
+
+/** Alle Varianten einer Konter-Linie: Hauptlinie und Abzweigungen, jeweils als vollständige Zugfolge */
+export function counterVariants(c) {
+  return [
+    { ...c, label: 'Hauptlinie', variant: 0 },
+    ...c.branches.map((b, i) => ({ ...c, label: b.name, variant: i + 1, moves: [...c.moves.slice(0, b.at), ...b.moves] })),
+  ];
 }

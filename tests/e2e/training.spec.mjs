@@ -49,7 +49,7 @@ test('Konter-Training: Übersicht, Detail mit Vor-/Nachteilen, Lernen und gegen 
   await page.getByRole('button', { name: 'Weiter' }).click();
   await expect(page.locator('.counter-move')).toContainText('du');
   await page.getByRole('link', { name: 'Lernen' }).click();
-  await expect(page).toHaveURL(/#\/opening\/k-london\?c=b$/);
+  await expect(page).toHaveURL(/#\/opening\/k-london\?c=b&v=0$/);
   await expect(page.locator('main')).toContainText('Weiß baut immer gleich auf');
   await page.goto('/#/konter/k-london');
   await page.getByRole('button', { name: 'Gegen Computer ausspielen' }).click();

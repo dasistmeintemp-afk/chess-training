@@ -10,6 +10,9 @@ export const CHANGELOG = [
       'Neu: Konter-Training (Training → Konter-Training) – 55 Eröffnungen, die dir als Gegner begegnen, vom Schäfermatt-Versuch bis zum Londoner System',
       'Zu jeder Eröffnung: was der Gegner vorhat, Stärken und Schwachstellen, der Konter-Plan und eine mit Stockfish geprüfte Antwortlinie mit Erklärung zu jedem Zug',
       'Lernen, Üben in wachsenden Abständen oder direkt gegen den Computer ausspielen – und sehen, welche Eröffnungen dir in deinen Partien am häufigsten begegnen',
+      'Mehrere Abzweigungen pro Eröffnung (was, wenn der Gegner anders weiterspielt?) – beim Üben kommt jede davon zufällig dran',
+      'Einschätzung je Eröffnung: bestrafbar, riskant oder ausgeglichen – plus „Vorsicht“-Hinweise auf typische eigene Fehler; häufige Eröffnungen stehen oben',
+      'Partie besprechen und Fehler-Training verlinken direkt zum passenden Konter, erkannt an der Stellung statt an der genauen Zugfolge',
     ],
   },
   {

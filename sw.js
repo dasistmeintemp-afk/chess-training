@@ -81,6 +81,7 @@ const ASSETS = [
   'js/views/online.js',
   'js/views/counters.js',
   'js/counters.js',
+  'js/counter-evals.js',
   'js/online.js',
   'js/vendor/qrcode.js',
   'js/views/explorer.js',

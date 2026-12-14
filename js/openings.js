@@ -2,7 +2,7 @@
 // "lines": trainierbare Hauptvarianten mit einer Erklärung zu JEDEM Zug.
 // "names": zusätzliche Namen zur Erkennung (ohne Training).
 // Jeder Zug: [SAN, Erklärung]
-import { COUNTERS } from './counters.js';
+import { COUNTERS, counterVariants } from './counters.js';
 
 export const LINES = [
   {
@@ -525,4 +525,9 @@ export function isBook(sans, n) {
 export function strip(san) { return san.replace(/[+#!?]/g, ''); }
 
 /** Trainierbare Linie: Eröffnungen und Konter-Linien (id beginnt mit „k-“) */
-export function getLine(id) { return LINES.find((l) => l.id === id) || COUNTERS.find((l) => l.id === id); }
+export function getLine(id) {
+  const [base, v] = String(id).split('~');
+  const l = LINES.find((x) => x.id === base) || COUNTERS.find((x) => x.id === base);
+  if (!l || !v || !l.branches) return l;
+  return counterVariants(l)[+v] || l; // „k-…~2“: zweite Abzweigung
+}

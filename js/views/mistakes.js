@@ -8,6 +8,7 @@ import { evalPosition, MOTIFS } from '../analysis.js';
 import { getEngine, winPctFor, formatScore } from '../engine.js';
 import { pvToSan, uciToSan } from '../explain.js';
 import { playFromPosition } from './play.js';
+import { counterForGame } from '../counters.js';
 
 const DAY = 86400000;
 const INTERVALS = [0, 1, 3, 7, 16, 35, 90];
@@ -91,7 +92,12 @@ export function renderMistakes(root, motif = null) {
       h('div', { class: 'row-btns' },
         h('button', { class: 'btn small', onclick: () => { firstTry = false; board.setShapes([{ orig: m.best.slice(0, 2), brush: 'yellow' }]); } }, icon('bulb', 16), 'Hinweis'),
         h('button', { class: 'btn small', onclick: () => reveal(false) }, 'Lösung zeigen'),
-        m.gameId ? h('a', { class: 'btn small', href: `#/review/${m.gameId}` }, 'Zur Partie') : null));
+        m.gameId ? h('a', { class: 'btn small', href: `#/review/${m.gameId}` }, 'Zur Partie') : null),
+      (() => { // Fehler aus der Eröffnung einer Partie gegen eine typische Gegner-Eröffnung: Konter-Kapitel anbieten
+        const g = m.gameId && store.game(m.gameId);
+        const k = g && +String(m.fen).split(' ')[5] <= 12 ? counterForGame(g) : null; // nur Fehler in den ersten 12 Zügen
+        return k ? h('a', { class: 'more-link', href: `#/konter/${k.id}` }, `Gegen ${k.name}: Konter-Training`, icon('next', 14)) : null;
+      })());
   }
 
   async function onMove({ from, to, promotion }) {

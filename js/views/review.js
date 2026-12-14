@@ -10,6 +10,7 @@ import { pvToSan, uciToSan, uciToMove } from '../explain.js';
 import { getBot } from '../bots.js';
 import { addMistakesFromGame } from './mistakes.js';
 import { playFromPosition } from './play.js';
+import { counterForGame, counterVerdict } from '../counters.js';
 
 export function renderReview(root, idParam) {
   // „…?besprechen“: nach der Analyse gleich die geführte Besprechung starten
@@ -419,6 +420,14 @@ export function renderReview(root, idParam) {
       h('div', { class: 'phases' }, phaseEls),
       ins.moments.some((k) => (k.kind === 'chance' ? A.moves[k.ply + 1]?.color === userColor : true))
         ? h('button', { class: 'btn primary guide-btn', onclick: () => startGuide() }, icon('cap', 18), 'Partie besprechen – die wichtigsten Momente selbst finden') : null,
+      (() => { // Partie begann mit einer Eröffnung aus dem Konter-Training
+        const k = counterForGame(game);
+        if (!k) return null;
+        const lost = game.result && game.result !== '1/2-1/2' && (game.result === '1-0') !== (game.userColor === 'w');
+        return h('a', { class: 'list-item counter-hint', href: `#/konter/${k.id}` }, h('div', { class: 'lead g-red' }, icon('flag', 18)),
+          h('div', { class: 'grow' }, h('b', {}, `Gegner spielte: ${k.name}`), h('div', { class: 'muted small' }, lost ? 'So bestrafst du diese Eröffnung beim nächsten Mal – im Konter-Training.' : 'Stärken, Schwachstellen und die beste Antwort – im Konter-Training.')),
+          icon('next', 18, 'chev'));
+      })(),
       ins.keyMoments.length ? h('div', { class: 'key-moments' }, h('div', { class: 'section-title', style: { margin: '12px 0 6px' } }, 'Schlüsselmomente'),
         ins.keyMoments.map((k) => h('button', { class: 'key-moment ' + k.kind, onclick: () => { goTo(k.ply); } },
           icon(k.kind === 'bad' ? 'alert' : k.kind === 'good' ? 'sparkles' : 'target', 16), h('span', {}, k.text), icon('next', 16, 'chev')))) : null);

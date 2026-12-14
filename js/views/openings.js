@@ -1,6 +1,6 @@
 // Eröffnungstrainer: Lernen (mit Pfeil + Erklärung) und Üben (aus dem Gedächtnis).
 import { Chess } from '../vendor/chess.js';
-import { COUNTERS } from '../counters.js';
+import { COUNTERS, counterVariants } from '../counters.js';
 import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
 import { header } from '../components.js';
@@ -82,8 +82,13 @@ export function renderOpeningList(root) {
 export function renderOpeningTrainer(root, rawId) {
   const [id, query = ''] = rawId.split('?');
   const params = new URLSearchParams(query);
-  const line = getLine(id);
-  if (!line) { location.hash = '#/openings'; return () => {}; }
+  const baseLine = getLine(id);
+  if (!baseLine) { location.hash = '#/openings'; return () => {}; }
+  // Konter-Linien haben Abzweigungen: Lernen mit wählbarer Variante, Üben mit zufälliger Variante.
+  const variants = baseLine.branches?.length ? counterVariants(baseLine) : [baseLine];
+  let vi = Math.min(variants.length - 1, +params.get('v') || 0);
+  const fixedVariant = params.has('v');
+  let line = variants[vi];
   let color = params.get('c') === 'b' || params.get('c') === 'w' ? params.get('c') : line.side;
   let mode = params.has('drill') ? 'drill' : 'learn';
   let idx = 0;
@@ -95,7 +100,7 @@ export function renderOpeningTrainer(root, rawId) {
   const listEl = h('div', { class: 'card op-moves' });
   const ctrl = h('div', { class: 'card' });
 
-  root.append(header(line.name, { back: line.id.startsWith('k-') ? `#/konter/${line.id}` : '#/openings' }),
+  root.append(header(baseLine.name, { back: baseLine.id.startsWith('k-') ? `#/konter/${baseLine.id}` : '#/openings' }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, boardHost)),
       h('div', { class: 'side-col' }, ctrl, info, listEl)));
@@ -105,8 +110,12 @@ export function renderOpeningTrainer(root, rawId) {
     const seg = (opts, cur, set) => h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { class: v === cur ? 'active' : '', onclick: () => { set(v); restart(); } }, l)));
     ctrl.append(h('p', { class: 'small' }, line.summary),
       seg([['learn', 'Lernen'], ['drill', 'Üben']], mode, (v) => { mode = v; }),
+      variants.length > 1 ? h('label', { class: 'variant-pick' }, h('span', { class: 'muted small' }, mode === 'drill' && !fixedVariant ? 'Variante (beim Üben zufällig):' : 'Variante:'),
+        h('select', { class: 'select', onchange: (e) => { vi = +e.target.value; line = variants[vi]; restart(true); } },
+          variants.map((v, i) => h('option', { value: i, selected: i === vi }, v.label)))) : null,
       seg([['w', 'Als Weiß'], ['b', 'Als Schwarz']], color, (v) => { color = v; board.setOrientation(v); }),
-      h('a', { class: 'btn small', href: '#/play', onclick: () => { store.saveSettings({ ...store.settings(), lastOpening: line.id, lastColor: color, lastHelp: true }); } }, icon('knight', 16), 'Mit dieser Eröffnung gegen den Computer'));
+      baseLine.id.startsWith('k-') ? h('a', { class: 'btn small', href: `#/konter/${baseLine.id}` }, icon('flag', 16), 'Zur Übersicht (Stärken, Schwächen, Ausspielen)')
+        : h('a', { class: 'btn small', href: '#/play', onclick: () => { store.saveSettings({ ...store.settings(), lastOpening: line.id, lastColor: color, lastHelp: true }); } }, icon('knight', 16), 'Mit dieser Eröffnung gegen den Computer'));
   }
 
   function chessAt(n) {
@@ -121,8 +130,10 @@ export function renderOpeningTrainer(root, rawId) {
     return { uci: m.from + m.to + (m.promotion || ''), san: m.san, m };
   }
 
-  function restart() {
+  function restart(keepVariant = false) {
     clearTimeout(timer);
+    // Üben: jedes Mal eine zufällige Variante (der Gegner weicht wie im echten Spiel ab)
+    if (mode === 'drill' && variants.length > 1 && !keepVariant && !fixedVariant) { vi = Math.floor(Math.random() * variants.length); line = variants[vi]; }
     idx = 0; errors = 0;
     drawCtrl();
     step();
@@ -153,7 +164,7 @@ export function renderOpeningTrainer(root, rawId) {
       board.set(c, { lastMove: last ? [last.m.from, last.m.to] : undefined });
       sound.good();
       const prog = store.openingProgress();
-      const p = prog[line.id] || { done: 0, perfect: 0 };
+      const p = prog[baseLine.id] || { done: 0, perfect: 0 };
       p.done++;
       if (mode === 'drill' && errors === 0) p.perfect++;
       // Wiederholung in wachsenden Abständen (wie Karteikarten)
@@ -161,7 +172,7 @@ export function renderOpeningTrainer(root, rawId) {
         p.box = errors === 0 ? Math.min(OP_INTERVALS.length - 1, (p.box ?? -1) + 1) : 0;
         p.due = Date.now() + OP_INTERVALS[p.box] * 86400000;
       } else if (p.box == null) { p.box = 0; p.due = Date.now() + 86400000; }
-      prog[line.id] = p;
+      prog[baseLine.id] = p;
       store.saveOpeningProgress(prog);
       store.logActivity('opening');
       info.append(h('h3', {}, mode === 'drill' ? (errors ? `Geschafft – mit ${errors} Fehler(n)` : 'Perfekt aus dem Gedächtnis!') : 'Linie gelernt!'),
@@ -211,7 +222,6 @@ export function renderOpeningTrainer(root, rawId) {
     }
   }
 
-  drawCtrl();
-  step();
+  restart();
   return () => { clearTimeout(timer); board.destroy(); };
 }
