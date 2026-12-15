@@ -136,6 +136,9 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
 #### Sicher betreiben, wenn Freunde mitmachen
 
 - **Nur über den Tunnel erreichbar machen** (Cloudflare-Tunnel o. Ä.), keinen Port im Router freigeben.
+- **Cloudflare & Updates:** Der Server verbietet Cloudflare, App-Dateien zwischenzuspeichern (`no-cache` mit ETag,
+  `CDN-Cache-Control: no-store`), und die App holt bei Updates jede Datei mit Versionskennung. Hängt eine ältere
+  Installation trotzdem auf einer alten Version: im Cloudflare-Dashboard einmal *Caching → Purge Everything*.
 - Container **nicht privilegiert**, kein Host-Netzwerk, nur das Volume `/data`. Der Server startet als root, übergibt
   `/data` an `PUID`/`PGID` (Standard 99/100 = nobody/users) und läuft danach **ohne Root-Rechte**.
 - Einladungscode nach jeder Einladungswelle erneuern oder die Registrierung ausschalten (Verwaltung).

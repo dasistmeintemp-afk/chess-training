@@ -1,5 +1,5 @@
 // Service Worker: speichert die komplette App inkl. Engine für die Offline-Nutzung.
-const VERSION = 'v2.23.1'; // gleich wie APP_VERSION in js/version.js
+const VERSION = 'v2.23.2'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
 const FULL_CACHE = 'engine-full-19'; // gleich wie in js/fullengine.js
 const ASSETS = [
@@ -101,7 +101,13 @@ const ASSETS = [
 // Neue Version: alle Dateien frisch vom Server holen (HTTP-Cache umgehen), dann warten,
 // bis der Nutzer in der App auf „Aktualisieren“ tippt.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))));
+  // Jede Datei mit ?v=<Version> holen: So kann kein Zwischenspeicher unterwegs (z. B. Cloudflare) eine alte
+  // Fassung liefern. Gespeichert wird unter der normalen Adresse.
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(ASSETS.map(async (u) => {
+    const res = await fetch(new Request(`${u}${u.includes('?') ? '&' : '?'}v=${VERSION}`, { cache: 'reload' }));
+    if (!res.ok) throw new Error(`${u}: ${res.status}`);
+    await c.put(new Request(u), res);
+  }))));
 });
 
 self.addEventListener('message', (e) => {

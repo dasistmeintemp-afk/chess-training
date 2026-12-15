@@ -614,8 +614,16 @@ function serveStatic(req, res, path) {
     'Content-Security-Policy': CSP,
     'X-Frame-Options': 'DENY',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
-    'Cache-Control': path === '/sw.js' || path === '/index.html' ? 'no-cache' : path.startsWith('/engine-full/') ? 'public, max-age=604800' : 'public, max-age=3600',
+    // App-Dateien (HTML, JS, CSS, Daten) immer beim Server nachfragen – sonst liefern Zwischenspeicher wie
+    // Cloudflare nach einem Update noch alte Dateien und die App bleibt auf der alten Version hängen.
+    // Dank ETag kostet das Nachfragen kaum etwas (304). Große, selten geänderte Dateien dürfen kurz gecacht werden.
+    'Cache-Control': path.startsWith('/engine-full/') ? 'public, max-age=604800' : /^\/(engine|sounds|icons)\//.test(path) ? 'public, max-age=3600' : 'no-cache',
   };
+  if (headers['Cache-Control'] === 'no-cache') { headers['CDN-Cache-Control'] = 'no-store'; headers['Cloudflare-CDN-Cache-Control'] = 'no-store'; }
+  const st = statSync(file);
+  const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+  headers.ETag = etag;
+  if (req.headers['if-none-match'] === etag) { delete headers['Content-Type']; res.writeHead(304, headers); res.end(); return; }
   const big = statSync(file).size > 20 * 1024 * 1024; // starke Engine nicht bei jeder Anfrage neu komprimieren
   const gz = !big && COMPRESS.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   if (gz) { headers['Content-Encoding'] = 'gzip'; headers.Vary = 'Accept-Encoding'; } else headers['Content-Length'] = statSync(file).size;

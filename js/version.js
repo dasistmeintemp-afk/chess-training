@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.23.1';
+export const APP_VERSION = '2.23.2';
 
 export const CHANGELOG = [
+  {
+    version: '2.23.2',
+    date: '2026-12-15',
+    items: [
+      'Updates kommen jetzt auch hinter Cloudflare zuverlässig an: Die App holt neue Dateien immer frisch vom Server, statt alte Zwischenstände aus dem Cache zu bekommen',
+    ],
+  },
   {
     version: '2.23.1',
     date: '2026-12-15',
