@@ -31,4 +31,8 @@ jobs:
         with:
           context: .
           push: true
+          # einfaches Image ohne Zusatz-Manifeste (Herkunftsnachweis/SBOM): sonst erkennt Unraids
+          # „Nach Updates suchen“ neue Versionen manchmal nicht
+          provenance: false
+          sbom: false
           tags: ${{ env.IMAGE }}:latest
