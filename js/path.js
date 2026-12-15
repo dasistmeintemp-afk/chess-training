@@ -1,4 +1,4 @@
-// Stufen-Pfad: vom Einsteiger zum Fortgeschrittenen in vier Stufen.
+// Stufen-Pfad: vom Neuling zum Fortgeschrittenen in fünf Stufen.
 // Jede Stufe bündelt Lektionen, Endspiele, Fallen und Puzzles im passenden Wertungsbereich
 // und endet mit einer Prüfung (10 Puzzles, 7 richtig). Wer die Prüfung besteht, hat die Stufe geschafft –
 // man kann sie also auch direkt ablegen und eine Stufe überspringen.
@@ -7,12 +7,26 @@ import { getLesson } from './lessons.js';
 import { getTrap, trapDone, trapProgress } from './traps.js';
 import { ENDGAMES } from './endgames.js';
 
+/** Hat man schon einmal gegen diesen Computergegner gewonnen? */
+export function wonAgainst(botId) {
+  return store.games().some((g) => !g.imported && g.botId === botId && g.result && g.result !== '1/2-1/2' && (g.result === '1-0') === (g.userColor === 'w'));
+}
+
 export const STAGES = [
+  {
+    id: 's0', title: 'Neuling', range: 'die Regeln', icon: 'book', grad: 'g-teal', exam: null,
+    desc: 'Wie die Figuren ziehen, Schach und Matt, Sonderzüge – und die erste gewonnene Partie.',
+    steps: [
+      { lesson: 'r-board' }, { lesson: 'r-rook' }, { lesson: 'r-bishop' }, { lesson: 'r-queen' }, { lesson: 'r-knight' }, { lesson: 'r-king' },
+      { lesson: 'r-pawn' }, { lesson: 'r-pawngame' }, { lesson: 'r-check' }, { lesson: 'r-mate' }, { lesson: 'r-special' }, { lesson: 'r-draw' },
+      { win: 'b1' },
+    ],
+  },
   {
     id: 's1', title: 'Einsteiger', range: 'bis 800', icon: 'knight', grad: 'g-green', exam: { min: 500, max: 900 },
     desc: 'Figuren richtig einsetzen, nichts einstellen, die ersten Matts und Gabeln.',
     steps: [
-      { lesson: 'values' }, { lesson: 'opening-principles' }, { lesson: 'king-safety' }, { lesson: 'checklist' },
+      { lesson: 'values' }, { lesson: 'opening-principles' }, { lesson: 'counter-principles' }, { lesson: 'king-safety' }, { lesson: 'checklist' },
       { lesson: 'basic-mates' }, { endgame: 'kq' }, { endgame: 'krr' }, { lesson: 'stalemate' },
       { lesson: 'fork' }, { lesson: 'mate-backrank' }, { trap: 'schaefer' }, { trap: 'caro-smothered' },
       { puzzles: { min: 0, max: 900, count: 20 } },
@@ -88,6 +102,10 @@ export function stepInfo(step, puzzles = []) {
     const t = getTrap(step.trap);
     return { kind: 'Falle', title: t?.name || step.trap, href: `#/trap/${step.trap}`, icon: 'alert', done: trapDone(step.trap, trapProgress()) };
   }
+  if (step.win) {
+    const b = { b1: 'Bruno' }[step.win] || step.win;
+    return { kind: 'Partie', title: `Gewinne eine Partie gegen ${b}`, href: `#/play?bot=${step.win}`, icon: 'knight', done: wonAgainst(step.win) };
+  }
   if (step.puzzles) {
     const { min, max, count } = step.puzzles;
     const n = solvedInRange(puzzles, min, max);
@@ -100,6 +118,12 @@ export function stageStatus(stage, puzzles = []) {
   const infos = stage.steps.map((s) => stepInfo(s, puzzles));
   const done = infos.filter((i) => i.done).length;
   const exam = pathState().exams[stage.id] || {};
+  // Stufe ohne Prüfung (Neuling): geschafft, wenn alle Schritte erledigt sind – oder übersprungen,
+  // wenn man die Regeln schon kennt (kein Anfänger-Modus).
+  if (!stage.exam) {
+    const all = done === infos.length;
+    return { infos, done, total: infos.length, exam, passed: all || !store.settings().beginner, skipped: !all && !store.settings().beginner };
+  }
   return { infos, done, total: infos.length, exam, passed: !!exam.passed };
 }
 

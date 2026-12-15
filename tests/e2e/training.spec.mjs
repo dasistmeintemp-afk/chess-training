@@ -31,7 +31,8 @@ test('„Was droht?“: mehrfach „Lösung zeigen“ ergibt genau einen Weiter-
 
 test('Stufen-Pfad zeigt die Stufen und startet die Prüfung', async ({ page }) => {
   await page.goto('/#/path');
-  await expect(page.locator('.path-stage')).toHaveCount(4);
+  await expect(page.locator('.path-stage')).toHaveCount(5);
+  await expect(page.locator('.path-stage').first()).toContainText('Übersprungen'); // kein Anfänger-Modus
   await page.goto('/#/path/exam/s1');
   await expect(page.locator('.side-col')).toContainText('Aufgabe 1/10');
 });

@@ -1,8 +1,19 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.19.0';
+export const APP_VERSION = '2.20.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.20.0',
+    date: '2026-12-15',
+    items: [
+      'Neu: Kurs „Schach von null“ (Training) – alle Regeln für absolute Neulinge: Brett, jede Figur mit Sterne-Aufgaben, Schach, Matt und Patt, Rochade, en passant, Umwandlung und Remis',
+      'Bauernspiel gegen den Computer als erstes kleines Spiel – und am Ende des Kurses die erste Partie gegen Bruno',
+      'Anfänger-Modus (Einstellungen → Lernen): Startseite mit einem klaren nächsten Schritt, aufgeräumtes Training und eine einfachere Partie-Einstellung; beim ersten Start fragt die App, ob man die Regeln schon kennt',
+      'Neue Lektion „Eröffnungen kontern: worauf du achten musst“ – die vier Fragen nach jedem Eröffnungszug, frühe Dame bestrafen, Gambits richtig behandeln (auch oben im Konter-Training)',
+      'Stufen-Pfad: neue Stufe „Neuling“ vor „Einsteiger“ (wird übersprungen, wenn du die Regeln schon kennst)',
+    ],
+  },
   {
     version: '2.19.0',
     date: '2026-12-14',

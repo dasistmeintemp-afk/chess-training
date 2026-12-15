@@ -74,6 +74,17 @@ export class Board {
     this.setShapes(shapes || []);
   }
 
+  /** Freies Brett ohne Schachregeln (Kurs „Schach von null“): fen = Brettteil, dests = Map Feld -> Zielfelder für Weiß. */
+  setFree({ fen, dests = new Map(), lastMove, shapes } = {}) {
+    this.chess = null;
+    this.cg.set({
+      fen, turnColor: 'white', check: false, lastMove: lastMove || undefined,
+      movable: { color: dests.size ? 'white' : undefined, dests },
+    });
+    if (!lastMove) this.cg.set({ lastMove: undefined });
+    this.setShapes(shapes || []);
+  }
+
   setShapes(shapes) {
     // ungültige Formen (fehlender Engine-Zug o. Ä.) würden SVG-Linien mit NaN erzeugen
     const sq = (k) => typeof k === 'string' && /^[a-h][1-8]$/.test(k);
@@ -102,6 +113,7 @@ export class Board {
   }
 
   async _after(orig, dest) {
+    if (!this.chess) { if (this.opts.onMove) this.opts.onMove({ from: orig, to: dest }); return; }
     const piece = this.chess.get(orig);
     let promotion;
     if (piece && piece.type === 'p' && (dest[1] === '8' || dest[1] === '1')) {

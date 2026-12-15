@@ -1,7 +1,7 @@
 // Alle Bereiche öffnen sich ohne Fehler.
 import { test, expect } from './helpers.mjs';
 
-const ROUTES = ['', 'play', 'puzzles', 'rush', 'train', 'lessons', 'lesson/fork', 'threats', 'classics', 'vision', 'program', 'calc',
+const ROUTES = ['', 'play', 'puzzles', 'rush', 'train', 'lessons', 'basics', 'lesson/fork', 'lesson/r-rook', 'threats', 'classics', 'vision', 'program', 'calc',
   'repertoire', 'path', 'traps', 'trap/schaefer', 'explorer', 'mistakes', 'openings', 'opening/italian', 'endgames', 'endgame/kq',
   'analysis', 'games', 'stats', 'freunde', 'settings'];
 
@@ -16,7 +16,9 @@ test('alle Bereiche laden ohne JavaScript-Fehler', async ({ page }) => {
 test('erster Start: Willkommenskarte, verschwindet mit „Verstanden“', async ({ browser }) => {
   const page = await (await browser.newContext()).newPage(); // ohne „Was ist neu“-Unterdrückung = wirklich erster Start
   await page.goto('/');
-  await expect(page.locator('.welcome-card')).toContainText('Willkommen im Schachtrainer');
+  await expect(page.locator('.welcome-card')).toContainText('Kennst du die Schachregeln schon?');
+  await page.getByRole('button', { name: 'Ja, ich kenne die Regeln' }).click();
+  await expect(page.locator('.welcome-card')).toContainText('So findest du dich zurecht');
   await page.getByRole('button', { name: 'Verstanden' }).click();
   await expect(page.locator('.welcome-card')).toHaveCount(0);
   await page.reload();

@@ -64,6 +64,12 @@ export function renderSetup(root) {
   let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening; let rated = s.lastRated; let style = s.lastStyle || 'balanced';
   const myRating = store.playerRating();
   const adaptive = adaptiveBot(myRating.r);
+  // #/play?bot=b1 (z. B. aus dem Regelkurs): Gegner vorwählen, mit Coach, ohne Uhr
+  const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  const beginner = !!s.beginner;
+  const preset = BOTS.some((b) => b.id === q.get('bot')) ? q.get('bot') : beginner && !store.games().some((g) => !g.imported) ? 'b1' : null;
+  if (preset) { bot = preset; help = true; rated = false; time = 'none'; opening = ''; }
+  if (beginner) { rated = false; opening = ''; }
 
   const botGrid = h('div', { class: 'bot-grid' });
   const drawBots = () => {
@@ -111,19 +117,19 @@ export function renderSetup(root) {
       })(),
       h('div', { class: 'setup-left' },
       h('section', { class: 'card' }, h('h3', {}, icon('user', 18), 'Gegner'), botGrid, botDesc),
-      h('section', { class: 'card' }, h('h3', {}, icon('zap', 18), 'Spielstil des Gegners'),
+      beginner ? null : h('section', { class: 'card' }, h('h3', {}, icon('zap', 18), 'Spielstil des Gegners'),
         seg(Object.entries(STYLES).map(([k, v]) => [k, v.label]), () => style, (v) => { style = v; styleDesc.textContent = STYLES[v].desc; }), styleDesc)),
       h('div', { class: 'setup-right' },
       h('section', { class: 'card' }, h('h3', {}, 'Deine Farbe'),
         seg([['w', 'Weiß', h('span', { class: 'turn-dot w' })], ['r', 'Zufall', icon('dice', 16)], ['b', 'Schwarz', h('span', { class: 'turn-dot b' })]], () => color, (v) => { color = v; })),
       h('section', { class: 'card' }, h('h3', {}, icon('clock', 18), 'Bedenkzeit'),
         seg(Object.entries(TIMES).map(([k, v]) => [k, v.label]), () => time, (v) => { time = v; })),
-      h('section', { class: 'card' }, h('h3', {}, icon('book', 18), 'Eröffnung üben (optional)'), openingSel, openingInfo),
+      beginner ? null : h('section', { class: 'card' }, h('h3', {}, icon('book', 18), 'Eröffnung üben (optional)'), openingSel, openingInfo),
       h('section', { class: 'card' },
         coachRow = h('label', { class: 'switch-row' + (rated ? ' disabled' : '') },
           h('div', {}, h('b', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, icon('cap', 18), 'Mit Coach spielen'), h('div', { class: 'muted small' }, 'Zeigt dir den besten Zug mit Erklärung, bewertet jeden deiner Züge sofort und erlaubt Zurücknehmen.')),
           coachBox = h('input', { type: 'checkbox', checked: help && !rated, disabled: rated, onchange: (e) => { help = e.target.checked; } })),
-        h('label', { class: 'switch-row' },
+        beginner ? null : h('label', { class: 'switch-row' },
           h('div', {}, h('b', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, icon('trophy', 18), 'Gewertete Partie'),
             h('div', { class: 'muted small' }, `Ohne Tipps und Zurücknehmen – zählt für deine Elo (aktuell ${myRating.r}${myRating.games < 10 ? ', vorläufig' : ''}).`)),
           h('input', { type: 'checkbox', checked: rated, onchange: (e) => { rated = e.target.checked; coachBox.disabled = rated; coachBox.checked = help && !rated; coachRow.classList.toggle('disabled', rated); } }))),

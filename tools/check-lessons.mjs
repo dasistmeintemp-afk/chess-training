@@ -31,7 +31,7 @@ async function evalFen(fen, depth = 18) {
 }
 
 const ids = new Set();
-for (const l of LESSONS) {
+for (const l of LESSONS.filter((x) => !process.argv[2] || x.id === process.argv[2])) {
   if (ids.has(l.id)) err(l, 0, 'doppelte Id'); ids.add(l.id);
   if (!CATEGORIES.some((c) => c.id === l.cat)) err(l, 0, 'unbekannte Kategorie ' + l.cat);
   for (const [i, st] of l.steps.entries()) {

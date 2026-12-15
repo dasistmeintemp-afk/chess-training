@@ -1,7 +1,7 @@
 // Erfolge (Abzeichen) – werden aus den gespeicherten Daten berechnet.
 import { store, safeSetItem, readJSON } from './storage.js';
 import { getBot } from './bots.js';
-import { LESSONS, CATEGORIES } from './lessons.js';
+import { LESSONS, CATEGORIES, RULE_LESSONS } from './lessons.js';
 
 const lessonsDone = () => readJSON('sct.lessons', {});
 const threats = () => readJSON('sct.threats', {});
@@ -47,6 +47,7 @@ export const ACHIEVEMENTS = [
   { id: 'rush-15', icon: 'zap', title: 'Blitzschnell', desc: 'Schaffe 15 Puzzles im Puzzle-Rush.', test: (c) => c.rushBest >= 15 },
   { id: 'streak-7', icon: 'flame', title: 'Eine Woche dabei', desc: 'Trainiere 7 Tage in Folge.', test: (c) => c.streak >= 7 },
   { id: 'streak-30', icon: 'flame', title: 'Ein Monat dabei', desc: 'Trainiere 30 Tage in Folge.', test: (c) => c.streak >= 30 },
+  { id: 'rules', icon: 'book', title: 'Regeln gelernt', desc: 'Schließe den Kurs „Schach von null“ ab.', test: (c) => RULE_LESSONS.every((l) => c.lessons[l.id]?.done) },
   { id: 'lesson-1', icon: 'cap', title: 'Wissbegierig', desc: 'Schließe deine erste Lektion ab.', test: (c) => Object.values(c.lessons).some((l) => l.done) },
   ...CATEGORIES.map((cat) => ({ id: `course-${cat.id}`, icon: cat.icon, title: `Kapitel ${cat.title}`, desc: `Schließe alle Lektionen im Kapitel „${cat.title}“ ab.`, test: (c) => LESSONS.filter((l) => l.cat === cat.id).every((l) => c.lessons[l.id]?.done) })),
   { id: 'threats-20', icon: 'alert', title: 'Wachsam', desc: 'Löse 20 „Was droht?“-Übungen auf Anhieb.', test: (c) => (c.threats.solved || 0) >= 20 },

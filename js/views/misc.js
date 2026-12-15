@@ -5,8 +5,9 @@ import { store, localDay } from '../storage.js';
 import { getBot } from '../bots.js';
 import { dueMistakes } from './mistakes.js';
 import { dueOpenings } from './openings.js';
-import { nextLesson, lessonProgress } from './lessons.js';
-import { LESSONS } from '../lessons.js';
+import { nextLesson, lessonProgress, nextRuleLesson } from './lessons.js';
+import { LESSONS, RULE_LESSONS } from '../lessons.js';
+import { STAGES, stageStatus } from '../path.js';
 import { achievementStatus, newAchievements } from '../achievements.js';
 import { APP_VERSION } from '../version.js';
 import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
@@ -77,6 +78,7 @@ export function renderHome(root) {
   const streak = store.streak();
   const pr = store.playerRating();
   const games = store.games().filter((g) => !g.imported);
+  const beginner = !!store.settings().beginner;
   const hour = new Date().getHours();
   const greet = hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Hallo' : 'Guten Abend';
   let hero;
@@ -92,6 +94,8 @@ export function renderHome(root) {
     hero = h('div', { class: 'hero' }, h('h2', {}, myTurn.length ? 'Du bist am Zug' : 'Neue Herausforderung'),
       h('p', {}, myTurn.length ? `Online gegen ${opponentOf(first).name}${myTurn.length > 1 ? ` und ${myTurn.length - 1} weitere Partie${myTurn.length > 2 ? 'n' : ''}` : ''}` : `${opponentOf(ch[0]).name} fordert dich heraus${ch.length > 1 ? ` (+${ch.length - 1})` : ''}`),
       h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: myTurn.length === 1 ? `#/online/${first.id}` : '#/online' }, icon('globe', 18), myTurn.length ? 'Weiterspielen' : 'Ansehen'), h('a', { class: 'btn glass', href: '#/play' }, 'Neue Partie')));
+  } else if (beginner) {
+    hero = beginnerHero();
   } else if (due) {
     hero = h('div', { class: 'hero' }, h('h2', {}, `${due} Fehler zum Wiederholen`), h('p', {}, 'Übe die Stellungen, in denen du zuletzt danebengegriffen hast.'),
       h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: '#/mistakes' }, icon('target', 18), 'Jetzt üben'), h('a', { class: 'btn glass', href: '#/play' }, 'Neue Partie')));
@@ -106,20 +110,26 @@ export function renderHome(root) {
       h('div', { class: 'home-main' },
       welcomeCard(),
       hero,
-      dailyPlan(),
+      beginner ? null : dailyPlan(),
       h('div', { class: 'section-title' }, 'Trainieren'),
-      h('div', { class: 'tiles' },
+      beginner ? h('div', { class: 'tiles' },
+        tile('#/basics', 'book', 'g-teal', 'Schach von null', nextRuleLesson() ? `Weiter: ${nextRuleLesson().title}` : 'Alle Regeln geschafft'),
+        tile('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer, mit Coach'),
+        tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Kleine Taktik-Aufgaben'),
+        tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Dein Weg Schritt für Schritt'),
+        tile('#/online', 'globe', 'g-blue', 'Online spielen', 'Familie & Freunde', onlinePending() ? `${onlinePending()}` : null),
+        tile(nextLesson() ? `#/lesson/${nextLesson().id}` : '#/lessons', 'cap', 'g-teal', 'Lektionen', 'Nach den Regeln: Taktik & Strategie')) : h('div', { class: 'tiles' },
         tile('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer, mit Coach'),
         tile('#/online', 'globe', 'g-blue', 'Online spielen', 'Familie & Freunde', onlinePending() ? `${onlinePending()}` : null),
         tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Taktik mit eigener Wertung'),
         tile(nextLesson() ? `#/lesson/${nextLesson().id}` : '#/lessons', 'cap', 'g-teal', 'Lektionen', nextLesson() ? `Weiter: ${nextLesson().title}` : 'Alle Lektionen geschafft'),
         tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', 'Deine eigenen Fehler üben', due ? `${due}` : null),
-        tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Dein Weg in vier Stufen'),
+        tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Vom Neuling zum Fortgeschrittenen'),
         tile('#/openings', 'book', 'g-orange', 'Eröffnungen', 'Linien lernen mit Erklärungen'),
         tile('#/endgames', 'crown', 'g-purple', 'Endspiele', 'Technik gegen die Engine')),
       h('a', { class: 'more-link', href: '#/train' }, 'Alles im Training ansehen', icon('next', 16))),
       h('aside', { class: 'home-side' },
-      (() => {
+      beginner ? null : (() => {
         const pg = loadProgram();
         if (!pg?.goal) return h('a', { class: 'list-item program-cta', href: '#/program' }, h('div', { class: 'lead g-blue' }, icon('target', 18)), h('div', { class: 'grow' }, h('b', {}, 'Trainingsprogramm starten'), h('div', { class: 'muted small' }, 'Einstufung, Ziel und ein Wochenplan, der sich an dich anpasst')), icon('next', 20, 'chev'));
         const st = currentStrength(pg);
@@ -131,12 +141,30 @@ export function renderHome(root) {
         h('div', { class: 'stat' }, icon('flame', 20), h('b', {}, streak), h('span', {}, 'Tage Serie')),
         h('div', { class: 'stat' }, icon('puzzle', 20), h('b', {}, ps.rating), h('span', {}, 'Puzzle-Wertung')),
         h('div', { class: 'stat' }, icon('trophy', 20), h('b', {}, pr.games ? pr.r : '–'), h('span', {}, pr.games ? (pr.games < 10 ? 'Elo (vorläufig)' : 'Deine Elo') : 'Elo: gewertet spielen'))),
-      h('div', { class: 'section-title tools-title' }, 'Werkzeuge'),
-      h('div', { class: 'tiles tools' },
+      beginner ? null : h('div', { class: 'section-title tools-title' }, 'Werkzeuge'),
+      beginner ? null : h('div', { class: 'tiles tools' },
         tile('#/analysis', 'flask', 'g-teal', 'Analysebrett', 'Stellungen & PGN untersuchen'),
         tile('#/explorer', 'search', 'g-blue', 'Eröffnungs-Explorer', 'Was die Meister spielen'),
         tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Analysen')),
       h('p', { class: 'muted small center offline-note', style: { marginTop: '18px' } }, 'Läuft komplett offline · Stockfish 19 im Gerät'))));
+}
+
+/** Anfänger-Modus: der eine nächste Schritt aus dem Stufen-Pfad (Regelkurs, erste Partie, dann Stufe 1 …) */
+function beginnerHero() {
+  for (const st of STAGES) {
+    const s = stageStatus(st);
+    if (s.passed) continue;
+    const next = s.infos.find((i) => !i.done);
+    const pct = Math.round((s.done / s.total) * 100);
+    if (!next) break; // nur noch die Prüfung offen
+    return h('div', { class: 'hero beginner-hero' }, h('h2', {}, 'Dein nächster Schritt'),
+      h('p', {}, `${next.kind}: ${next.title}`),
+      h('div', { class: 'mini-bar hero-bar' }, h('div', { style: { width: `${pct}%` } })),
+      h('p', { class: 'small' }, `Stufe „${st.title}“ · ${s.done} von ${s.total} geschafft`),
+      h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: next.href }, icon('play', 18), 'Los geht’s'), h('a', { class: 'btn glass', href: '#/path' }, 'Ganzer Weg')));
+  }
+  return h('div', { class: 'hero beginner-hero' }, h('h2', {}, 'Weiter so!'), h('p', {}, 'Leg die Prüfung deiner Stufe ab oder spiel eine Partie.'),
+    h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: '#/path' }, icon('flag', 18), 'Zum Stufen-Pfad'), h('a', { class: 'btn glass', href: '#/play' }, 'Partie starten')));
 }
 
 /** Willkommenskarte beim ersten Start: die wichtigsten Bereiche in vier Sätzen */
@@ -144,6 +172,19 @@ function welcomeCard() {
   if (localStorage.getItem('schachtrainer.welcome') !== '1') return null;
   const loggedIn = !!syncState().token;
   const item = (href, ic, grad, title, text) => h('a', { class: 'welcome-item', href }, h('div', { class: `lead ${grad}` }, icon(ic, 18)), h('div', {}, h('b', {}, title), h('div', { class: 'muted small' }, text)));
+  if (!store.settings().beginnerAsked) {
+    const choose = (beginner) => {
+      store.saveSettings({ ...store.settings(), beginnerAsked: true, beginner, ...(beginner ? { showLegal: true } : {}) });
+      if (beginner) { localStorage.removeItem('schachtrainer.welcome'); location.hash = '#/basics'; } else window.dispatchEvent(new HashChangeEvent('hashchange'));
+    };
+    return h('section', { class: 'card welcome-card' },
+      h('h2', {}, 'Willkommen im Schachtrainer!'),
+      h('p', {}, 'Kennst du die Schachregeln schon?'),
+      h('div', { class: 'welcome-choice' },
+        h('button', { class: 'btn primary', onclick: () => choose(true) }, icon('book', 18), 'Nein – bring sie mir bei'),
+        h('button', { class: 'btn', onclick: () => choose(false) }, icon('knight', 18), 'Ja, ich kenne die Regeln')),
+      h('p', { class: 'muted small' }, 'Mit „Nein“ startest du im Anfänger-Modus: erst die Regeln, dann deine erste Partie. Umstellen kannst du das jederzeit in den Einstellungen.'));
+  }
   const card = h('section', { class: 'card welcome-card' },
     h('h2', {}, 'Willkommen im Schachtrainer!'),
     h('p', { class: 'muted' }, 'Alles läuft auf deinem Gerät, auch offline. So findest du dich zurecht:'),
@@ -160,12 +201,44 @@ function welcomeCard() {
 export function renderTraining(root) {
   const due = dueMistakes().length;
   const total = store.mistakes().length;
+  const rulesDone = RULE_LESSONS.filter((l) => lessonProgress()[l.id]?.done).length;
+  const basicsTile = tile('#/basics', 'book', 'g-teal', 'Schach von null', rulesDone ? `Regeln · ${rulesDone}/${RULE_LESSONS.length} geschafft` : 'Alle Regeln Schritt für Schritt');
+  if (store.settings().beginner) {
+    // Anfänger: erst das Wichtigste, der Rest eingeklappt
+    root.append(header('Training', { back: null }),
+      h('main', { class: 'page' },
+        h('div', { class: 'section-title' }, 'Für den Anfang'),
+        h('div', { class: 'tiles' },
+          basicsTile,
+          tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Dein Weg Schritt für Schritt'),
+          tile('#/lessons', 'cap', 'g-teal', 'Lektionen', `${LESSONS.filter((l) => lessonProgress()[l.id]?.done).length}/${LESSONS.length} abgeschlossen`),
+          tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Kleine Aufgaben, große Wirkung'),
+          tile('#/threats', 'alert', 'g-orange', 'Was droht?', 'Drohungen erkennen und abwehren'),
+          tile('#/endgames', 'crown', 'g-purple', 'Endspiele', 'Mattsetzen üben')),
+        h('details', { class: 'more-training' }, h('summary', { class: 'section-title' }, 'Mehr für später'),
+          h('div', { class: 'tiles' },
+            tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', total ? `${total} Stellungen, ${due} fällig` : 'Füllt sich mit deinen analysierten Partien', due ? `${due}` : null),
+            tile('#/traps', 'alert', 'g-red', 'Fallen-Kurs', 'Eröffnungsfallen stellen und erkennen'),
+            tile('#/openings', 'book', 'g-orange', 'Eröffnungen', '18 Linien, jeder Zug erklärt'),
+            tile('#/konter', 'flag', 'g-red', 'Konter-Training', 'Gegner-Eröffnungen bestrafen'),
+            tile('#/program', 'target', 'g-blue', 'Trainingsprogramm', 'Einstufung & Wochenplan'),
+            tile('#/classics', 'trophy', 'g-gold', 'Meisterpartien', 'Kommentiert & „Zug erraten“'),
+            tile('#/calc', 'flask', 'g-red', 'Rechnen & Visualisieren', 'Lösungen im Kopf'),
+            tile('#/vision', 'eye', 'g-purple', 'Brettvision', 'Koordinaten blind finden'),
+            tile('#/woodpecker', 'zap', 'g-gold', 'Woodpecker', 'Fester Puzzle-Satz'),
+            tile('#/rush', 'zap', 'g-gold', 'Puzzle-Rush', 'Tempo-Taktik'),
+            tile('#/stats', 'chart', 'g-blue', 'Statistik', 'Elo, Genauigkeit, Erfolge'),
+            tile('#/explorer', 'search', 'g-blue', 'Eröffnungs-Explorer', 'Was die Meister spielen'),
+            tile('#/analysis', 'flask', 'g-teal', 'Analysebrett', 'Freie Analyse mit Engine'),
+            tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Partieanalysen')))));
+    return;
+  }
   root.append(header('Training', { back: null }),
     h('main', { class: 'page' },
       h('div', { class: 'tiles' },
         tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Vom Einsteiger zum Fortgeschrittenen'),
         tile('#/program', 'target', 'g-blue', 'Trainingsprogramm', loadProgram()?.goal ? `Ziel ${loadProgram().goal.target}` : 'Einstufung & Wochenplan'),
-        tile('#/lessons', 'cap', 'g-teal', 'Lektionen', `${Object.values(lessonProgress()).filter((p) => p.done).length}/${LESSONS.length} abgeschlossen`),
+        tile('#/lessons', 'cap', 'g-teal', 'Lektionen', `${LESSONS.filter((l) => lessonProgress()[l.id]?.done).length}/${LESSONS.length} abgeschlossen`),
         tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', total ? `${total} Stellungen, ${due} fällig` : 'Füllt sich mit deinen analysierten Partien', due ? `${due}` : null),
         tile('#/threats', 'alert', 'g-orange', 'Was droht?', 'Drohungen erkennen und abwehren'),
         tile('#/classics', 'trophy', 'g-gold', 'Meisterpartien', 'Kommentiert & „Zug erraten“'),
@@ -181,7 +254,8 @@ export function renderTraining(root) {
         tile('#/endgames', 'crown', 'g-purple', 'Endspiele', '14 Lehrstellungen'),
         tile('#/rush', 'zap', 'g-gold', 'Puzzle-Rush', 'Tempo-Taktik'),
         tile('#/analysis', 'flask', 'g-teal', 'Analysebrett', 'Freie Analyse mit Engine'),
-        tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Partieanalysen'))));
+        tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Partieanalysen'),
+        basicsTile)));
 }
 
 const GAME_KIND = (g) => (g.imported ? 'import' : g.online || String(g.botId || '').startsWith('online:') ? 'online' : 'bot');
@@ -420,6 +494,10 @@ export function renderSettings(root) {
     opts.map(([v, l]) => h('option', { value: v, selected: s[k] === v }, l)));
   root.append(header('Einstellungen'),
     h('main', { class: 'page narrow settings-page' },
+      h('div', { class: 'section-title' }, 'Lernen'),
+      h('section', { class: 'card' },
+        row('Anfänger-Modus', h('input', { type: 'checkbox', checked: !!s.beginner, onchange: (e) => { set('beginner', e.target.checked); if (e.target.checked) set('showLegal', true); } }),
+          'Für alle, die gerade erst Schach lernen: Startseite mit einem klaren nächsten Schritt, Regelkurs zuerst, weniger Optionen. Fortgeschrittenes bleibt unter „Training“ erreichbar.')),
       h('div', { class: 'section-title' }, 'Darstellung'),
       h('section', { class: 'card' },
         row('Stil', select('uiStyle', [['clean', 'Schlicht'], ['modern', 'Modern'], ['classic', 'Klassisch']], false, applyTheme), 'Schlicht: ruhig und flach · Klassisch: kräftige grüne Buttons wie chess.com'),

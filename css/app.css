@@ -1126,3 +1126,17 @@ a.stat-row { color: inherit; }
 .variant-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .beware h3 { color: var(--danger); display: flex; align-items: center; gap: 4px; }
 .counter-hint { margin: 10px 0 4px; }
+
+/* ---------- Schach von null / Anfänger-Modus ---------- */
+.welcome-choice { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; }
+.welcome-choice .btn { flex: 1 1 220px; justify-content: center; }
+.beginner-hero .hero-bar { max-width: 320px; background: rgba(255, 255, 255, .25); }
+.beginner-hero .hero-bar div { background: #fff; }
+.beginner-hero .small { opacity: .85; margin: 6px 0 10px; }
+.more-training { margin-top: 14px; }
+.more-training > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+.more-training > summary::-webkit-details-marker { display: none; }
+.more-training > summary::after { content: '▸'; transition: transform .2s; }
+.more-training[open] > summary::after { transform: rotate(90deg); }
+.stars-info { margin: 2px 0 6px; }
+.small-seg { margin: 4px 0 8px; }

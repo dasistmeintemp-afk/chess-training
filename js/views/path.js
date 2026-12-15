@@ -1,4 +1,4 @@
-// Stufen-Pfad: Übersicht der vier Stufen und Abschlussprüfung.
+// Stufen-Pfad: Übersicht der Stufen und Abschlussprüfung.
 import { Chess } from '../vendor/chess.js';
 import { Board } from '../board.js';
 import { h, icon, sound, toast } from '../ui.js';
@@ -19,7 +19,7 @@ export function renderPath(root) {
     main.replaceChildren(
       h('div', { class: 'card' },
         h('b', {}, `Deine Stufe: ${cur.title} (${cur.range})`),
-        h('p', { class: 'muted small' }, `Jede Stufe endet mit einer Prüfung: ${EXAM_N} Puzzles, ${EXAM_PASS} musst du lösen. Du kannst die Prüfung jederzeit ablegen – wer sie besteht, darf weiter. Geschätzte Stärke: ${strength.value} (aus ${strength.source}).`)),
+        h('p', { class: 'muted small' }, `Jede Stufe ab „Einsteiger“ endet mit einer Prüfung: ${EXAM_N} Puzzles, ${EXAM_PASS} musst du lösen. Du kannst die Prüfung jederzeit ablegen – wer sie besteht, darf weiter. Geschätzte Stärke: ${strength.value} (aus ${strength.source}).`)),
       ...STAGES.map((st) => stageCard(st, stageStatus(st, puzzles), st === cur)));
   });
 }
@@ -33,13 +33,13 @@ function stageCard(st, s, open) {
       h('span', { class: 'path-node' }, i.done ? icon('check', 16) : icon(i.icon, 16)),
       h('span', { class: 'grow' }, h('span', { class: 'muted small' }, i.kind), h('b', {}, i.title)),
       i.sub ? h('span', { class: 'muted small' }, i.sub) : null)),
-    h('a', { class: 'path-step exam' + (s.passed ? ' done' : ''), href: `#/path/exam/${st.id}` },
+    !st.exam ? null : h('a', { class: 'path-step exam' + (s.passed ? ' done' : ''), href: `#/path/exam/${st.id}` },
       h('span', { class: 'path-node' }, s.passed ? icon('check', 16) : icon('trophy', 16)),
       h('span', { class: 'grow' }, h('span', { class: 'muted small' }, 'Abschluss'), h('b', {}, `Prüfung: ${EXAM_N} Puzzles, ${EXAM_PASS} richtig`)),
       s.exam.best ? h('span', { class: 'muted small' }, `Bestwert ${s.exam.best}/${EXAM_N}`) : null));
   const head = h('button', { class: 'path-head', onclick: () => body.classList.toggle('hidden') },
     h('div', { class: 'tile-icon ' + st.grad }, s.passed ? icon('check', 22) : icon(st.icon, 22)),
-    h('div', { class: 'grow' }, h('b', {}, `${st.title} · ${st.range}`), h('div', { class: 'muted small' }, s.passed ? 'Bestanden' : `${s.done}/${s.total} Schritte · ${st.desc}`)),
+    h('div', { class: 'grow' }, h('b', {}, `${st.title} · ${st.range}`), h('div', { class: 'muted small' }, s.skipped ? 'Übersprungen – du kennst die Regeln schon' : s.passed ? (st.exam ? 'Bestanden' : 'Geschafft') : `${s.done}/${s.total} Schritte · ${st.desc}`)),
     icon('next', 18, 'chev'));
   return h('section', { class: 'card path-stage' + (s.passed ? ' passed' : '') + (open ? ' current' : '') }, head, bar.el,
     open && nextStep ? h('a', { class: 'btn primary', href: nextStep.href, style: 'width:100%;margin-top:10px' }, icon('play', 18), `Weiter: ${nextStep.title}`) : null, body);
@@ -47,7 +47,7 @@ function stageCard(st, s, open) {
 
 export function renderPathExam(root, stageId) {
   const st = STAGES.find((s) => s.id === stageId);
-  if (!st) { location.hash = '#/path'; return; }
+  if (!st || !st.exam) { location.hash = '#/path'; return; }
   let destroyed = false;
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, {});

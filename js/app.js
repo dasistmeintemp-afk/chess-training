@@ -7,7 +7,7 @@ import { renderMistakes, dueMistakes } from './views/mistakes.js';
 import { renderOpeningList, renderOpeningTrainer, dueOpenings } from './views/openings.js';
 import { renderEndgameList, renderEndgame } from './views/endgames.js';
 import { renderAnalysisBoard } from './views/analysisBoard.js';
-import { renderLessonList, renderLesson } from './views/lessons.js';
+import { renderLessonList, renderLesson, renderBasics } from './views/lessons.js';
 import { renderThreats } from './views/threats.js';
 import { renderClassicsList, renderClassic } from './views/classics.js';
 import { renderVision } from './views/vision.js';
@@ -33,7 +33,7 @@ import { initFullEngine } from './fullengine.js';
 // [Muster, Renderer, Tab, Tab-Leiste sichtbar]
 const routes = [
   [/^$/, renderHome, 'home', true],
-  [/^play$/, renderSetup, 'play', true],
+  [/^play(?:\?.*)?$/, renderSetup, 'play', true],
   [/^game$/, renderGame, 'play', false],
   [/^online$/, renderOnline, 'play', true],
   [/^online\/([0-9a-f]{16})$/, renderOnlineGame, 'play', false],
@@ -42,6 +42,7 @@ const routes = [
   [/^rush$/, (r) => renderPuzzles(r, 'rush'), 'puzzles', false],
   [/^train$/, renderTraining, 'train', true],
   [/^lessons$/, renderLessonList, 'train', true],
+  [/^basics$/, renderBasics, 'train', true],
   [/^threats$/, renderThreats, 'train', false],
   [/^classics$/, renderClassicsList, 'train', true],
   [/^vision$/, renderVision, 'train', false],

@@ -3,8 +3,10 @@ import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, playMoveSound, sound, toast } from '../ui.js';
 import { header, progressBar } from '../components.js';
-import { CATEGORIES, LESSONS, getLesson } from '../lessons.js';
+import { CATEGORIES, LESSONS, RULE_LESSONS, getLesson, categoryOf } from '../lessons.js';
+import { freeDests, applyFree, boardFen, attackedByBlack, starsDone, minMoves, pawnStart, pawnMoves, pawnApply, pawnWinner, pawnAi } from '../freeboard.js';
 import { store, safeSetItem, readJSON } from '../storage.js';
+import { wonAgainst } from '../path.js';
 import { evalPosition } from '../analysis.js';
 import { winPctFor, formatScore, getEngine } from '../engine.js';
 import { explainWrongMove } from '../explain.js';
@@ -13,6 +15,13 @@ const KEY = 'sct.lessons';
 export const lessonProgress = () => readJSON(KEY, {});
 const saveProgress = (p) => safeSetItem(KEY, JSON.stringify(p));
 const strip = (san) => san.replace(/[+#!?]/g, '');
+// Stellungen ohne Könige (Regelkurs) zeigen, ohne dass chess.js sie ablehnt
+const anyChess = (fen) => { try { return new Chess(fen); } catch { return new Chess(fen, { skipValidation: true }); } };
+const STAR = '<polygon points="50,18 58,39 80,40 63,54 69,76 50,64 31,76 37,54 20,40 42,39" fill="#f6c343" stroke="#a87a00" stroke-width="3" stroke-linejoin="round"/>';
+const DANGER = '<rect x="3" y="3" width="94" height="94" rx="8" fill="#e5484d" fill-opacity=".38"/>';
+const starShape = (sq) => ({ orig: sq, customSvg: { html: STAR } });
+/** zählt als Übung (für „auf Anhieb richtig“) */
+export const isExercise = (s) => !!(s.task || s.quiz || s.stars || s.game);
 
 /** Nächste unerledigte Lektion (für „Weiter lernen“). */
 export function nextLesson() {
@@ -40,7 +49,7 @@ export function renderLessonList(root) {
           h('div', { class: 'section-title' }, `${c.title} · ${n}/${ls.length}`),
           h('div', { class: 'list' }, ls.map((l) => {
             const p = prog[l.id];
-            const tasks = l.steps.filter((s) => s.task || s.quiz).length;
+            const tasks = l.steps.filter(isExercise).length;
             return h('a', { class: 'list-item', href: `#/lesson/${l.id}` },
               h('div', { class: 'lead ' + c.grad }, p?.done ? icon('check', 20) : icon(c.icon, 18)),
               h('div', { class: 'grow' }, h('b', {}, l.title),
@@ -54,7 +63,10 @@ export function renderLessonList(root) {
 export function renderLesson(root, id) {
   const lesson = getLesson(id);
   if (!lesson) { location.hash = '#/lessons'; return () => {}; }
-  const cat = CATEGORIES.find((c) => c.id === lesson.cat);
+  const cat = categoryOf(lesson);
+  const rules = lesson.cat === 'rules';
+  const list = rules ? RULE_LESSONS : LESSONS;
+  const back = rules ? '#/basics' : '#/lessons';
   const prog = lessonProgress();
   const state = prog[id] || {};
   let idx = state.done ? 0 : Math.min(state.step || 0, lesson.steps.length - 1);
@@ -63,6 +75,7 @@ export function renderLesson(root, id) {
   let destroyed = false;
   let lastFen = new Chess().fen();
   let task = null; // laufende Aufgabe
+  let free = null; // laufende Sterne-Aufgabe oder Bauernspiel
 
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, { onMove });
@@ -72,7 +85,7 @@ export function renderLesson(root, id) {
   const prevBtn = h('button', { class: 'btn', onclick: () => go(idx - 1) }, icon('back', 18), 'Zurück');
   const nextBtn = h('button', { class: 'btn primary', onclick: () => go(idx + 1) }, 'Weiter', icon('next', 18));
 
-  root.append(header(lesson.title, { back: '#/lessons' }),
+  root.append(header(lesson.title, { back }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, boardHost)),
       h('div', { class: 'side-col' },
@@ -99,16 +112,18 @@ export function renderLesson(root, id) {
   }
 
   function render() {
-    task = null;
+    task = null; free = null;
     const st = lesson.steps[idx];
     bar.set((idx + 1) / lesson.steps.length);
     stepLabel.textContent = `Schritt ${idx + 1} von ${lesson.steps.length}`;
     prevBtn.disabled = idx === 0;
     content.replaceChildren();
     content.classList.remove('lesson-anim'); void content.offsetWidth; content.classList.add('lesson-anim');
+    if (st.stars) return renderStars(st);
+    if (st.game) return renderPawnGame(st);
     const fen = st.fen || lastFen;
     lastFen = fen;
-    const c = new Chess(fen);
+    const c = anyChess(fen);
     board.setOrientation(st.task ? c.turn() : (st.fen ? c.turn() : board.orientation));
     if (st.task) return renderTask(st, c);
     board.set(c, { shapes: shapesOf(st) });
@@ -121,6 +136,129 @@ export function renderLesson(root, id) {
   function setNext(enabled) {
     nextBtn.disabled = !enabled;
     nextBtn.replaceChildren(...(idx === lesson.steps.length - 1 ? [icon('check', 18), 'Lektion abschließen'] : ['Weiter', icon('next', 18)]));
+  }
+
+  // ---------- Sterne sammeln / Figuren schlagen (freies Brett) ----------
+  function renderStars(st) {
+    board.setOrientation('w');
+    const par = minMoves(st);
+    const msg = h('div', { class: 'task-msg' });
+    const expl = h('div', { class: 'task-expl' });
+    const count = h('span', { class: 'muted small' });
+    const start = () => {
+      free = { kind: 'stars', st, pieces: { ...st.pieces }, stars: [...(st.targets || [])], moves: 0, done: false, msg, expl, count, par };
+      msg.replaceChildren(); expl.replaceChildren();
+      drawStars();
+    };
+    content.append(
+      h('div', { class: 'lesson-q' }, icon('sparkles', 18), h('b', {}, st.stars)),
+      h('div', { class: 'stars-info' }, count),
+      msg, expl,
+      h('div', { class: 'row-btns' },
+        h('button', { class: 'btn small', onclick: () => { msg.innerHTML = `<p class="muted">${st.hint}</p>`; } }, icon('bulb', 16), 'Tipp'),
+        h('button', { class: 'btn small', onclick: start }, icon('refresh', 16), 'Von vorn')));
+    start();
+    setNext(solved.has(idx));
+  }
+
+  function drawStars(lastMove) {
+    const f = free;
+    const done = starsDone(f.pieces, f.stars, f.st.capture);
+    const left = f.stars.length + (f.st.capture ? Object.values(f.pieces).filter((p) => p === p.toLowerCase()).length : 0);
+    f.count.textContent = done ? `${f.moves} ${f.moves === 1 ? 'Zug' : 'Züge'}` : `Noch ${left} · ${f.moves} ${f.moves === 1 ? 'Zug' : 'Züge'}`;
+    const danger = f.st.safe ? [...attackedByBlack(f.pieces)].filter((x) => !f.pieces[x]).map((x) => ({ orig: x, customSvg: { html: DANGER } })) : [];
+    board.setFree({ fen: boardFen(f.pieces), dests: done ? new Map() : freeDests(f.pieces, f.st), lastMove, shapes: [...danger, ...f.stars.map(starShape)] });
+  }
+
+  function onFreeMove(from, to) {
+    const f = free;
+    if (f.kind === 'game') return onPawnMove(from, to);
+    if (f.done) return;
+    const r = applyFree(f.pieces, from, to);
+    f.pieces = r.pieces; f.moves++;
+    const got = f.stars.includes(to);
+    f.stars = f.stars.filter((x) => x !== to);
+    playMoveSound({ captured: r.captured, flags: r.captured ? 'c' : 'n', san: r.captured ? 'x' : '' });
+    if (got) sound.good();
+    if (r.promoted) toast('Umwandlung: Aus dem Bauern wird eine Dame!');
+    if (starsDone(f.pieces, f.stars, f.st.capture)) {
+      f.done = true;
+      const perfect = f.par == null || f.moves <= f.par;
+      solved.add(idx);
+      if (perfect) firstTry.add(idx);
+      persist();
+      if (!got) sound.good();
+      f.msg.innerHTML = `<p><b style="color:var(--accent)">Geschafft in ${f.moves} ${f.moves === 1 ? 'Zug' : 'Zügen'}!</b> ${perfect ? (f.par ? 'Schneller geht es nicht. ⭐' : '') : `Es geht sogar in ${f.par} Zügen – probier es mit „Von vorn“, wenn du magst.`}</p>`;
+      f.expl.innerHTML = `<p>${f.st.explain}</p>`;
+      board.wrap.classList.add('flash-good'); setTimeout(() => board.wrap.classList.remove('flash-good'), 700);
+      setNext(true);
+    }
+    drawStars([from, to]);
+  }
+
+  // ---------- Bauernspiel ----------
+  function renderPawnGame(st) {
+    board.setOrientation('w');
+    const msg = h('div', { class: 'task-msg' });
+    const levelSel = h('div', { class: 'seg small-seg' });
+    let level = 1;
+    const drawLevel = () => levelSel.replaceChildren(...[[1, 'Leicht'], [2, 'Schwerer']].map(([v, l]) => h('button', { class: level === v ? 'active' : '', onclick: () => { level = v; drawLevel(); start(); } }, l)));
+    const start = () => {
+      free = { kind: 'game', pieces: pawnStart(), turn: 'w', over: false, msg, get level() { return level; } };
+      msg.innerHTML = '<p>Du bist am Zug (Weiß).</p>';
+      drawPawns();
+    };
+    drawLevel();
+    content.append(h('div', { class: 'lesson-q' }, icon('sparkles', 18), h('b', {}, st.text)), levelSel, msg,
+      h('div', { class: 'row-btns' }, h('button', { class: 'btn small', onclick: start }, icon('refresh', 16), 'Neues Spiel')));
+    start();
+    setNext(solved.has(idx) || !!state.done);
+  }
+
+  function drawPawns(lastMove) {
+    const f = free;
+    const dests = new Map();
+    if (!f.over && f.turn === 'w') for (const [a, b] of pawnMoves(f.pieces, 'w')) { if (!dests.has(a)) dests.set(a, []); dests.get(a).push(b); }
+    board.setFree({ fen: boardFen(f.pieces), dests, lastMove });
+  }
+
+  function endPawnGame(winner) {
+    const f = free; f.over = true;
+    if (winner === 'w') {
+      sound.good();
+      solved.add(idx); firstTry.add(idx); persist();
+      f.msg.innerHTML = '<p><b style="color:var(--accent)">Gewonnen! 🎉</b> Du hast das Bauernspiel für dich entschieden.</p>';
+      board.wrap.classList.add('flash-good'); setTimeout(() => board.wrap.classList.remove('flash-good'), 700);
+    } else {
+      sound.bad();
+      f.msg.innerHTML = '<p><b>Diesmal hat der Computer gewonnen.</b> Versuch es noch einmal – achte darauf, deine Bauern gegenseitig zu decken. Du kannst auch einfach weitergehen.</p>';
+    }
+    setNext(true);
+  }
+
+  function onPawnMove(from, to) {
+    const f = free;
+    if (f.over || f.turn !== 'w' || !pawnMoves(f.pieces, 'w').some(([a, b]) => a === from && b === to)) { drawPawns(); return; }
+    const captured = f.pieces[to];
+    f.pieces = pawnApply(f.pieces, [from, to]);
+    playMoveSound({ captured, flags: captured ? 'c' : 'n', san: captured ? 'x' : '' });
+    const w = pawnWinner(f.pieces, 'w');
+    if (w) { drawPawns([from, to]); endPawnGame('w'); return; }
+    f.turn = 'b';
+    drawPawns([from, to]);
+    f.msg.innerHTML = '<p class="muted">Der Computer überlegt …</p>';
+    setTimeout(() => {
+      if (destroyed || free !== f) return;
+      const m = pawnAi(f.pieces, 'b', { level: f.level });
+      const cap = f.pieces[m[1]];
+      f.pieces = pawnApply(f.pieces, m);
+      playMoveSound({ captured: cap, flags: cap ? 'c' : 'n', san: cap ? 'x' : '' });
+      f.turn = 'w';
+      drawPawns(m);
+      const wb = pawnWinner(f.pieces, 'b');
+      if (wb) { endPawnGame('b'); return; }
+      f.msg.innerHTML = '<p>Du bist am Zug.</p>';
+    }, 500);
   }
 
   // ---------- Quiz ----------
@@ -219,6 +357,7 @@ export function renderLesson(root, id) {
   }
 
   async function onMove({ from, to, promotion }) {
+    if (free) { onFreeMove(from, to); return; }
     if (!task || task.done) return;
     const { st, ch } = task;
     const fen = ch.fen();
@@ -228,10 +367,10 @@ export function renderLesson(root, id) {
     const expected = st.solution[task.k];
     const lastUserMove = task.k >= st.solution.length - 1 || task.k + 2 >= st.solution.length;
     const expectedMate = st.solution.at(-1).includes('#');
-    let ok = strip(m.san) === strip(expected) || (task.k === 0 && (st.alts || []).some((a) => strip(a) === strip(m.san)));
+    let ok = !!st.any || strip(m.san) === strip(expected) || (task.k === 0 && (st.alts || []).some((a) => strip(a) === strip(m.san)));
     if (!ok && lastUserMove && expectedMate) ok = test.isCheckmate();
     let equal = false;
-    if (!ok && !(lastUserMove && expectedMate)) {
+    if (!ok && !rules && !(lastUserMove && expectedMate)) {
       // gleichwertiger Zug? (Engine)
       task.msg.innerHTML = '<p class="muted">Prüfe deinen Zug …</p>';
       board.set(test, { lastMove: [from, to] });
@@ -269,6 +408,12 @@ export function renderLesson(root, id) {
     board.set(test, { lastMove: [from, to] });
     board.wrap.classList.add('flash-bad'); setTimeout(() => board.wrap.classList.remove('flash-bad'), 600);
     task.msg.innerHTML = `<p><b style="color:var(--danger)">${sanDe(m.san)}</b> ist nicht die Lösung.</p>`;
+    if (rules) {
+      // Regelkurs: keine Engine-Erklärung, sondern der Tipp
+      task.expl.innerHTML = `<p class="muted">${st.hint}</p>`;
+      setTimeout(() => { if (!destroyed && task && task.ch.fen() === fen) board.set(task.ch, { interactive: task.ch.turn() }); }, 900);
+      return;
+    }
     const expUci = (() => { const mm = new Chess(fen).move(expected); return mm.from + mm.to + (mm.promotion || ''); })();
     explainWrongMove(fen, m.from + m.to + (m.promotion || ''), expUci, (f) => evalPosition(f, { depth: 12, multipv: 1 }), formatScore)
       .then((html) => { if (!destroyed && task && task.ch.fen() === fen) task.expl.innerHTML = html; });
@@ -276,23 +421,60 @@ export function renderLesson(root, id) {
   }
 
   function finish() {
-    const tasks = lesson.steps.map((s, i) => (s.task || s.quiz ? i : -1)).filter((i) => i >= 0);
+    const tasks = lesson.steps.map((s, i) => (isExercise(s) ? i : -1)).filter((i) => i >= 0);
     const score = tasks.filter((i) => firstTry.has(i)).length;
     persist({ done: true, score, step: 0, doneAt: Date.now() });
     store.logActivity('lesson');
     sound.good();
-    const i = LESSONS.indexOf(lesson);
-    const nxt = LESSONS.slice(i + 1).find((l) => !lessonProgress()[l.id]?.done) || LESSONS[i + 1];
+    const i = list.indexOf(lesson);
+    const nxt = list.slice(i + 1).find((l) => !lessonProgress()[l.id]?.done) || list[i + 1];
     content.replaceChildren(
       h('div', { class: 'result-ico g-gold' }, icon('trophy', 32)),
       h('h2', { class: 'center' }, 'Lektion abgeschlossen!'),
       h('p', { class: 'center' }, tasks.length ? `${score} von ${tasks.length} Übungen auf Anhieb richtig.` : 'Gut gemacht.'),
       h('div', { class: 'row-btns', style: { justifyContent: 'center' } },
         nxt ? h('a', { class: 'btn primary', href: `#/lesson/${nxt.id}` }, 'Nächste Lektion', icon('next', 18)) : null,
-        h('a', { class: 'btn', href: '#/lessons' }, 'Zur Übersicht')));
+        h('a', { class: 'btn', href: back }, 'Zur Übersicht')));
     nextBtn.disabled = true;
   }
 
   render();
   return () => { destroyed = true; getEngine().cancelAll(); board.destroy(); };
+}
+
+// ---------- Kurs „Schach von null“ ----------
+/** Nächste unerledigte Regel-Lektion (null, wenn alle geschafft) */
+export function nextRuleLesson() {
+  const p = lessonProgress();
+  return RULE_LESSONS.find((l) => !p[l.id]?.done) || null;
+}
+
+export function renderBasics(root) {
+  const prog = lessonProgress();
+  const done = RULE_LESSONS.filter((l) => prog[l.id]?.done).length;
+  const next = nextRuleLesson();
+  const bar = progressBar();
+  bar.set(done / RULE_LESSONS.length);
+  const bruno = wonAgainst('b1');
+  root.append(header('Schach von null', { back: '#/train' }),
+    h('main', { class: 'page' },
+      h('div', { class: 'card' },
+        h('div', { class: 'lesson-overview' }, h('div', {}, h('b', {}, `${done} von ${RULE_LESSONS.length} Lektionen geschafft`),
+          h('div', { class: 'muted small' }, 'Noch nie Schach gespielt? Hier lernst du alle Regeln – mit kleinen Aufgaben, einem Bauernspiel und am Ende deiner ersten Partie.'))),
+        bar.el,
+        next ? h('a', { class: 'btn primary', href: `#/lesson/${next.id}` }, icon('play', 18), done ? `Weiter: ${next.title}` : `Los geht’s: ${next.title}`)
+          : h('a', { class: 'btn primary', href: '#/play?bot=b1' }, icon('knight', 18), bruno ? 'Noch eine Partie gegen Bruno' : 'Jetzt die erste Partie gegen Bruno')),
+      h('div', { class: 'list' }, RULE_LESSONS.map((l, i) => {
+        const p = prog[l.id];
+        return h('a', { class: 'list-item', href: `#/lesson/${l.id}` },
+          h('div', { class: 'lead g-green' }, p?.done ? icon('check', 20) : h('b', {}, String(i + 1))),
+          h('div', { class: 'grow' }, h('b', {}, l.title),
+            h('div', { class: 'muted small' }, p?.done ? 'Geschafft' : p?.step ? `Begonnen · Schritt ${p.step + 1} von ${l.steps.length}` : `${l.steps.length} Schritte`)),
+          icon('next', 20, 'chev'));
+      }),
+      h('a', { class: 'list-item', href: '#/play?bot=b1' },
+        h('div', { class: 'lead g-gold' }, bruno ? icon('check', 20) : icon('trophy', 18)),
+        h('div', { class: 'grow' }, h('b', {}, 'Erste Partie: gewinne gegen Bruno'), h('div', { class: 'muted small' }, bruno ? 'Geschafft – weiter geht es im Stufen-Pfad' : 'Mit Coach, Tipps und Zurücknehmen')),
+        icon('next', 20, 'chev'))),
+      bruno && !next ? h('a', { class: 'btn', href: '#/path', style: { marginTop: '12px' } }, icon('flag', 18), 'Weiter im Stufen-Pfad') : null));
 }

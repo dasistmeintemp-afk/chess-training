@@ -7,6 +7,9 @@
 // Alle Stellungen werden mit tools/check-lessons.mjs geprüft (Legalität + Stockfish).
 
 import { CATEGORIES2, LESSONS2 } from './lessons2.js';
+import { RULES_CATEGORY, RULE_LESSONS } from './basics.js';
+
+export { RULES_CATEGORY, RULE_LESSONS };
 
 const CATEGORIES1 = [
   { id: 'basics', title: 'Grundlagen', icon: 'book', grad: 'g-green', desc: 'Figurenwert, Eröffnungsprinzipien, Königssicherheit, die Sicherheits-Checkliste' },
@@ -37,6 +40,20 @@ const LESSONS1 = [
       { task: 'Schwarz droht Dxf7#. Verteidige f7 (und e5)!', fen: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3', solution: ['g6'], alts: ['Qe7', 'Qf6'], hint: 'Ein Bauernzug kann die Dame vertreiben und f7 schützen.', explain: '…g6 vertreibt die Dame mit Tempo. Auch …De7 hält alles zusammen. Falsch wäre …Sf6??, denn nach Dxf7# ist die Partie vorbei.' },
       { task: 'Schwarz hat …Sf6?? gespielt. Bestrafe den Fehler!', fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', solution: ['Qxf7#'], hint: 'Der Punkt f7 wird zweimal angegriffen und nur einmal verteidigt.', explain: 'Das „Schäfermatt“: Dame und Läufer greifen f7 an, der König kann nicht entkommen. Genau deshalb muss man f7 früh im Blick haben.' },
       { quiz: 'Welcher Zug passt am besten zu den Eröffnungsprinzipien nach 1.e4 e5?', fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', options: ['2.Dh5', '2.Sf3', '2.a4', '2.Ke2'], answer: 1, explain: '2.Sf3 entwickelt eine Figur, greift e5 an und bereitet die Rochade vor. 2.Dh5 bringt die Dame zu früh heraus, 2.a4 tut nichts für das Zentrum, 2.Ke2 verbaut die Rochade.' },
+    ],
+  },
+  {
+    id: 'counter-principles', cat: 'basics', title: 'Eröffnungen kontern: worauf du achten musst',
+    steps: [
+      { text: '<p>Als <b>Schwarz</b> ziehst du als Zweiter – du reagierst auf das, was Weiß vorhat. Dein erstes Ziel ist deshalb <b>nicht</b>, sofort zu gewinnen, sondern <b>sicher auszugleichen</b>:</p><ul><li>Bestimme das Zentrum mit (…e5 oder …d5).</li><li>Entwickle Springer und Läufer.</li><li>Rochiere.</li></ul><p>Bestrafen kannst du erst, wenn der Gegner gegen die Eröffnungsprinzipien verstößt – und genau darauf achtest du.</p>', fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2' },
+      { text: '<p>Stell dir nach <b>jedem</b> Eröffnungszug des Gegners vier Fragen:</p><ol><li><b>Was droht er?</b> Vor allem gegen f7 (Dame + Läufer) und gegen ungedeckte Figuren.</li><li><b>Verstößt der Zug gegen ein Prinzip?</b> Dame zu früh draußen, dieselbe Figur zweimal, Randbauern, König gezogen.</li><li><b>Kann ich mit Tempo entwickeln?</b> Eine Figur herausbringen und dabei etwas angreifen – so holst du Zeit auf.</li><li><b>Ist das Angebot vergiftet?</b> Ein geschenkter Bauer (Gambit) ist nur gut, wenn du danach nicht in Gefahr gerätst.</li></ol>' },
+      { text: '<p>Ein typischer Prinzipienverstoß: <b>Die Dame kommt früh heraus.</b> Hier greift sie e5 an und schielt auf f7.</p><p>Keine Panik – du deckst die Drohung <b>mit einem Entwicklungszug</b>. Danach kannst du die Dame mit weiteren Figuren jagen und gewinnst Zeit.</p>', fen: 'rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2', arrows: ['h5e5', 'h5f7'] },
+      { task: 'Weiß droht Dxe5+. Decke e5 – am besten mit einem Entwicklungszug.', fen: 'rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2', solution: ['Nc6'], alts: ['d6', 'Qe7'], hint: 'Welcher Springer kann e5 decken?', explain: '…Sc6 deckt e5 und bringt eine Figur ins Spiel. Vorsicht mit …Sf6?? (Dxe5+) und …g6?? (Dxe5+ mit Turmgewinn): Erst die Drohung prüfen, dann entwickeln.' },
+      { task: 'Nach 3.Lc4 g6 4.Df3 zielt die Dame wieder auf f7. Verteidige – und entwickle dabei!', fen: 'r1bqkbnr/pppp1p1p/2n3p1/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 1 4', solution: ['Nf6'], alts: ['Qe7', 'Qf6'], hint: 'Ein Springer kann sich vor f7 auf die f-Linie stellen.', explain: '…Sf6 versperrt die f-Linie, entwickelt und bereitet die Rochade vor. Die weiße Dame hat zweimal gezogen und nichts erreicht – du stehst bequem.' },
+      { task: 'Weiß hat mit der Dame auf d4 zurückgeschlagen. Entwickle mit Tempo!', fen: 'rnbqkbnr/pppp1ppp/8/8/3QP3/8/PPP2PPP/RNB1KBNR b KQkq - 0 3', solution: ['Nc6'], alts: ['Nf6'], hint: 'Welche Figur kann sich entwickeln und dabei die Dame angreifen?', explain: '…Sc6 greift die Dame an – sie muss schon wieder ziehen (auch …Sf6 ist gut, droht aber nichts). Jeder Tempogewinn bringt dich in der Entwicklung nach vorn.' },
+      { quiz: 'Weiß bietet dir in der Eröffnung einen Bauern an (Gambit). Was ist die beste Faustregel?', options: ['Immer nehmen – Material ist Material', 'Nehmen, wenn du danach sicher entwickeln kannst; sonst lieber ablehnen und die Mitte besetzen', 'Nie nehmen'], answer: 1, explain: 'Gambits geben Material für Zeit. Wer nimmt und danach nur noch die Bauern festhält, gerät oft unter Angriff. Wer ablehnt und solide entwickelt, steht fast immer gut.' },
+      { quiz: 'Weiß spielt ein ruhiges System (z. B. das Londoner System) und greift nichts an. Was tust du?', options: ['Sofort angreifen, egal wie', 'Ruhig bleiben: Mitte besetzen, entwickeln, rochieren – und den typischen Hebel (z. B. …c5) vorbereiten', 'Die Dame früh herausholen'], answer: 1, explain: 'Gegen solide Systeme gibt es keinen schnellen Gewinn. Du gleichst mit gesunden Zügen aus; wie man jedes System gezielt angeht, zeigt das Konter-Training.' },
+      { text: '<p>Merke: <b>Erst prüfen, dann entwickeln.</b> Die meisten Eröffnungs-Fallen funktionieren nur, wenn man die Drohung übersieht oder gierig nimmt.</p><p>Für die einzelnen Eröffnungen – vom Schäfermatt-Versuch bis zum Londoner System – findest du im Konter-Training Stärken, Schwächen und eine geprüfte Antwort.</p>', link: ['#/konter', 'Zum Konter-Training'] },
     ],
   },
   {
@@ -233,4 +250,6 @@ const LESSONS1 = [
 export const CATEGORIES = [...CATEGORIES1, ...CATEGORIES2];
 export const LESSONS = [...LESSONS1, ...LESSONS2];
 
-export const getLesson = (id) => LESSONS.find((l) => l.id === id);
+// Der Regelkurs zählt nicht zu „Lektionen“ (eigene Seite #/basics), ist aber über getLesson erreichbar.
+export const getLesson = (id) => LESSONS.find((l) => l.id === id) || RULE_LESSONS.find((l) => l.id === id);
+export const categoryOf = (lesson) => (lesson.cat === 'rules' ? RULES_CATEGORY : CATEGORIES.find((c) => c.id === lesson.cat));

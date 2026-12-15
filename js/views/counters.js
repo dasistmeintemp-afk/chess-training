@@ -56,6 +56,9 @@ export function renderCounters(root) {
   main.append(
     h('section', { class: 'card' },
       h('p', { style: 'margin-top:0' }, `${COUNTERS.length} Eröffnungen, die dir als Gegner begegnen: Was hat der Gegner vor, was ist daran stark, wo ist die Schwachstelle – und wie bestrafst du sie?`),
+      h('a', { class: 'list-item counter-basics', href: '#/lesson/counter-principles' }, h('div', { class: 'lead g-teal' }, icon('cap', 18)),
+        h('div', { class: 'grow' }, h('b', {}, 'Erst die Grundlagen: worauf du achten musst'), h('div', { class: 'muted small' }, 'Die vier Fragen nach jedem Eröffnungszug, frühe Dame bestrafen, Gambits richtig behandeln')),
+        icon('next', 18, 'chev')),
       h('p', { class: 'muted small' }, 'Jede Antwortlinie und jede Abzweigung ist mit Stockfish geprüft. Beim Üben weicht der Gegner zufällig ab; geübte Eröffnungen kommen in wachsenden Abständen wieder.'),
       h('div', { class: 'verdict-legend muted small' }, h('span', { class: 'verdict v-punish' }, 'Bestrafbar'), ' unkorrekt · ', h('span', { class: 'verdict v-edge' }, 'Riskant'), ' Vorteil möglich · ', h('span', { class: 'verdict v-equal' }, 'Ausgeglichen'), ' Ziel: Ausgleich'),
       search),
