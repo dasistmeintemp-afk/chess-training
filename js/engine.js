@@ -227,6 +227,10 @@ const MT_FAIL_KEY = 'local.mtFailed';
 const mtFailed = () => { try { return localStorage.getItem(MT_FAIL_KEY) === '1'; } catch { return false; } };
 export const canMultiThread = () => typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated === true && !mtFailed();
 const cores = () => Math.max(1, Math.min(navigator.hardwareConcurrency || 1, 16));
+/** Gerät mit Mehrkern-Engine und mindestens 4 Kernen: Coach und Analyse rechnen tiefer. */
+export const strongDevice = () => canMultiThread() && cores() >= 4;
+/** Analysetiefe „Automatisch“: so tief, wie das Gerät in vertretbarer Zeit schafft. */
+export const autoAnalysisDepth = () => (strongDevice() ? 18 : 15);
 const bigDevice = () => cores() >= 8 && (navigator.deviceMemory || 8) >= 8;
 let fullReady = false;
 /** Wird gesetzt, sobald die starke Engine auf dem Gerät verfügbar ist (siehe js/fullengine.js). */
@@ -244,7 +248,7 @@ const pool = {};
 export function getEngine(name = 'main') {
   if (pool[name]) return pool[name];
   const mt = canMultiThread() && cores() > 1;
-  const threads = !mt ? 1 : name === 'coach' ? Math.min(2, cores() - 1) : Math.min(name === 'analysis' ? 6 : 4, Math.max(1, cores() - 1));
+  const threads = !mt ? 1 : name === 'coach' ? Math.min(4, Math.max(1, cores() - 2)) : Math.min(name === 'analysis' ? 6 : 4, Math.max(1, cores() - 1));
   if (name === 'analysis' && fullEngineActive()) {
     pool[name] = mt
       ? new Engine(FULL_URL, bigDevice() ? 128 : 64, Math.max(1, threads), MT_URL)

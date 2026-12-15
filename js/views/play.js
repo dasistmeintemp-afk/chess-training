@@ -8,7 +8,10 @@ import { LINES, getLine, detectOpening, strip } from '../openings.js';
 import { onlinePending } from '../online.js';
 import { loadRep, loadDeviations, repertoireMove, repertoireReady } from '../repertoire.js';
 import { store, uid } from '../storage.js';
-import { getEngine, formatScore, winPctFor } from '../engine.js';
+import { getEngine, formatScore, winPctFor, strongDevice } from '../engine.js';
+
+// Coach-Tiefe: auf starken Geräten tiefer (die Rechnung läuft, während du nachdenkst; Zeitlimit bleibt)
+const COACH_DEPTH = strongDevice() ? 16 : 13;
 import { evalPosition, classifyMove, explainMove, rememberEval } from '../analysis.js';
 import { describeMove, sentence, pvToSan, uciToSan, isHanging } from '../explain.js';
 
@@ -402,7 +405,7 @@ export function renderGame(root) {
 
   // Ergebnis als Promise merken: Tipp, Drohung und Zugbewertung brauchen oft dieselbe Stellung –
   // so wird sie nur einmal gerechnet. movetime begrenzt die Rechenzeit auf langsamen Geräten.
-  function cachedEval(fen, depth = 13, multipv = 3, movetime = 2500) {
+  function cachedEval(fen, depth = COACH_DEPTH, multipv = 3, movetime = 2500) {
     const k = fen + '|' + depth + '|' + multipv;
     if (evalCache.has(k)) return evalCache.get(k);
     const p = evalPosition(fen, { depth, multipv, movetime, engine: coachEngine }).then((e) => { if (!e) evalCache.delete(k); return e; });

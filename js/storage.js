@@ -105,7 +105,7 @@ export const DEFAULT_SETTINGS = {
   sound: true,
   coords: true,
   theme: 'green',
-  analysisDepth: 15,
+  analysisDepth: 0, // 0 = automatisch (je nach Gerät 15 oder 18)
   showLegal: true,
   animation: 250,
   appearance: 'dark',

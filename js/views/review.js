@@ -4,7 +4,7 @@ import { Board, arrow } from '../board.js';
 import { h, modal, toast, sanDe, playMoveSound, sound, CLS, CLS_ORDER, clsBadge, clsSvg, COLOR_NAME, icon, btn } from '../ui.js';
 import { header, MoveList, EvalBar, evalGraph, progressBar, accuracyRing, accColor } from '../components.js';
 import { store } from '../storage.js';
-import { getEngine, formatScore, winPctFor, quickEngines, cancelQuick } from '../engine.js';
+import { getEngine, formatScore, winPctFor, quickEngines, cancelQuick, autoAnalysisDepth } from '../engine.js';
 import { analyseGame, countClasses, evalPosition, unpackAnalysis, gameInsights, PHASE_NAME } from '../analysis.js';
 import { pvToSan, uciToSan, uciToMove } from '../explain.js';
 import { getBot } from '../bots.js';
@@ -35,7 +35,7 @@ export function renderReview(root, idParam) {
   const main = h('main', { class: 'game-layout' });
   root.append(header('Partieanalyse', { back: '#/games' }), main);
 
-  const target = store.settings().analysisDepth || 15;
+  const target = store.settings().analysisDepth || autoAnalysisDepth();
   const QUICK = Math.min(10, target);
   let deep = null; // { banner, pending }
   if (!game.analysis) runAnalysis();

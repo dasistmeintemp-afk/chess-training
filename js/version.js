@@ -10,6 +10,8 @@ export const CHANGELOG = [
       'Coach schneller: Er rechnet die Stellung schon, während du nachdenkst – spielst du einen der besten Züge, steht die Bewertung sofort da',
       'Die Bewertung deines letzten Zuges steht jetzt zuerst im Coach, vor Tipps und Drohungen',
       'Partieanalyse schneller: Stellungen, die der Coach schon kennt, werden nicht noch einmal gerechnet; ohne Mehrkern-Engine rechnen mehrere Engines parallel',
+      'Auf starken Geräten (Mehrkern-Engine, ab 4 Kernen) rechnet der Coach tiefer (16 statt 13) und mit mehr Kernen',
+      'Analysetiefe „Automatisch“ (neuer Standard): die genaue Analyse im Hintergrund rechnet auf starken Geräten bis Tiefe 18',
     ],
   },
   {

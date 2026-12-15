@@ -11,7 +11,7 @@ import { STAGES, stageStatus } from '../path.js';
 import { achievementStatus, newAchievements } from '../achievements.js';
 import { APP_VERSION } from '../version.js';
 import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
-import { getEngine, canMultiThread } from '../engine.js';
+import { getEngine, canMultiThread, autoAnalysisDepth } from '../engine.js';
 import { fullEngineSupport, fullEngineStatus, downloadFullEngine, removeFullEngine, FULL_SIZE_MB } from '../fullengine.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
 import { checkForUpdate } from '../update.js';
@@ -515,7 +515,7 @@ export function renderSettings(root) {
             h('button', { class: 'btn small ghost', onclick: () => { if (!store.settings().sound) toast('Töne sind ausgeschaltet'); if (k === 'win' || k === 'loss') sound.end(k); else sound[k](); } }, l))),
         row('Vibration', check('haptics'), 'Kurzes Feedback bei Zügen und Fehlern (Android)'),
         row('Automatisch zur Dame umwandeln', check('autoQueen', false)),
-        row('Analysetiefe', select('analysisDepth', [[12, 'Schnell (12)'], [15, 'Normal (15)'], [18, 'Tief (18)'], [21, 'Sehr tief (21)']], true), 'Für die Partieanalyse. Tiefer = genauer, aber langsamer.')),
+        row('Analysetiefe', select('analysisDepth', [[0, `Automatisch (${autoAnalysisDepth()})`], [12, 'Schnell (12)'], [15, 'Normal (15)'], [18, 'Tief (18)'], [21, 'Sehr tief (21)']], true), 'Für die genaue Partieanalyse im Hintergrund – die schnelle Übersicht kommt immer zuerst. „Automatisch“ rechnet auf starken Geräten tiefer.')),
       h('div', { class: 'section-title' }, 'Engine'),
       engineCard(),
       h('div', { class: 'section-title' }, 'Synchronisierung'),

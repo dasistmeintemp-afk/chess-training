@@ -188,6 +188,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 await initStorage();
 // Erster Start auf diesem Gerät: Willkommenskarte auf der Startseite zeigen (bis „Verstanden“)
 if (!localStorage.getItem('sct.seenVersion')) localStorage.setItem('schachtrainer.welcome', '1');
+// einmalig: die frühere Standard-Analysetiefe 15 wird zu „Automatisch“ (eigene Wahl bleibt erhalten)
+{ const st = store.settings(); if (!st.depthMigrated) store.saveSettings({ ...st, depthMigrated: true, analysisDepth: st.analysisDepth === 15 ? 0 : st.analysisDepth }); }
 await initFullEngine(); // starke Engine vorhanden? (vor dem ersten getEngine('analysis'))
 window.addEventListener('hashchange', route);
 render();
