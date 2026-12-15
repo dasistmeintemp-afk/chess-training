@@ -1,6 +1,6 @@
-# ♞ Schachtrainer – offline, mit Stockfish
+# ♞ CoaChess – Schach lernen mit Coach, offline mit Stockfish
 
-Ein Schachtrainer im Stil von chess.com, der **komplett offline** auf dem Handy läuft.
+**CoaChess** ist ein Schachtrainer im Stil von chess.com, der **komplett offline** auf dem Handy läuft.
 Technisch ist es eine *Progressive Web App* (PWA): Du öffnest sie einmal im Browser,
 installierst sie auf dem Startbildschirm, und danach läuft sie wie eine normale App –
 ohne Internet. Die Engine (Stockfish 19) rechnet direkt auf dem Gerät.
@@ -83,7 +83,7 @@ Updates später mit `git pull` und erneut `docker compose up -d --build`. Die Sy
 
 ### Engine
 
-- **Mehrere Kerne:** Ist die Seite *cross-origin isolated* (der Schachtrainer-Server und die Android-App senden
+- **Mehrere Kerne:** Ist die Seite *cross-origin isolated* (der CoaChess-Server und die Android-App senden
   `Cross-Origin-Opener-Policy: same-origin` und `Cross-Origin-Embedder-Policy: require-corp`), nutzt die App
   die Mehrkern-Variante von Stockfish 19 lite (`engine/stockfish-mt.*`, gleich groß, mehrfach schneller).
   Sonst – z. B. auf GitHub Pages – die Einkern-Variante. Startet die Mehrkern-Engine nicht, fällt die App

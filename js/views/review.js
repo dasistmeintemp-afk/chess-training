@@ -470,7 +470,7 @@ export function toPgn(game) {
   const d = new Date(game.startedAt || Date.now());
   const you = 'Ich';
   const opp = bot ? `${bot.name} (${bot.elo})` : 'Gegner';
-  c.header('Event', 'Schachtrainer', 'Date', `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
+  c.header('Event', 'CoaChess', 'Date', `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
     'White', game.userColor === 'w' ? you : opp, 'Black', game.userColor === 'b' ? you : opp, 'Result', game.result || '*');
   return c.pgn();
 }

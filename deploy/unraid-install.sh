@@ -1,5 +1,5 @@
 #!/bin/bash
-# Schachtrainer auf Unraid installieren oder aktualisieren (Web-App + Synchronisierung).
+# CoaChess (Schachtrainer) auf Unraid installieren oder aktualisieren (Web-App + Synchronisierung).
 # Im Unraid-Terminal ausführen (oben rechts ">_" in der Weboberfläche):
 #
 #   curl -fsSL https://raw.githubusercontent.com/dasistmeintemp-afk/chess-training/main/deploy/unraid-install.sh | bash
@@ -61,7 +61,7 @@ if [ -d /boot/config ]; then
   <Privileged>false</Privileged>
   <Support>https://github.com/${REPO}</Support>
   <Project>https://github.com/${REPO}</Project>
-  <Overview>Offline-Schachtrainer mit Stockfish: Spielen mit Coach, Analyse, Puzzles, Eröffnungen, Endspiele – mit Synchronisierung zwischen Handy und Webseite.</Overview>
+  <Overview>CoaChess – Schach lernen mit Coach, offline mit Stockfish: Spielen mit Coach, Analyse, Puzzles, Eröffnungen, Endspiele – mit Synchronisierung zwischen Handy und Webseite.</Overview>
   <Category>Other:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Icon>${ICON}</Icon>
@@ -92,7 +92,7 @@ sleep 2
 IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' || true)"
 echo
 if docker exec "$NAME" wget -qO- http://127.0.0.1:8080/api/health >/dev/null 2>&1; then
-  echo "✅ Fertig! Schachtrainer läuft unter:  http://${IP:-<unraid-ip>}:${PORT}"
+  echo "✅ Fertig! CoaChess läuft unter:  http://${IP:-<unraid-ip>}:${PORT}"
 else
   echo "⚠️  Der Container antwortet noch nicht. Log ansehen mit:  docker logs ${NAME}"
 fi

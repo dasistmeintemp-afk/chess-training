@@ -32,7 +32,7 @@ test('falsche Server-Adresse: verständliche Meldung', async ({ page }) => {
   await page.locator('.sync-form input[placeholder="Name"]').fill('Irgendwer');
   await page.locator('.sync-form input[type=password]').fill('geheim1234');
   await page.locator('.sync-form button[type=submit]').click();
-  await expect(page.locator('.sync-form')).toContainText('Kein Schachtrainer-Server');
+  await expect(page.locator('.sync-form')).toContainText('Kein CoaChess-Server');
 });
 
 test('laufende Partie: am einen Gerät anfangen, am anderen weiterspielen', async ({ browser }) => {

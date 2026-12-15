@@ -14,7 +14,7 @@ import {
 const fmtDur = (ms) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = s % 60; return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
 const notLoggedIn = () => h('section', { class: 'card' },
   h('h3', {}, icon('user', 18), 'Nicht angemeldet'),
-  h('p', { class: 'muted small' }, 'Die Rangliste vergleicht dich mit den Mitgliedern deiner Gruppen auf deinem Schachtrainer-Server. Melde dich dafür unter Einstellungen → Synchronisierung an.'),
+  h('p', { class: 'muted small' }, 'Die Rangliste vergleicht dich mit den Mitgliedern deiner Gruppen auf deinem CoaChess-Server. Melde dich dafür unter Einstellungen → Synchronisierung an.'),
   h('a', { class: 'btn primary', href: '#/settings' }, 'Zu den Einstellungen'));
 
 // ---------- Rangliste ----------
@@ -82,7 +82,7 @@ function inviteBlock(g, onChange) {
       h('div', { class: 'invite-link' }, link),
       h('div', { class: 'row-btns' },
         h('button', { class: 'btn primary small', onclick: () => copyText(link, 'Link') }, icon('copy', 16), 'Link kopieren'),
-        navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: 'Schachtrainer', text: `Komm in die Gruppe „${g.name}“ im Schachtrainer!`, url: link }).catch(() => {}) }, 'Teilen') : null,
+        navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: 'CoaChess', text: `Komm in die Gruppe „${g.name}“ bei CoaChess!`, url: link }).catch(() => {}) }, 'Teilen') : null,
         h('button', { class: 'btn small', onclick: () => copyText(g.invite, 'Code') }, `Code: ${g.invite}`)),
       h('div', { class: 'row-btns' },
         h('button', { class: 'btn small', onclick: async () => { if (await confirmBox('Neuen Code erzeugen?', 'Der bisherige Link und Code funktionieren danach nicht mehr. Mitglieder bleiben in der Gruppe.', 'Neuer Code', 'primary')) change({ newInvite: true }, 'Neuer Einladungscode erzeugt'); } }, icon('refresh', 16), 'Neuen Code erzeugen'),
@@ -264,7 +264,7 @@ export function renderPrivacy(root) {
         'Mit Konto liegt dein Fortschritt auf einem privaten Server – nicht bei einer Firma.',
         'Du kannst deine Daten jederzeit herunterladen und dein Konto selbst löschen.')),
     sec('Wer ist verantwortlich?', opEl,
-      h('p', { class: 'muted small' }, 'Der Schachtrainer ist freie Software (GPL). Es gibt keinen zentralen Anbieter: Jeder Server wird von seinem Betreiber selbst betrieben.')),
+      h('p', { class: 'muted small' }, 'CoaChess ist freie Software (GPL). Es gibt keinen zentralen Anbieter: Jeder Server wird von seinem Betreiber selbst betrieben.')),
     sec('Was wird mit Konto gespeichert?',
       ul('Name und Anzeigename; das Passwort nur als nicht umkehrbarer Hash (scrypt).',
         'Dein Trainingsstand: Partien und Analysen, Puzzles, Lektionen, Fehler-Training, Repertoire, Einstellungen zum Training, Serie und Erfolge.',

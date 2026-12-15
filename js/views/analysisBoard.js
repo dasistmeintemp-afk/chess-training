@@ -55,7 +55,7 @@ function tokens(root) {
 }
 
 function toPgn(root, headers = {}) {
-  const hdr = { Event: 'Analyse', Site: 'Schachtrainer', Date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'), White: '?', Black: '?', Result: '*', ...headers };
+  const hdr = { Event: 'Analyse', Site: 'CoaChess', Date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'), White: '?', Black: '?', Result: '*', ...headers };
   if (root.fen !== START) { hdr.SetUp = '1'; hdr.FEN = root.fen; }
   const head = Object.entries(hdr).map(([k, v]) => `[${k} "${v}"]`).join('\n');
   const body = tokens(root).map((t) => (t.type === 'open' ? '(' : t.type === 'close' ? ')' : (t.num ? t.num.replace('…', '...') + ' ' : '') + t.node.san))

@@ -105,7 +105,7 @@ export function renderHome(root) {
       h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: '#/play' }, icon('knight', 18), 'Partie starten'), h('a', { class: 'btn glass', href: '#/puzzles' }, 'Puzzle lösen')));
   }
   root.append(
-    h('header', { class: 'topbar home' }, h('h1', {}, h('span', { class: 'logo' }, icon('knight', 18)), 'Schachtrainer'),
+    h('header', { class: 'topbar home' }, h('h1', {}, h('span', { class: 'logo' }, icon('knight', 18)), 'CoaChess'),
       h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 22))),
     h('main', { class: 'page home-page' },
       h('div', { class: 'home-main' },
@@ -179,7 +179,7 @@ function welcomeCard() {
       if (beginner) { localStorage.removeItem('schachtrainer.welcome'); location.hash = '#/basics'; } else window.dispatchEvent(new HashChangeEvent('hashchange'));
     };
     return h('section', { class: 'card welcome-card' },
-      h('h2', {}, 'Willkommen im Schachtrainer!'),
+      h('h2', {}, 'Willkommen bei CoaChess!'),
       h('p', {}, 'Kennst du die Schachregeln schon?'),
       h('div', { class: 'welcome-choice' },
         h('button', { class: 'btn primary', onclick: () => choose(true) }, icon('book', 18), 'Nein – bring sie mir bei'),
@@ -187,7 +187,7 @@ function welcomeCard() {
       h('p', { class: 'muted small' }, 'Mit „Nein“ startest du im Anfänger-Modus: erst die Regeln, dann deine erste Partie. Umstellen kannst du das jederzeit in den Einstellungen.'));
   }
   const card = h('section', { class: 'card welcome-card' },
-    h('h2', {}, 'Willkommen im Schachtrainer!'),
+    h('h2', {}, 'Willkommen bei CoaChess!'),
     h('p', { class: 'muted' }, 'Alles läuft auf deinem Gerät, auch offline. So findest du dich zurecht:'),
     h('div', { class: 'welcome-grid' },
       item('#/play', 'knight', 'g-green', 'Spielen', 'Gegen den Computer (250–3200 Elo) mit Coach, der jeden Zug erklärt – oder online gegen deine Gruppe.'),
@@ -547,7 +547,7 @@ export function renderSettings(root) {
         h('h3', {}, 'Lizenzen & Dank'),
         h('p', {}, 'Engine: Stockfish 19 (WebAssembly-Version von stockfish.js; auf dem Server das native Stockfish aus dem offiziellen Quellcode) – GPLv3. Brett: chessground von Lichess (GPLv3), Figuren „cburnett“ (CC BY-SA 3.0 / GPLv2+). Regeln: chess.js (BSD-2). QR-Codes: qrcode-generator (MIT). Klänge: PyChess (GPLv3) und Lichess-Sets „piano“ und „sfx“ von Enigmahack (AGPLv3+).'),
         h('p', {}, 'Puzzles, Eröffnungs-Explorer und Beispielpartien stammen aus Turnierpartien der Lichess-Broadcast-Datenbank (database.lichess.org, CC0). Vielen Dank an Lichess, das diese Daten frei zur Verfügung stellt.'),
-        h('p', {}, h('a', { href: '#/datenschutz' }, 'Datenschutz'), ' · Der Schachtrainer selbst steht unter der GPL-3.0-or-later. Die App funktioniert vollständig offline; online geht nur, was du einschaltest (Synchronisierung, Online-Partien).'))));
+        h('p', {}, h('a', { href: '#/datenschutz' }, 'Datenschutz'), ' · CoaChess selbst steht unter der GPL-3.0-or-later. Die App funktioniert vollständig offline; online geht nur, was du einschaltest (Synchronisierung, Online-Partien).'))));
 }
 
 function exportData() {
@@ -641,7 +641,7 @@ function syncCard() {
     } },
       server, name, pw, invite, msg, h('div', { class: 'row-btns' }, go, switchBtn));
     card.replaceChildren(
-      h('p', { class: 'muted small' }, 'Mit einem Konto auf deinem eigenen Schachtrainer-Server wird dein Fortschritt zwischen Handy und Webseite abgeglichen. Für ein neues Konto brauchst du den Einladungscode des Servers.'),
+      h('p', { class: 'muted small' }, 'Mit einem Konto auf deinem eigenen CoaChess-Server wird dein Fortschritt zwischen Handy und Webseite abgeglichen. Für ein neues Konto brauchst du den Einladungscode des Servers.'),
       form);
   };
   draw();
@@ -657,7 +657,7 @@ function engineCard() {
     await main.ready.catch(() => {});
     const sup = fullEngineSupport();
     const st = await fullEngineStatus();
-    const info = h('div', { class: 'muted small' }, `Gegner, Coach und Puzzles: ${main.label}${canMultiThread() ? '' : location.hostname === 'appassets.androidplatform.net' ? ' (die Android-App rechnet auf einem Kern; mehrere Kerne gibt es auf der Webseite über deinen Server)' : ' (ein Kern – mehrere Kerne gibt es, wenn die Seite über den Schachtrainer-Server geöffnet wird)'}`);
+    const info = h('div', { class: 'muted small' }, `Gegner, Coach und Puzzles: ${main.label}${canMultiThread() ? '' : location.hostname === 'appassets.androidplatform.net' ? ' (die Android-App rechnet auf einem Kern; mehrere Kerne gibt es auf der Webseite über deinen Server)' : ' (ein Kern – mehrere Kerne gibt es, wenn die Seite über den CoaChess-Server geöffnet wird)'}`);
     const rows = [h('b', {}, 'Rechenleistung'), info];
     // Server-Engine (natives Stockfish auf dem eigenen Server)
     const se = await checkServerEngine(true);

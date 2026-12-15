@@ -1,4 +1,4 @@
-// Browser-Tests (npx playwright test): starten den echten Schachtrainer-Server
+// Browser-Tests (npx playwright test): starten den echten CoaChess-Server
 // (Web-App + Sync, mit Isolations-Headern → Mehrkern-Engine) mit leerem Datenordner.
 import { defineConfig, devices } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';

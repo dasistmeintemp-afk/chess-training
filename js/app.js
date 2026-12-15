@@ -118,7 +118,7 @@ function drawTabs(active) {
   const first = path.split('/')[0];
   const extraActive = (href) => path && href.slice(2) === (ALIAS[first] || first);
   tabbar.replaceChildren(
-    h('a', { class: 'nav-logo', href: '#/' }, h('span', { class: 'logo' }, icon('knight', 18)), h('span', {}, 'Schachtrainer')),
+    h('a', { class: 'nav-logo', href: '#/' }, h('span', { class: 'logo' }, icon('knight', 18)), h('span', {}, 'CoaChess')),
     ...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active && !NAV_EXTRA.some(([hr]) => extraActive(hr)) ? ' active' : ''), href },
       icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : id === 'friends' && dueOnline ? h('span', { class: 'dot' }, dueOnline) : id === 'puzzles' && duePuzzles ? h('span', { class: 'dot' }, duePuzzles) : null)),
     h('div', { class: 'nav-sep' }),

@@ -110,6 +110,6 @@ jobs:
           gh release create "apk-v$VERSION_NAME" schachtrainer.apk web.zip web.json \
             --repo "$GITHUB_REPOSITORY" \
             --target "$(git rev-parse HEAD)" \
-            --title "Schachtrainer Android $VERSION_NAME" \
+            --title "CoaChess Android $VERSION_NAME" \
             --latest \
             --notes-file release-notes.md

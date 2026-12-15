@@ -1,4 +1,4 @@
-// Schachtrainer-Server: liefert die Web-App aus und synchronisiert den Fortschritt (/api).
+// CoaChess-Server: liefert die Web-App aus und synchronisiert den Fortschritt (/api).
 // Ohne Fremdpakete (nur Node.js). Daten als JSON-Dateien in DATA_DIR.
 //
 // Umgebungsvariablen:
@@ -649,7 +649,7 @@ server.listen(PORT, () => {
   dropPrivileges();
   engineService.start();
   backups.start();
-  console.log(`Schachtrainer läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${registrationOpen() ? 'mit Einladungscode' : 'aus'} · ${accounts.groups.length} Gruppe(n)${process.getuid?.() === 0 ? ' · WARNUNG: läuft als root' : ''}`);
+  console.log(`CoaChess läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${registrationOpen() ? 'mit Einladungscode' : 'aus'} · ${accounts.groups.length} Gruppe(n)${process.getuid?.() === 0 ? ' · WARNUNG: läuft als root' : ''}`);
 });
 
 /** Als root gestartet (Docker)? Dann den Datenordner übergeben und als einfacher Benutzer weiterlaufen. */

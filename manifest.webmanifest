@@ -1,7 +1,7 @@
 {
-  "name": "Schachtrainer",
-  "short_name": "Schach",
-  "description": "Offline-Schachtrainer mit Stockfish: Spielen mit Coach, Analyse, Puzzles, Eröffnungen, Endspiele.",
+  "name": "CoaChess",
+  "short_name": "CoaChess",
+  "description": "CoaChess – Schach lernen mit Coach, offline mit Stockfish: Spielen mit Coach, Analyse, Puzzles, Eröffnungen, Endspiele.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

@@ -1,4 +1,4 @@
-# Schachtrainer: Web-App + Sync-Server (Node.js, ohne Fremdpakete)
+# CoaChess: Web-App + Sync-Server (Node.js, ohne Fremdpakete)
 
 # --- Server-Engine: Stockfish 19 aus dem offiziellen Quellcode (Tag sf_19, Commit geprüft) ---
 # Zwei Varianten: AVX2 für neuere Prozessoren, SSE4.1 für ältere; der Server wählt beim Start die passende.
@@ -20,7 +20,7 @@ RUN for b in /stockfish-avx2 /stockfish-sse41; do \
 
 FROM node:22-alpine
 LABEL org.opencontainers.image.source="https://github.com/dasistmeintemp-afk/chess-training" \
-      org.opencontainers.image.description="Offline-Schachtrainer mit Stockfish und Synchronisierung" \
+      org.opencontainers.image.description="CoaChess – Schach lernen mit Coach, Stockfish und Synchronisierung" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 WORKDIR /app
 COPY server /app/server

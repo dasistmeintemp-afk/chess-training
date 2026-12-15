@@ -52,7 +52,7 @@ export async function checkServer(server) {
   try { res = await fetch(`${String(server).replace(/\/+$/, '')}/api/health`, { cache: 'no-store', signal: AbortSignal.timeout(15000) }); } catch (e) {
     throw new Error(e.name === 'TimeoutError' ? 'Der Server antwortet nicht (Zeitüberschreitung).' : 'Server nicht erreichbar – Adresse prüfen.');
   }
-  if (!res.ok || !(res.headers.get('content-type') || '').includes('application/json')) throw new Error('Kein Schachtrainer-Server unter dieser Adresse (oder ein Schutz wie Cloudflare blockiert die Anfrage).');
+  if (!res.ok || !(res.headers.get('content-type') || '').includes('application/json')) throw new Error('Kein CoaChess-Server unter dieser Adresse (oder ein Schutz wie Cloudflare blockiert die Anfrage).');
   return res.json();
 }
 export async function login(server, name, password, invite = null) {

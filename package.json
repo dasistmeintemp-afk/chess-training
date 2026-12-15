@@ -2,7 +2,7 @@
   "name": "chess-training",
   "version": "1.0.0",
   "private": true,
-  "description": "Offline-Schachtrainer als Progressive Web App (Stockfish 19 WASM)",
+  "description": "CoaChess – Schachtrainer als Progressive Web App (Stockfish 19 WASM)",
   "type": "module",
   "scripts": {
     "vendor": "node tools/copy-vendor.mjs",

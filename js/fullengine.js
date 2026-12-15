@@ -6,7 +6,7 @@ import { canMultiThread, setFullEngineReady } from './engine.js';
 
 export const FULL_CACHE = 'engine-full-19'; // gleich wie in sw.js
 export const FULL_SIZE_MB = 95;
-// Zwei Varianten: Mehrkern (braucht cross-origin isolation, z. B. Webseite über den Schachtrainer-Server)
+// Zwei Varianten: Mehrkern (braucht cross-origin isolation, z. B. Webseite über den CoaChess-Server)
 // und Einkern (läuft überall, z. B. in der Android-App – deren WebView kennt kein SharedArrayBuffer).
 const VARIANTS = {
   mt: [
@@ -71,7 +71,7 @@ export async function downloadFullEngine(onProgress = () => {}) {
     const cache = await caches.open(FULL_CACHE);
     for (const f of FILES) {
       const res = await fetch(f.path, { cache: 'no-store' });
-      if (!res.ok) throw new Error(res.status === 404 ? (fullVariant() === 'single' ? 'Der Server bietet hier nur die Mehrkern-Variante an – bitte die Seite direkt über den Schachtrainer-Server öffnen.' : 'Der Server bietet die starke Engine nicht an (Container aktualisieren).') : `Download fehlgeschlagen (${res.status})`);
+      if (!res.ok) throw new Error(res.status === 404 ? (fullVariant() === 'single' ? 'Der Server bietet hier nur die Mehrkern-Variante an – bitte die Seite direkt über den CoaChess-Server öffnen.' : 'Der Server bietet die starke Engine nicht an (Container aktualisieren).') : `Download fehlgeschlagen (${res.status})`);
       const reader = res.body.getReader();
       const chunks = [];
       for (;;) {

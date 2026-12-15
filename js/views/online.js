@@ -46,7 +46,7 @@ export const recordText = (r) => {
 };
 const notLoggedIn = () => h('section', { class: 'card' },
   h('h3', {}, icon('globe', 18), 'Online spielen'),
-  h('p', { class: 'muted small' }, 'Online spielst du gegen die Mitglieder deiner Gruppen auf deinem Schachtrainer-Server – mit Uhr oder als Fernschach. Melde dich dafür unter Einstellungen → Synchronisierung an.'),
+  h('p', { class: 'muted small' }, 'Online spielst du gegen die Mitglieder deiner Gruppen auf deinem CoaChess-Server – mit Uhr oder als Fernschach. Melde dich dafür unter Einstellungen → Synchronisierung an.'),
   h('a', { class: 'btn primary', href: '#/settings' }, 'Zu den Einstellungen'));
 
 // ---------- Lobby ----------
