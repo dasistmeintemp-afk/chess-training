@@ -13,10 +13,32 @@ function showBanner(worker) {
     h('div', { class: 'grow' }, h('b', {}, 'Neue Version verfügbar'), h('div', { class: 'small' }, 'Tippe auf „Aktualisieren“, um sie zu laden.')),
     h('button', {
       class: 'btn small primary',
-      onclick: () => { banner.querySelector('button').disabled = true; worker.postMessage('skipWaiting'); },
+      onclick: (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Lädt …'; applyUpdate(worker); },
     }, 'Aktualisieren'),
     h('button', { class: 'icon-btn', 'aria-label': 'Später', onclick: () => { banner.remove(); banner = null; } }, icon('x', 18)));
   document.body.append(banner);
+}
+
+/**
+ * Neue Version aktivieren. Normalerweise übernimmt der wartende Service Worker sofort und die Seite lädt neu.
+ * Klappt das nicht (z. B. weil inzwischen eine noch neuere Version wartet oder der Browser hängt),
+ * wird nach wenigen Sekunden hart neu geladen: alten App-Cache leeren und frisch vom Server holen.
+ * Fortschritt und Einstellungen liegen nicht im App-Cache und bleiben erhalten.
+ */
+async function applyUpdate(worker) {
+  const reg = registration || (await navigator.serviceWorker.getRegistration().catch(() => null));
+  const waiting = reg?.waiting || worker;
+  try { waiting?.postMessage('skipWaiting'); } catch { /* weiter mit dem Rückfall */ }
+  setTimeout(hardReload, 4000);
+}
+
+export async function hardReload() {
+  try {
+    const reg = registration || (await navigator.serviceWorker?.getRegistration());
+    await reg?.unregister();
+    for (const k of await caches.keys()) if (k.startsWith('schachtrainer-')) await caches.delete(k); // starke Engine bleibt
+  } catch { /* trotzdem neu laden */ }
+  location.reload();
 }
 
 function watch(reg) {
@@ -55,7 +77,8 @@ export function setupUpdates() {
 export async function checkForUpdate() {
   if (!registration) return 'Updates werden in dieser Umgebung nicht über den Browser geladen.';
   try { await registration.update(); } catch { return 'Keine Verbindung – Prüfung nicht möglich.'; }
-  if (registration.installing || registration.waiting) return 'Ein Update wird geladen – gleich erscheint der Hinweis.';
+  if (registration.waiting) { showBanner(registration.waiting); return 'Eine neue Version ist bereit – tippe oben auf „Aktualisieren“.'; }
+  if (registration.installing) return 'Ein Update wird geladen – gleich erscheint der Hinweis.';
   return `Du hast die neueste Version (${APP_VERSION}).`;
 }
 

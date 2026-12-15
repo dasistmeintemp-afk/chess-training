@@ -15,7 +15,7 @@ import { getEngine, canMultiThread, autoAnalysisDepth } from '../engine.js';
 import { checkServerEngine, serverEngineState } from '../serverengine.js';
 import { fullEngineSupport, fullEngineStatus, downloadFullEngine, removeFullEngine, FULL_SIZE_MB } from '../fullengine.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
-import { checkForUpdate } from '../update.js';
+import { checkForUpdate, hardReload } from '../update.js';
 import { onlineState, onlinePending, opponentOf } from '../online.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
 
@@ -542,7 +542,8 @@ export function renderSettings(root) {
               else toast(await checkForUpdate(), 3500);
               b.disabled = false;
             },
-          }, icon('refresh', 16), 'Nach Updates suchen'))),
+          }, icon('refresh', 16), 'Nach Updates suchen'),
+          window.AndroidApp ? null : h('button', { class: 'btn small ghost', title: 'Lädt die App frisch vom Server – Fortschritt und Einstellungen bleiben erhalten', onclick: () => hardReload() }, 'Frisch laden'))),
       h('section', { class: 'card small muted licenses' },
         h('h3', {}, 'Lizenzen & Dank'),
         h('p', {}, 'Engine: Stockfish 19 (WebAssembly-Version von stockfish.js; auf dem Server das native Stockfish aus dem offiziellen Quellcode) – GPLv3. Brett: chessground von Lichess (GPLv3), Figuren „cburnett“ (CC BY-SA 3.0 / GPLv2+). Regeln: chess.js (BSD-2). QR-Codes: qrcode-generator (MIT). Klänge: PyChess (GPLv3) und Lichess-Sets „piano“ und „sfx“ von Enigmahack (AGPLv3+).'),

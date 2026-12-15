@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.23.0';
+export const APP_VERSION = '2.23.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.23.1',
+    date: '2026-12-15',
+    items: [
+      'Update-Knopf zuverlässiger: Hängt das Aktivieren der neuen Version, lädt die App nach wenigen Sekunden frisch vom Server',
+      'Einstellungen: neuer Knopf „Frisch laden“ (Web-App) – Fortschritt und Einstellungen bleiben erhalten',
+      'Docker-Image ohne Zusatz-Manifeste, damit Unraid neue Versionen zuverlässig erkennt',
+    ],
+  },
   {
     version: '2.23.0',
     date: '2026-12-15',
