@@ -6,6 +6,7 @@ import { header, MoveList, EvalBar, evalGraph, progressBar, accuracyRing, accCol
 import { store } from '../storage.js';
 import { getEngine, formatScore, winPctFor, quickEngines, cancelQuick, autoAnalysisDepth } from '../engine.js';
 import { serverUsable } from '../serverengine.js';
+import { fetchServerAnalysis } from '../serveranalysis.js';
 import { analyseGame, countClasses, evalPosition, unpackAnalysis, gameInsights, PHASE_NAME } from '../analysis.js';
 import { pvToSan, uciToSan, uciToMove } from '../explain.js';
 import { getBot } from '../bots.js';
@@ -49,6 +50,13 @@ export function renderReview(root, idParam) {
     main.replaceChildren();
     main.append(h('div', { class: 'page analysing' }, h('div', { class: 'big-ico g-blue' }, icon('search', 34)), h('h2', {}, 'Analyse läuft'), label, prog.el,
       h('p', { class: 'muted small' }, QUICK < target ? `Zuerst eine schnelle Übersicht, danach rechnet Stockfish im Hintergrund genauer nach (Tiefe ${target}).` : 'Tipp: Die Analysetiefe kannst du in den Einstellungen ändern.')));
+    // Hat der Server die Partie schon durchgerechnet? Dann sofort fertig.
+    if (serverUsable()) {
+      label.textContent = 'Frage beim Server nach …';
+      const sv = await fetchServerAnalysis(game).catch(() => null);
+      if (destroyed) return;
+      if (sv?.analysis) { game.analysis = sv.analysis; store.saveGame(game); build(); collectMistakes(); return; }
+    }
     const res = await analyseGame(game.startFen, game.moves, {
       depth: QUICK, engines: quickEngines(), quick: true,
       onProgress: (i, n) => { prog.set(i / n); label.textContent = `Stellung ${Math.min(i + 1, n)} von ${n} …`; },

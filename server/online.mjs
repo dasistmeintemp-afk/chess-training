@@ -25,7 +25,7 @@ const CORR_CHALLENGE_MS = 7 * 86400000;
 const MAX_OPEN = 40;                // offene Herausforderungen + laufende Partien pro Konto
 const START_RATING = 1200;
 
-export async function createOnline({ dataDir, publicDir, getAccounts, saveAccounts, writeJson, send, readBody, shareGroup = () => true, groupsOf = () => [], groupById = () => null }) {
+export async function createOnline({ dataDir, publicDir, getAccounts, saveAccounts, writeJson, send, readBody, shareGroup = () => true, groupsOf = () => [], groupById = () => null, onFinish = () => {} }) {
   const { Chess } = await import(pathToFileURL(join(publicDir, 'js', 'vendor', 'chess.js')).href);
   const dir = join(dataDir, 'online');
   mkdirSync(dir, { recursive: true });
@@ -108,6 +108,7 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
     g.status = 'finished'; g.result = result; g.reason = reason; g.ended = now; g.drawOffer = null; g.takebackOffer = null;
     rate(g);
     save(g);
+    try { onFinish(g); } catch (e) { console.error('Partieende:', e); }
   }
   function abort(g, reason = 'abgebrochen') {
     g.status = 'aborted'; g.reason = reason; g.ended = Date.now(); g.drawOffer = null; g.takebackOffer = null;
@@ -140,7 +141,7 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
       tc: g.tc, rated: g.rated, moves: g.moves, sans: g.sans, times: g.times, turn: turn(g),
       clock: clocks(g, now), serverNow: now, lastMoveAt: g.lastMoveAt, deadline: g.deadline || null, expires: g.expires || null,
       drawOffer: g.drawOffer || null, takebackOffer: g.takebackOffer || null, rematch: g.rematch || null, rematchOf: g.rematchOf || null, result: g.result || null, reason: g.reason || null,
-      ratings: g.ratings || null, ratingChange: g.ratingChange || null,
+      ratings: g.ratings || null, ratingChange: g.ratingChange || null, tournament: g.tournament || null,
       created: g.created, started: g.started || null, ended: g.ended || null,
     };
   }
@@ -417,5 +418,16 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
     }
     lastSeen.delete(uid);
   }
-  return { handle, exportFor, forget, count: () => games.size };
+  /** Turnier: Partie direkt starten (Fernschach, ohne Herausforderung) */
+  function createActive(white, black, tc, rated, extra = {}) {
+    const g = newChallenge(white, black, 'w', tc, rated, extra);
+    g.white = white; g.black = black;
+    startGame(g);
+    save(g);
+    return g;
+  }
+  /** Turnier abgebrochen: laufende Partien ohne Wertung beenden */
+  function abortGame(id, reason) { const g = games.get(id); if (g && (g.status === 'active' || g.status === 'challenge')) abort(g, reason); }
+  const stats = () => { const all = [...games.values()]; return { total: all.length, active: all.filter((g) => g.status === 'active').length, challenges: all.filter((g) => g.status === 'challenge').length }; };
+  return { handle, exportFor, forget, count: () => games.size, getGame: (id) => games.get(id) || null, createActive, abortGame, stats, isOnline: (uid) => Date.now() - (lastSeen.get(uid) || 0) < ONLINE_MS, lastSeen: (uid) => lastSeen.get(uid) || 0 };
 }

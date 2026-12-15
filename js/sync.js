@@ -328,3 +328,24 @@ export const onlineApi = {
   challenge: (body) => apiJson('/online/challenge', { method: 'POST', body }),
   act: (id, action, body = {}) => apiJson(`/online/game/${id}/${action}`, { method: 'POST', body }),
 };
+
+// ---------- Turniere und Server-Verwaltung ----------
+export const tournamentApi = {
+  list: () => apiJson('/tournaments'),
+  get: (id) => apiJson(`/tournaments/${id}`),
+  create: (body) => apiJson('/tournaments', { method: 'POST', body }),
+  act: (id, action) => apiJson(`/tournaments/${id}/${action}`, { method: 'POST', body: {} }),
+};
+export const adminStats = () => apiJson('/admin/stats');
+export const adminBackupCreate = () => apiJson('/admin/backups', { method: 'POST', body: {} });
+export const adminBackupRestore = (name) => apiJson(`/admin/backups/${encodeURIComponent(name)}/restore`, { method: 'POST', body: {} });
+/** Backup herunterladen (mit Anmeldung, daher über fetch statt Link) */
+export async function adminBackupDownload(name) {
+  const s = syncState();
+  const res = await fetch(apiUrl(s, `/admin/backups/${encodeURIComponent(name)}`), { headers: { Authorization: `Bearer ${s.token}` }, cache: 'no-store' });
+  if (!res.ok) throw new Error(`Download fehlgeschlagen (${res.status})`);
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}

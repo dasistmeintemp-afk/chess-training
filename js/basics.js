@@ -4,6 +4,7 @@
 //       Figuren frei ziehen (der Gegner zieht nicht): alle Sterne einsammeln, bei capture alle schwarzen Figuren schlagen,
 //       bei safe darf der König kein angegriffenes Feld betreten (rot markiert).
 //   { game: 'pawns', text } – Bauernspiel gegen den Computer
+//   { chase: 'queen'|'rook', text } – eine Figur gegen Bauern: alle schlagen, bevor einer durchkommt
 //   { task, …, any: true } – jeder legale Zug ist richtig (z. B. „Bring den König aus dem Schach“)
 
 export const RULES_CATEGORY = { id: 'rules', title: 'Schach von null', icon: 'knight', grad: 'g-green', desc: 'Die Regeln Schritt für Schritt – für alle, die noch nie Schach gespielt haben' };
@@ -82,6 +83,15 @@ export const RULE_LESSONS = [
     steps: [
       { text: '<p>Zeit für ein erstes Spiel – nur mit Bauern!</p><ul><li>Du spielst Weiß und beginnst.</li><li>Wer zuerst mit einem Bauern die <b>gegnerische Grundreihe</b> erreicht, gewinnt.</li><li>Wer nicht mehr ziehen kann, verliert.</li></ul><p>Tipp: Ein Bauer, der von einem eigenen Bauern <b>gedeckt</b> ist, kann nicht einfach geschlagen werden.</p>', fen: '8/pppppppp/8/8/8/8/PPPPPPPP/8 w - - 0 1' },
       { game: 'pawns', text: 'Gewinne das Bauernspiel gegen den Computer.' },
+    ],
+  },
+  {
+    id: 'r-games', cat: 'rules', title: 'Lernspiele: Jagd auf die Bauern',
+    steps: [
+      { text: '<p>Jetzt jagst du mit einer starken Figur die Bauern des Computers.</p><ul><li>Du gewinnst, wenn alle Bauern geschlagen sind.</li><li>Der Computer gewinnt, wenn ein Bauer <b>unten ankommt</b> – oder wenn er deine Figur schlägt.</li></ul><p>Denk daran: Bauern schlagen <b>schräg nach vorn</b>. Die rot markierten Felder sind gefährlich!</p>', fen: '8/1pppppp1/8/8/8/8/8/3Q4 w - - 0 1' },
+      { chase: 'queen', text: 'Dame gegen sechs Bauern: Schlage alle, bevor einer durchkommt.' },
+      { chase: 'rook', text: 'Schwerer: Turm gegen zwei Bauern. Der Turm zieht nur geradeaus!' },
+      { stars: 'Schlage alle Bauern – ohne je auf ein rotes Feld zu ziehen. Bauern, die sich gegenseitig decken, musst du in der richtigen Reihenfolge holen.', pieces: { d1: 'Q', b6: 'p', c7: 'p', f6: 'p', g7: 'p' }, targets: [], capture: true, safe: true, hint: 'Welcher Bauer ist von keinem anderen gedeckt? Mit dem fängst du an.', explain: 'Genau so denkt man auch in echten Partien: Erst schlagen, was nicht gedeckt ist – dann wird der Rest schwach.' },
     ],
   },
   {

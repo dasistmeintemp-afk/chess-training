@@ -3,10 +3,12 @@ import { h, icon, toast, modal, fmtDate } from '../ui.js';
 import { header } from '../components.js';
 import { onlineState, onOnlineChange, refreshOnline, opponentOf } from '../online.js';
 import { openChallengeDialog, tcLabel, oppAvatar, recordText } from './online.js';
+import { tournamentsSection } from './tournaments.js';
 import qrcode from '../vendor/qrcode.js';
 import {
   onlineApi, syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, inviteLink, syncNow, adminOperator,
   getGroups, createGroup, joinGroup, groupDetail, updateGroup, deleteGroup, setGroupAdmin, removeGroupMember, adminResetPassword, adminBlock,
+  adminStats, adminBackupCreate, adminBackupRestore, adminBackupDownload,
 } from '../sync.js';
 
 const fmtDur = (ms) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = s % 60; return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
@@ -127,6 +129,7 @@ export function renderAdmin(root) {
     if (!profile.admin && !mine.length) { main.replaceChildren(h('section', { class: 'card' }, h('p', {}, 'Die Verwaltung ist für den Administrator des Servers und für Gruppen-Admins.'))); return; }
     const name = h('input', { class: 'select', type: 'text', maxlength: 32, placeholder: 'Name der neuen Gruppe, z. B. Schachfreunde' });
     main.replaceChildren(
+      profile.admin ? serverSection() : null,
       h('div', { class: 'section-title' }, 'Gruppen'),
       h('p', { class: 'muted small' }, 'Jede Gruppe hat einen eigenen Einladungslink. Man sieht in Rangliste und Online-Lobby nur die Leute, mit denen man in einer Gruppe ist.'),
       ...mine.map((g) => groupCard(g, groups)),
@@ -155,6 +158,41 @@ export function renderAdmin(root) {
           h('button', { class: 'btn small ghost', title: 'Konto löschen', onclick: async () => {
             if (await confirmBox(`Konto „${u.displayName}“ löschen?`, 'Das Konto wird entfernt und abgemeldet. Der Fortschritt wird auf dem Server beiseitegelegt (nicht sofort gelöscht).', 'Löschen')) adminDeleteUser(u.id).then(() => { toast('Konto gelöscht'); load(); }).catch((e) => toast(e.message));
           } }, icon('trash', 16)))))));
+  }
+
+  /** Server-Übersicht und Backups (nur Administrator) */
+  function serverSection() {
+    const box = h('div', {}, h('p', { class: 'muted small' }, 'Lade Server-Übersicht …'));
+    const mb = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b >= 1e3 ? `${Math.round(b / 1e3)} kB` : `${b} Byte`);
+    const dur = (s) => (s >= 86400 ? `${Math.floor(s / 86400)} T ${Math.floor((s % 86400) / 3600)} Std` : s >= 3600 ? `${Math.floor(s / 3600)} Std ${Math.floor((s % 3600) / 60)} Min` : `${Math.floor(s / 60)} Min`);
+    const tile = (label, value, sub) => h('div', { class: 'stat-tile' }, h('div', { class: 'muted small' }, label), h('b', {}, value), sub ? h('div', { class: 'muted small' }, sub) : null);
+    const draw = () => adminStats().then((s) => {
+      const e = s.engine;
+      box.replaceChildren(
+        h('section', { class: 'card' },
+          h('div', { class: 'stat-grid' },
+            tile('Konten', `${s.users.total}`, `${s.users.online} online · ${s.users.active24h} heute · ${s.users.active7d} diese Woche`),
+            tile('Online-Partien', `${s.games.active} laufend`, `${s.games.challenges} Herausforderungen · ${s.tournaments.running} Turniere`),
+            tile('Server-Engine', e.available ? `${e.threads} Kerne` : 'aus', e.available ? `${e.processes} Prozesse · ${e.busy} rechnen · ${e.queue + e.background} warten${e.avgMs ? ` · Ø ${e.avgMs} ms` : ''}` : 'kein Stockfish oder ENGINE_THREADS=0'),
+            tile('Server-Analysen', `${s.analysis.stored}`, `${s.analysis.queued} warten · Tiefe ${s.analysis.depth}${s.analysis.failed ? ` · ${s.analysis.failed} fehlgeschlagen` : ''}`),
+            tile('Daten', mb(s.data.total), `Fortschritt ${mb(s.data.users)} · Partien ${mb(s.data.online)} · Analysen ${mb(s.data.analysis)} · Backups ${mb(s.data.backups)}`),
+            tile('System', `${s.system.cpus} Kerne · Last ${s.system.load[0]}`, `Speicher frei ${mb(s.system.memFree)} von ${mb(s.system.memTotal)} · App ${mb(s.system.rss)} · läuft seit ${dur(s.uptime)} · Version ${s.version}`)),
+          h('div', { class: 'row-btns' }, h('button', { class: 'btn small', onclick: draw }, icon('refresh', 16), 'Aktualisieren'))),
+        h('div', { class: 'section-title' }, 'Backups'),
+        h('section', { class: 'card' },
+          h('p', { class: 'muted small', style: 'margin-top:0' }, s.backups.keep ? `Jeden Tag automatisch, die letzten ${s.backups.keep} bleiben (Ordner „backups“ im Datenordner). Enthält Konten, Fortschritt, Online-Partien und Turniere. Zusätzlich eine Kopie herunterladen und woanders aufbewahren schadet nie.` : 'Automatische Backups sind ausgeschaltet (BACKUP_KEEP=0).'),
+          h('div', { class: 'row-btns' }, h('button', { class: 'btn small primary', onclick: () => adminBackupCreate().then((b) => { toast(`Backup ${b.name} erstellt`); draw(); }).catch((err) => toast(err.message)) }, icon('download', 16), 'Backup jetzt erstellen')),
+          ...(s.backups.list.length ? s.backups.list.map((b) => h('div', { class: 'admin-user' },
+            h('div', { class: 'grow' }, h('b', {}, fmtDate(b.created)), h('div', { class: 'muted small' }, `${mb(b.size)}${/-vor-/.test(b.name) ? ' · automatisch vor einer Wiederherstellung' : ''}`)),
+            h('button', { class: 'btn small ghost', title: 'Herunterladen', onclick: () => adminBackupDownload(b.name).catch((err) => toast(err.message)) }, icon('download', 16)),
+            h('button', { class: 'btn small ghost', onclick: async () => {
+              if (!(await confirmBox('Backup wiederherstellen?', `Der Server springt auf den Stand vom ${fmtDate(b.created)} zurück. Alles, was danach passiert ist (neue Konten, Fortschritt, Partien), wird beiseitegelegt. Der aktuelle Stand wird vorher automatisch gesichert. Der Server startet danach neu (Docker startet ihn automatisch wieder).`, 'Wiederherstellen'))) return;
+              try { await adminBackupRestore(b.name); toast('Wiederhergestellt – der Server startet neu …', 5000); setTimeout(() => location.reload(), 6000); } catch (err) { toast(err.message); }
+            } }, 'Wiederherstellen')))
+            : [h('p', { class: 'muted small' }, 'Noch kein Backup.')])));
+    }).catch((err) => box.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'muted small' }, err.message))));
+    draw();
+    return h('div', {}, h('div', { class: 'section-title' }, 'Server'), box);
   }
 
   function operatorSection() {
@@ -231,14 +269,17 @@ export function renderPrivacy(root) {
       ul('Name und Anzeigename; das Passwort nur als nicht umkehrbarer Hash (scrypt).',
         'Dein Trainingsstand: Partien und Analysen, Puzzles, Lektionen, Fehler-Training, Repertoire, Einstellungen zum Training, Serie und Erfolge.',
         'Eine Zusammenfassung für die Rangliste (Puzzle-Wertung, Serie, Puzzles der Woche, Elo, Woodpecker) und der Zeitpunkt der letzten Synchronisierung.',
-        'Online-Partien: Züge, Zeiten, Ergebnis, Remis- und Revanche-Angebote; deine Online-Wertung.',
+        'Online-Partien: Züge, Zeiten, Ergebnis, Remis- und Revanche-Angebote; deine Online-Wertung. Turniere: Name, Teilnehmer und die zugehörigen Partien.',
+        'Mit der Engine auf dem Server: die Stellungen, die du rechnen lässt, nur während der Rechnung im Arbeitsspeicher; Server-Analysen deiner Partien (Züge und Engine-Bewertungen) bis du das Konto löschst.',
+        'Backups: Der Server legt täglich eine Kopie aller Konten und Fortschritte an (standardmäßig 14 Tage aufbewahrt), damit bei einem Defekt nichts verloren geht.',
         'Technisch: Anmelde-Schlüssel deiner Geräte (nur als Hash). IP-Adressen werden nur kurz im Arbeitsspeicher gehalten, um das Durchprobieren von Passwörtern zu bremsen (höchstens eine Stunde), und nicht gespeichert.'),
       h('p', { class: 'muted small' }, 'Keine E-Mail-Adresse, keine Telefonnummer, kein Standort.')),
     sec('Wer sieht was?',
       ul('Andere mit einem Konto auf diesem Server: deinen Anzeigenamen, ob du gerade online bist, deine Online-Wertung und eure Bilanz – und, wenn du es nicht abschaltest, deine Zahlen in der Rangliste.',
         'Deine Gegner: die gemeinsamen Online-Partien.',
         'Niemand sonst sieht deine Partien, Fehler oder deinen Trainingsstand.',
-        'Der Betreiber sieht in der App nur die Kontenliste (Name, angelegt, zuletzt synchronisiert). Technisch hat er als Besitzer des Servers Zugriff auf alle dort gespeicherten Daten.'),
+        'Mitspieler eines Turniers: Tabelle und Ergebnisse dieses Turniers.',
+        'Der Betreiber sieht in der App nur die Kontenliste (Name, angelegt, zuletzt synchronisiert) und Gesamtzahlen (z. B. wie viele gerade online sind). Technisch hat er als Besitzer des Servers Zugriff auf alle dort gespeicherten Daten.'),
       h('p', { class: 'muted small' }, 'Ist der Server über einen Dienst wie Cloudflare erreichbar, verarbeitet dieser die Verbindungsdaten (z. B. IP-Adresse). Die Android-App fragt bei GitHub nach Updates.')),
     sec('Deine Rechte',
       ul('Daten herunterladen: Einstellungen → Synchronisierung → „Meine Daten herunterladen“.',
@@ -266,10 +307,12 @@ export function renderFriends(root) {
   const rankEl = h('div', { class: 'list compact-rank' });
   const membersEl = h('div', { class: 'list' });
   const inviteEl = h('div', { class: 'row-btns friends-actions' });
+  const tourn = tournamentsSection(() => groups);
   main.append(chips,
     h('div', { class: 'section-title pending-title' }, 'Wartet auf dich'), pendingEl,
     h('div', { class: 'section-title title-row' }, h('span', {}, 'Rangliste'), h('a', { class: 'more-link', href: '#/rangliste' }, 'Alle zeigen', icon('next', 14))), rankEl,
     h('div', { class: 'section-title title-row' }, h('span', {}, 'Mitglieder'), h('a', { class: 'more-link', href: '#/online' }, 'Online-Lobby', icon('next', 14))), membersEl,
+    tourn.el,
     inviteEl);
 
   const inGroup = (p) => !group || (p.groups || []).includes(group);

@@ -4,7 +4,7 @@ import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, playMoveSound, sound, toast } from '../ui.js';
 import { header, progressBar } from '../components.js';
 import { CATEGORIES, LESSONS, RULE_LESSONS, getLesson, categoryOf } from '../lessons.js';
-import { freeDests, applyFree, boardFen, attackedByBlack, starsDone, minMoves, pawnStart, pawnMoves, pawnApply, pawnWinner, pawnAi } from '../freeboard.js';
+import { freeDests, applyFree, boardFen, attackedByBlack, starsDone, minMoves, pawnStart, pawnMoves, pawnApply, pawnWinner, pawnAi, CHASES, chaseBlackMove, chaseWinner } from '../freeboard.js';
 import { store, safeSetItem, readJSON } from '../storage.js';
 import { wonAgainst } from '../path.js';
 import { evalPosition } from '../analysis.js';
@@ -21,7 +21,7 @@ const STAR = '<polygon points="50,18 58,39 80,40 63,54 69,76 50,64 31,76 37,54 2
 const DANGER = '<rect x="3" y="3" width="94" height="94" rx="8" fill="#e5484d" fill-opacity=".38"/>';
 const starShape = (sq) => ({ orig: sq, customSvg: { html: STAR } });
 /** zählt als Übung (für „auf Anhieb richtig“) */
-export const isExercise = (s) => !!(s.task || s.quiz || s.stars || s.game);
+export const isExercise = (s) => !!(s.task || s.quiz || s.stars || s.game || s.chase);
 
 /** Nächste unerledigte Lektion (für „Weiter lernen“). */
 export function nextLesson() {
@@ -121,6 +121,7 @@ export function renderLesson(root, id) {
     content.classList.remove('lesson-anim'); void content.offsetWidth; content.classList.add('lesson-anim');
     if (st.stars) return renderStars(st);
     if (st.game) return renderPawnGame(st);
+    if (st.chase) return renderChase(st);
     const fen = st.fen || lastFen;
     lastFen = fen;
     const c = anyChess(fen);
@@ -173,6 +174,7 @@ export function renderLesson(root, id) {
   function onFreeMove(from, to) {
     const f = free;
     if (f.kind === 'game') return onPawnMove(from, to);
+    if (f.kind === 'chase') return onChaseMove(from, to);
     if (f.done) return;
     const r = applyFree(f.pieces, from, to);
     f.pieces = r.pieces; f.moves++;
@@ -259,6 +261,71 @@ export function renderLesson(root, id) {
       if (wb) { endPawnGame('b'); return; }
       f.msg.innerHTML = '<p>Du bist am Zug.</p>';
     }, 500);
+  }
+
+  // ---------- Jagdspiel: eine Figur gegen Bauern ----------
+  function renderChase(st) {
+    board.setOrientation('w');
+    const msg = h('div', { class: 'task-msg' });
+    let showDanger = true;
+    const dangerBox = h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => { showDanger = e.target.checked; drawChase(); } }), ' Gefährliche Felder zeigen');
+    const start = () => {
+      free = { kind: 'chase', pieces: { ...CHASES[st.chase].start }, over: false, turn: 'w', msg, moves: 0, danger: () => showDanger };
+      msg.innerHTML = '<p>Du bist am Zug.</p>';
+      drawChase();
+    };
+    content.append(h('div', { class: 'lesson-q' }, icon('sparkles', 18), h('b', {}, st.text)), dangerBox, msg,
+      h('div', { class: 'row-btns' }, h('button', { class: 'btn small', onclick: start }, icon('refresh', 16), 'Neues Spiel')));
+    start();
+    setNext(solved.has(idx) || !!state.done);
+  }
+
+  function drawChase(lastMove) {
+    const f = free;
+    const pawnsLeft = Object.values(f.pieces).filter((p) => p === 'p').length;
+    const danger = f.danger() && !f.over ? [...attackedByBlack(f.pieces)].filter((x) => !f.pieces[x] || f.pieces[x] !== 'p').map((x) => ({ orig: x, customSvg: { html: DANGER } })) : [];
+    board.setFree({ fen: boardFen(f.pieces), dests: !f.over && f.turn === 'w' ? freeDests(f.pieces) : new Map(), lastMove, shapes: danger });
+    f.left = pawnsLeft;
+  }
+
+  function endChase(winner, why) {
+    const f = free; f.over = true;
+    if (winner === 'w') {
+      sound.good();
+      solved.add(idx); firstTry.add(idx); persist();
+      f.msg.innerHTML = `<p><b style="color:var(--accent)">Gewonnen in ${f.moves} Zügen! 🎉</b> Alle Bauern sind geschlagen.</p>`;
+      board.wrap.classList.add('flash-good'); setTimeout(() => board.wrap.classList.remove('flash-good'), 700);
+    } else {
+      sound.bad();
+      f.msg.innerHTML = `<p><b>${why}</b> Versuch es noch einmal – oder geh einfach weiter.</p>`;
+    }
+    setNext(true);
+    drawChase();
+  }
+
+  function onChaseMove(from, to) {
+    const f = free;
+    if (f.over || f.turn !== 'w') return;
+    const r = applyFree(f.pieces, from, to);
+    f.pieces = r.pieces; f.moves++;
+    playMoveSound({ captured: r.captured, flags: r.captured ? 'c' : 'n', san: r.captured ? 'x' : '' });
+    if (chaseWinner(f.pieces) === 'w') { drawChase([from, to]); endChase('w'); return; }
+    f.turn = 'b';
+    drawChase([from, to]);
+    setTimeout(() => {
+      if (destroyed || free !== f) return;
+      const m = chaseBlackMove(f.pieces);
+      if (m) {
+        const cap = f.pieces[m[1]];
+        f.pieces = pawnApply(f.pieces, m);
+        playMoveSound({ captured: cap, flags: cap ? 'c' : 'n', san: cap ? 'x' : '' });
+        const w = chaseWinner(f.pieces);
+        if (w === 'b') { drawChase(m); endChase('b', cap ? 'Ein Bauer hat deine Figur geschlagen!' : 'Ein Bauer ist durchgekommen.'); return; }
+      }
+      f.turn = 'w';
+      f.msg.innerHTML = `<p>Du bist am Zug · noch ${Object.values(f.pieces).filter((p) => p === 'p').length} Bauern.</p>`;
+      drawChase(m);
+    }, 450);
   }
 
   // ---------- Quiz ----------

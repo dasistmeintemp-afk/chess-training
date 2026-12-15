@@ -7,7 +7,7 @@ test('erster Start als Neuling: Anfänger-Modus, Regelkurs, Sterne-Aufgabe mit d
   await page.goto('/');
   await page.getByRole('button', { name: 'Nein – bring sie mir bei' }).click();
   await expect(page).toHaveURL(/#\/basics$/);
-  await expect(page.locator('main')).toContainText('von 12 Lektionen geschafft');
+  await expect(page.locator('main')).toContainText('von 13 Lektionen geschafft');
   // Startseite zeigt jetzt den nächsten Schritt
   await page.goto('/#/');
   await expect(page.locator('.beginner-hero')).toContainText('Das Brett und das Ziel');

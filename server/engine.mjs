@@ -87,7 +87,7 @@ class Proc {
     this.onDead(this);
   }
   /** Eine Stellung rechnen. cancel(): Suche vorzeitig beenden (Anfrage abgebrochen). */
-  async run({ fen, depth, multipv, movetime }, job) {
+  async run({ fen, moves = [], depth, multipv, movetime }, job) {
     await this.ready;
     this.send(`setoption name MultiPV value ${multipv}`);
     const r = this.wait((l) => l === 'readyok', 10000); this.send('isready'); await r;
@@ -107,7 +107,7 @@ class Proc {
     job.stop = () => this.send('stop');
     try {
       const done = this.wait((l) => l.startsWith('bestmove'), movetime + 20000);
-      this.send(`position fen ${fen}`);
+      this.send(`position fen ${fen}${moves.length ? ` moves ${moves.join(' ')}` : ''}`);
       this.send(`go depth ${depth} movetime ${movetime}`);
       const bm = await done;
       return { bestmove: bm.split(' ')[1] || null, lines: lines.filter(Boolean) };
@@ -132,7 +132,9 @@ export function createEngineService({ send, readBody }) {
   const perHash = Math.max(16, Math.floor(HASH / Math.max(1, N)));
   const procs = [];
   let restarts = 0;
-  const queue = [];        // wartende Aufgaben
+  const queue = [];        // wartende Aufgaben (interaktiv: Coach, Analysebrett)
+  const background = [];   // Hintergrund (Partieanalysen auf dem Server) – nur, wenn nichts Interaktives wartet
+  const stats = { jobs: 0, ms: 0, background: 0 };
   const perUser = new Map(); // Nutzer -> laufende + wartende Aufgaben
   const MAX_PER_USER = Math.max(4, N * 3);
   const MAX_QUEUE = 200;
@@ -158,11 +160,12 @@ export function createEngineService({ send, readBody }) {
 
   function pump() {
     for (const p of procs) {
-      if (p.busy || p.dead || !queue.length) continue;
-      const job = queue.shift();
+      if (p.busy || p.dead || (!queue.length && !background.length)) continue;
+      const job = queue.length ? queue.shift() : background.shift();
       if (job.cancelled) { pump(); return; }
       p.busy = true; p.job = job;
-      p.run(job.params, job).then((r) => job.ok(r), (e) => { job.fail(e); if (!p.dead && /Zeitüberschreitung/.test(e.message)) p.die(); })
+      const t0 = Date.now();
+      p.run(job.params, job).then((r) => { stats.jobs++; stats.ms += Date.now() - t0; if (job.bg) stats.background++; job.ok(r); }, (e) => { job.fail(e); if (!p.dead && /Zeitüberschreitung/.test(e.message)) p.die(); })
         .finally(() => { p.busy = false; p.job = null; pump(); });
     }
   }
@@ -209,5 +212,26 @@ export function createEngineService({ send, readBody }) {
     return false;
   }
 
-  return { start, handle, available, close: () => { for (const p of [...procs]) { p.onDead = () => {}; p.die(); } } };
+  const MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+  /**
+   * Hintergrund-Analyse einer Partie (für server/analysis.mjs): jede Stellung nach 0…n Zügen.
+   * Liefert pro Stellung { bestmove, lines } (Wertung aus Sicht der Seite am Zug) oder wirft bei Fehlern.
+   */
+  function analysePositions({ startFen, moves, depth, movetime, multipv = 2 }, onProgress) {
+    if (!available()) return Promise.reject(new Error('Keine Server-Engine'));
+    if (!validFen(startFen) || !Array.isArray(moves) || moves.length > 600 || !moves.every((m) => MOVE_RE.test(m))) return Promise.reject(new Error('Ungültige Partie'));
+    let done = 0;
+    const one = (i) => new Promise((ok, fail) => {
+      const job = { bg: true, params: { fen: startFen, moves: moves.slice(0, i), depth: Math.min(depth, MAX_DEPTH), multipv, movetime: Math.min(movetime || MAX_MS, MAX_MS) }, cancelled: false, stop: null,
+        ok: (r) => { done++; onProgress?.(done, moves.length + 1); ok(r); }, fail };
+      background.push(job);
+    });
+    const all = Array.from({ length: moves.length + 1 }, (_, i) => one(i));
+    pump();
+    return Promise.all(all);
+  }
+  const statsView = () => ({ available: available(), threads: available() ? THREADS : 0, processes: procs.length, busy: procs.filter((p) => p.busy).length,
+    queue: queue.length, background: background.length, jobs: stats.jobs, backgroundJobs: stats.background, avgMs: stats.jobs ? Math.round(stats.ms / stats.jobs) : null, restarts });
+
+  return { start, handle, available, analysePositions, stats: statsView, close: () => { for (const p of [...procs]) { p.onDead = () => {}; p.die(); } } };
 }

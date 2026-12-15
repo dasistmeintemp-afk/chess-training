@@ -18,6 +18,7 @@ import { renderTrapList, renderTrapDetail, renderTrapTrainer } from './views/tra
 import { renderPath, renderPathExam } from './views/path.js';
 import { renderWoodpecker, renderWoodpeckerRun } from './views/woodpecker.js';
 import { renderLeaderboard, renderAdmin, renderJoin, renderPrivacy, renderFriends } from './views/family.js';
+import { renderTournament } from './views/tournaments.js';
 import { renderExplorer, renderMasterGame } from './views/explorer.js';
 import { renderOnline, renderOnlineGame } from './views/online.js';
 import { renderCounters, renderCounter } from './views/counters.js';
@@ -28,6 +29,7 @@ import { initStorage, store } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
 import { setupSync, onSyncChange } from './sync.js';
 import { checkServerEngine } from './serverengine.js';
+import { setupServerAnalyses } from './serveranalysis.js';
 import { dueReviews } from './puzzlereview.js';
 import { initFullEngine } from './fullengine.js';
 
@@ -55,6 +57,7 @@ const routes = [
   [/^master\/(\d+)(?:\/(\d+))?$/, renderMasterGame, 'train', false],
   [/^rangliste$/, renderLeaderboard, 'friends', true],
   [/^freunde$/, renderFriends, 'friends', true],
+  [/^turnier\/([0-9a-f]{16})$/, renderTournament, 'friends', true],
   [/^verwaltung$/, renderAdmin, 'home', true],
   [/^datenschutz$/, renderPrivacy, 'home', true],
   [/^beitreten(?:\?(.*))?$/, renderJoin, 'home', true],
@@ -196,6 +199,12 @@ await initFullEngine(); // starke Engine vorhanden? (vor dem ersten getEngine('a
 checkServerEngine();
 onSyncChange(() => checkServerEngine(true));
 addEventListener('online', () => checkServerEngine(true));
+// Partieanalysen vom Server abholen (laufen dort im Hintergrund, auch bei geschlossener App)
+setupServerAnalyses();
+addEventListener('server-analyses', (e) => {
+  const { taken, mistakes } = e.detail;
+  toast(`${taken} ${taken === 1 ? 'Partie' : 'Partien'} vom Server analysiert${mistakes ? ` · ${mistakes} Fehler ins Fehler-Training übernommen` : ''}`, 3500);
+});
 window.addEventListener('hashchange', route);
 render();
 // Engine früh im Hintergrund laden

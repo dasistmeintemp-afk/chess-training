@@ -1,8 +1,20 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.21.0';
+export const APP_VERSION = '2.22.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.22.0',
+    date: '2026-12-15',
+    items: [
+      'Neu: Mini-Turniere im Freunde-Tab – jeder gegen jeden (oder Hin- und Rückrunde) als Fernschach, mit Tabelle und Feinwertung',
+      'Analyse auf dem Server: Fertige Partien rechnet dein Server im Hintergrund durch, auch wenn die App zu ist – Online-Partien automatisch für beide Spieler. Eigene Fehler landen von selbst im Fehler-Training',
+      'Backups: Der Server sichert täglich alle Konten und Fortschritte (14 Tage); in der Verwaltung herunterladen, sofort sichern oder wiederherstellen',
+      'Verwaltung: Server-Übersicht mit Konten, Online-Partien, Engine-Auslastung, Speicherplatz und Systemlast',
+      'Regelkurs: neue Lernspiele „Dame gegen Bauern“, „Turm gegen Bauern“ und „Schlagen, ohne geschlagen zu werden“',
+      'Lernpartie: Bei den ersten Partien (und gegen Bruno aus dem Kurs) leitet der Coach die Eröffnung Schritt für Schritt an und fasst am Ende zusammen',
+    ],
+  },
   {
     version: '2.21.0',
     date: '2026-12-15',

@@ -145,6 +145,13 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
   und tiefer als im Browser; ohne Verbindung rechnet die App wieder selbst. `ENGINE_THREADS` (Standard: die Hälfte der
   Kerne, `0` = aus), `ENGINE_HASH_MB` (Standard 256), `ENGINE_MAX_DEPTH` (22), `ENGINE_MAX_MS` (3000 ms pro Stellung).
   Nur für angemeldete Nutzer, mit Begrenzung pro Nutzer. In der App abschaltbar (Einstellungen → Engine).
+- **Server-Analysen:** Fertige Partien rechnet der Server im Hintergrund (`ANALYSIS_DEPTH`, Standard 20; `ANALYSIS_MS`,
+  4000 ms je Stellung) – nur wenn niemand interaktiv rechnet. Online-Partien automatisch für beide Spieler.
+- **Backups:** täglich nach `DATA_DIR/backups` (gzip-JSON mit Konten, Fortschritt, Online-Partien, Turnieren),
+  `BACKUP_KEEP` (Standard 14, `0` = aus). In der Verwaltung: jetzt sichern, herunterladen, wiederherstellen (der aktuelle
+  Stand wird vorher gesichert; danach startet der Server neu – Docker startet ihn wieder). Backups enthalten die
+  Passwort-Hashes – heruntergeladene Kopien also sicher aufbewahren.
+- **Verwaltung → Server:** Konten (online/heute/Woche), Partien, Turniere, Engine-Auslastung, Speicherplatz, Systemlast.
 - `TRUST_PROXY=auto` (Standard): Die Client-Adresse aus `CF-Connecting-IP`/`X-Forwarded-For` gilt nur, wenn die
   Anfrage von einem Proxy im eigenen Netz kommt (z. B. cloudflared) – so lässt sich die Sperre gegen das
   Durchprobieren von Passwörtern nicht mit gefälschten Headern umgehen.

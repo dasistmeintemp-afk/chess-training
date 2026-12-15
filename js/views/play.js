@@ -9,6 +9,7 @@ import { onlinePending } from '../online.js';
 import { loadRep, loadDeviations, repertoireMove, repertoireReady } from '../repertoire.js';
 import { store, uid } from '../storage.js';
 import { getEngine, formatScore, winPctFor, coachDepth } from '../engine.js';
+import { submitGame } from '../serveranalysis.js';
 import { evalPosition, classifyMove, explainMove, rememberEval } from '../analysis.js';
 import { describeMove, sentence, pvToSan, uciToSan, isHanging } from '../explain.js';
 
@@ -56,6 +57,56 @@ export async function playFromPosition(fen) {
     time: null, clocks: null, help: true, openingId: null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null, fromPosition: true,
   });
   location.hash = '#/game';
+}
+
+// ---------------- Lernpartie ----------------
+/** Ein konkreter Tipp für die Eröffnung nach den Grundprinzipien (Zentrum, Figuren raus, Rochade). */
+export function guideTip(c, me, plies) {
+  if (plies > 24) return null;
+  const r1 = me === 'w' ? '1' : '8'; const r2 = me === 'w' ? '2' : '7';
+  const legal = c.moves({ verbose: true });
+  const can = (from, tos) => legal.find((m) => m.from === from && tos.includes(m.to) && !m.captured);
+  const name = (m) => m.san.replace(/^N/, 'S').replace(/^B/, 'L').replace(/^Q/, 'D').replace(/^R/, 'T').replace(/^K/, 'K');
+  const at = (sq, t) => { const p = c.get(sq); return p && p.color === me && p.type === t; };
+  // 1. Zentrum
+  if (at(`e${r2}`, 'p') && at(`d${r2}`, 'p')) {
+    const m = can(`e${r2}`, [me === 'w' ? 'e4' : 'e5']) || can(`d${r2}`, [me === 'w' ? 'd4' : 'd5']);
+    if (m) return `Ziehe einen <b>Mittelbauern</b> zwei Felder vor, z. B. <b>${name(m)}</b>. Er besetzt das Zentrum und macht Platz für Dame und Läufer.`;
+  }
+  // 2. Springer
+  for (const [from, tos] of [[`g${r1}`, [me === 'w' ? 'f3' : 'f6']], [`b${r1}`, [me === 'w' ? 'c3' : 'c6']]]) {
+    const m = at(from, 'n') && can(from, tos);
+    if (m) return `Bring einen <b>Springer</b> heraus: <b>${name(m)}</b>. Springer gehören Richtung Mitte – „Springer am Rand bringt Kummer und Schand“.`;
+  }
+  // 3. Läufer
+  for (const from of [`f${r1}`, `c${r1}`]) {
+    if (!at(from, 'b')) continue;
+    const m = legal.filter((x) => x.from === from && !x.captured).sort((a, b) => Math.abs(3.5 - (a.to.charCodeAt(0) - 97)) - Math.abs(3.5 - (b.to.charCodeAt(0) - 97)))[0];
+    if (m) return `Entwickle einen <b>Läufer</b>, z. B. <b>${name(m)}</b>. Prüfe vorher: Kann er dort geschlagen werden?`;
+  }
+  // 4. Rochade
+  const castle = legal.find((m) => m.san === 'O-O') || legal.find((m) => m.san === 'O-O-O');
+  if (castle) return `Jetzt <b>rochieren</b> (${castle.san === 'O-O' ? 'kurz' : 'lang'}): Ziehe den König zwei Felder zur Seite – dann steht er sicher und dein Turm kommt ins Spiel.`;
+  if (plies < 20) return 'Deine Figuren sind draußen. Jetzt: <b>Was greift der Gegner an?</b> Und: Gibt es eine gegnerische Figur, die <b>ungedeckt</b> ist?';
+  return null;
+}
+
+/** Kurze Rückmeldung nach der Lernpartie */
+function guideSummary(game, me) {
+  const first = (game.startFen || '').split(' ')[1] === 'b' ? 'b' : 'w';
+  const isMine = (_, i) => ((i % 2 === 0) ? first : first === 'w' ? 'b' : 'w') === me;
+  const castled = (game.sans || []).filter(isMine).some((x) => x.startsWith('O-O'));
+  const cls = (game.cls || []).filter(isMine);
+  const bad = cls.filter((x) => x === 'blunder' || x === 'mistake').length;
+  const good = cls.filter((x) => ['best', 'excellent', 'great', 'brilliant', 'book'].includes(x)).length;
+  const won = game.result !== '1/2-1/2' && (game.result === '1-0') === (me === 'w');
+  const points = [
+    won ? '🎉 <b>Gewonnen!</b>' : game.result === '1/2-1/2' ? 'Remis – gar nicht schlecht!' : 'Diesmal verloren – das gehört dazu, jede Partie macht dich besser.',
+    good ? `${good} richtig starke Züge.` : null,
+    castled ? '✓ Du hast rochiert – dein König stand sicher.' : 'Tipp fürs nächste Mal: früh rochieren.',
+    bad ? `${bad} Fehler – schau sie dir mit „Partie besprechen“ an.` : '✓ Keine groben Fehler!',
+  ].filter(Boolean);
+  return `<div class="msg-head">🧭 Deine Lernpartie</div>${points.join('<br>')}`;
 }
 
 // ---------------- Spiel-Einstellungen ----------------
@@ -144,6 +195,8 @@ export function renderSetup(root) {
             time: t.base ? { base: t.base * 1000, inc: t.inc * 1000 } : null,
             clocks: t.base ? { w: t.base * 1000, b: t.base * 1000 } : null,
             help: help && !rated, openingId: opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
+            // Lernpartie: Coach leitet die Eröffnung aktiv an (Regelkurs, Anfänger-Modus, erste Partien)
+            guided: help && !rated && (!!preset || (beginner && store.games().filter((g) => !g.imported).length < 3)),
           };
           store.saveCurrentGame(game);
           location.hash = '#/game';
@@ -363,6 +416,11 @@ export function renderGame(root) {
 
     // Hinweise sammeln: [Priorität, Element] – kleinere Zahl = wichtiger
     const msgs = [];
+    if (game.guided && !game.result && c.turn() === userColor && !thinking) {
+      const tip = guideTip(c, userColor, game.sans.length);
+      if (tip) msgs.push([1.5, h('div', { class: 'coach-msg guide', html: `<div class="msg-head">🧭 Lernpartie</div>${tip}` })]);
+    }
+    if (game.guided && game.result) msgs.push([0.5, h('div', { class: 'coach-msg guide', html: guideSummary(game, userColor) })]);
     if (lastFeedback) {
       const fb = h('div', { class: 'coach-msg fb' }, lastFeedback.cls ? clsBadge(lastFeedback.cls) : null, ' ', h('span', { html: lastFeedback.html }));
       if (lastFeedback.canUndo && !game.result) fb.append(h('div', {}, h('button', { class: 'btn small', onclick: takeback }, icon('undo', 16), 'Zurücknehmen und besser spielen')));
@@ -668,6 +726,7 @@ export function renderGame(root) {
       ratingHtml = `<p class="center rating-change ${rc.delta >= 0 ? 'up' : 'down'}"><b>${rc.delta >= 0 ? '+' : ''}${rc.delta}</b> Elo · jetzt <b>${rc.rating}</b></p>`;
     }
     store.saveGame({ ...game, opening: game.startFen === START_FEN ? detectOpening(game.sans) : 'Eigene Stellung' });
+    submitGame({ ...game, endedAt: Date.now() }).catch(() => {}); // Server analysiert im Hintergrund (falls verfügbar)
     store.clearCurrentGame();
     store.logActivity('game');
     sound.end(draw ? 'draw' : won ? 'win' : 'loss');

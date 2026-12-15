@@ -215,6 +215,33 @@ export async function analyseGame(startFen, ucis, { depth = 15, onProgress, engi
   await Promise.all(pool.map(worker));
   if (failed) return null;
   if (onProgress) onProgress(fens.length, fens.length);
+  return buildAnalysis(fens, sans, ucis, evals, depth);
+}
+
+/**
+ * Analyse aus den Bewertungen des Servers (server/analysis.mjs): pro Stellung { best, lines: [{ scoreStm, pv }] },
+ * Wertung aus Sicht der Seite am Zug. Ergebnis wie analyseGame – oder null, wenn die Daten nicht passen.
+ */
+export function analysisFromServer(startFen, ucis, server) {
+  if (!server?.evals || server.evals.length !== ucis.length + 1 || server.moves?.join() !== ucis.join()) return null;
+  const ch = new Chess(startFen);
+  const fens = [ch.fen()]; const sans = [];
+  try { for (const u of ucis) { const m = ch.move(uciToMove(u)); sans.push(m.san); fens.push(ch.fen()); } } catch { return null; }
+  const toWhite = (s, turn) => (turn === 'w' ? { ...s } : s.mate !== undefined ? { mate: -s.mate } : { cp: -s.cp });
+  const evals = fens.map((fen, i) => {
+    const c = new Chess(fen);
+    const t = terminalScore(c);
+    if (t) return { score: t, lines: [], best: null, terminal: true };
+    const e = server.evals[i] || {};
+    const lines = (e.lines || []).filter((l) => l?.scoreStm && Array.isArray(l.pv) && l.pv.length).map((l) => ({ score: toWhite(l.scoreStm, c.turn()), pv: l.pv, depth: l.depth }));
+    return { score: lines[0]?.score || { cp: 0 }, lines, best: e.best || lines[0]?.pv[0] || null, terminal: false };
+  });
+  const res = buildAnalysis(fens, sans, ucis, evals, server.depth || 20);
+  res.server = true;
+  return res;
+}
+
+function buildAnalysis(fens, sans, ucis, evals, depth) {
   const moves = [];
   let prevLoss = 0;
   for (let i = 0; i < ucis.length; i++) {

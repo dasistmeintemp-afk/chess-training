@@ -18,7 +18,7 @@ export const STAGES = [
     desc: 'Wie die Figuren ziehen, Schach und Matt, Sonderzüge – und die erste gewonnene Partie.',
     steps: [
       { lesson: 'r-board' }, { lesson: 'r-rook' }, { lesson: 'r-bishop' }, { lesson: 'r-queen' }, { lesson: 'r-knight' }, { lesson: 'r-king' },
-      { lesson: 'r-pawn' }, { lesson: 'r-pawngame' }, { lesson: 'r-check' }, { lesson: 'r-mate' }, { lesson: 'r-special' }, { lesson: 'r-draw' },
+      { lesson: 'r-pawn' }, { lesson: 'r-pawngame' }, { lesson: 'r-games' }, { lesson: 'r-check' }, { lesson: 'r-mate' }, { lesson: 'r-special' }, { lesson: 'r-draw' },
       { win: 'b1' },
     ],
   },

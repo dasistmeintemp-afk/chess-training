@@ -59,8 +59,8 @@ export function destsFrom(pieces, s, { safe = false } = {}) {
   } else {
     out = attacksFrom(pieces, s).filter((x) => !pieces[x] || !isWhite(pieces[x]));
   }
-  if (t === 'k' && safe) {
-    // der König darf kein angegriffenes Feld betreten (auch nicht, indem er eine gedeckte Figur schlägt)
+  if (safe) {
+    // kein angegriffenes Feld betreten (auch nicht, indem man eine gedeckte Figur schlägt)
     out = out.filter((x) => { const next = { ...pieces }; delete next[s]; next[x] = p; return !attackedByBlack(next).has(x); });
   }
   return out;
@@ -225,4 +225,39 @@ export function pawnAi(pieces, color = 'b', { level = 1, rnd = Math.random } = {
     if (v > bestV) { bestV = v; best = m; }
   }
   return best;
+}
+
+// ---------------------------------------------------------------------------
+// Jagdspiele: eine weiße Figur gegen schwarze Bauern. Weiß gewinnt, wenn alle Bauern geschlagen sind;
+// Schwarz gewinnt, wenn ein Bauer die 1. Reihe erreicht oder die weiße Figur schlägt.
+
+export const CHASES = {
+  queen: { piece: 'Q', start: { d1: 'Q', b7: 'p', c7: 'p', d7: 'p', e7: 'p', f7: 'p', g7: 'p' } },
+  rook: { piece: 'R', start: { a1: 'R', c7: 'p', f7: 'p' } },
+};
+
+/**
+ * Zug der Bauern (bewusst nicht perfekt, damit Anfänger gewinnen können):
+ * die Figur schlagen > umwandeln > meist ein zufälliger Bauer vor, manchmal ein bedrohter in Sicherheit.
+ */
+export function chaseBlackMove(pieces, rnd = Math.random) {
+  const moves = pawnMoves(pieces, 'b');
+  if (!moves.length) return null;
+  const white = new Set();
+  for (const sq of Object.keys(pieces)) if (isWhite(pieces[sq])) for (const a of attacksFrom(pieces, sq)) white.add(a);
+  const score = ([from, to]) => {
+    if (pieces[to] && isWhite(pieces[to])) return 1000;
+    if (to[1] === '1') return 900;
+    return (white.has(to) ? 0 : 30) + (white.has(from) ? 15 : 0) + rnd() * 60;
+  };
+  return moves.reduce((best, m) => (score(m) > score(best) ? m : best), moves[0]);
+}
+
+/** 'w' (alle Bauern weg), 'b' (Bauer auf Reihe 1 oder weiße Figur geschlagen) oder null */
+export function chaseWinner(pieces) {
+  const list = Object.entries(pieces);
+  if (!list.some(([, p]) => p === 'p')) return 'w';
+  if (!list.some(([, p]) => isWhite(p))) return 'b';
+  if (list.some(([sq, p]) => p === 'p' && sq[1] === '1')) return 'b';
+  return null;
 }

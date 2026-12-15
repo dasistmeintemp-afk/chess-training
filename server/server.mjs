@@ -35,6 +35,9 @@
 //   GET/POST/DELETE /api/groups/<id> · POST /api/groups/<id>/leave · POST/DELETE /api/groups/<id>/members/<uid>
 //   Online-Partien: /api/online/… (siehe online.mjs)
 //   Server-Engine: GET /api/engine · POST /api/engine/eval (siehe engine.mjs; ENGINE_THREADS, ENGINE_HASH_MB …)
+//   Server-Analysen: /api/analysis… (siehe analysis.mjs) · Turniere: /api/tournaments… (siehe tournaments.mjs)
+//   Verwaltung: GET /api/admin/stats · GET/POST /api/admin/backups · GET /api/admin/backups/<name> · POST …/<name>/restore
+//   BACKUP_KEEP=14  so viele tägliche Backups in DATA_DIR/backups behalten (0 = keine automatischen)
 import http from 'node:http';
 import { chownSync, copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
@@ -43,6 +46,10 @@ import { fileURLToPath } from 'node:url';
 import { createGzip } from 'node:zlib';
 import { createOnline } from './online.mjs';
 import { createEngineService } from './engine.mjs';
+import { createAnalysisService } from './analysis.mjs';
+import { createTournaments } from './tournaments.mjs';
+import { createBackups } from './backup.mjs';
+import os from 'node:os';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = +(process.env.PORT || 8080);
@@ -55,6 +62,8 @@ const MAX_SYNC_BYTES = Math.max(1, +(process.env.MAX_SYNC_MB || 20)) * 1024 * 10
 const MAX_ACCOUNTS = Math.max(1, +(process.env.MAX_ACCOUNTS || 200));
 const TRUST_PROXY = (process.env.TRUST_PROXY || 'auto').toLowerCase();
 const MAX_AUTH_BYTES = 16 * 1024;
+// Anmelde-/Registrierversuche pro Adresse in 15 Minuten (für Tests höher einstellbar)
+const AUTH_LIMIT = Math.max(5, +(process.env.AUTH_LIMIT || 20));
 
 mkdirSync(join(DATA_DIR, 'users'), { recursive: true });
 
@@ -228,7 +237,7 @@ async function api(req, res, path) {
   if (path === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true, registration: registrationOpen(), operator: typeof settings.operator === 'string' ? settings.operator : '' });
 
   if ((path === '/api/register' || path === '/api/login') && req.method === 'POST') {
-    if (limited(`ip:${ip}`, 20, 15 * 60000)) return send(res, 429, { error: 'Zu viele Versuche – bitte in 15 Minuten erneut.' });
+    if (limited(`ip:${ip}`, AUTH_LIMIT, 15 * 60000)) return send(res, 429, { error: 'Zu viele Versuche – bitte in 15 Minuten erneut.' });
     const b = await readBody(req, MAX_AUTH_BYTES);
     const name = String(b.name || '').trim();
     const pw = String(b.password || '');
@@ -261,6 +270,8 @@ async function api(req, res, path) {
   if (path === '/api/me' && req.method === 'GET') return send(res, 200, profileOf(user));
   if (await online.handle(req, res, path, user)) return;
   if (path.startsWith('/api/engine') && await engineService.handle(req, res, path, user)) return;
+  if (path.startsWith('/api/analysis') && await analysis.handle(req, res, path, user)) return;
+  if (path.startsWith('/api/tournaments') && await tournaments.handle(req, res, path, user)) return;
 
   // ---------- Datenschutz: eigene Daten herunterladen, Konto löschen ----------
   if (path === '/api/me/export' && req.method === 'GET') {
@@ -275,6 +286,7 @@ async function api(req, res, path) {
     if (limited(`del:${user.id}`, 5, 15 * 60000)) return send(res, 429, { error: 'Zu viele Versuche – bitte in 15 Minuten erneut.' });
     if (!checkPassword(String(b.password || ''), user)) { hit(`del:${user.id}`); return send(res, 403, { error: 'Passwort stimmt nicht.' }); }
     online.forget(user.id);
+    analysis.forget(user.id);
     accounts.users = accounts.users.filter((u) => u.id !== user.id);
     accounts.tokens = accounts.tokens.filter((t) => t.user !== user.id);
     saveAccounts();
@@ -348,12 +360,47 @@ async function api(req, res, path) {
       if (m[1] === user.id) return send(res, 400, { error: 'Das eigene Konto kann hier nicht gelöscht werden.' });
       if (!accounts.users.some((u) => u.id === m[1])) return send(res, 404, { error: 'Konto nicht gefunden.' });
       online.forget(m[1]);
+      analysis.forget(m[1]);
       accounts.users = accounts.users.filter((u) => u.id !== m[1]);
       accounts.tokens = accounts.tokens.filter((t) => t.user !== m[1]);
       saveAccounts();
       // Fortschritt nicht sofort vernichten, sondern beiseitelegen
       try { if (existsSync(userFile(m[1]))) renameSync(userFile(m[1]), `${userFile(m[1])}.geloescht`); } catch { /* egal */ }
       return send(res, 200, { ok: true });
+    }
+    if (path === '/api/admin/stats' && req.method === 'GET') {
+      const now = Date.now();
+      const seen = (u) => Math.max(u.lastSync || 0, online.lastSeen(u.id));
+      return send(res, 200, {
+        version: APP_VERSION, uptime: Math.round((now - STARTED) / 1000), node: process.version,
+        system: { cpus: os.availableParallelism?.() || os.cpus().length, load: os.loadavg().map((x) => Math.round(x * 100) / 100), memTotal: os.totalmem(), memFree: os.freemem(), rss: process.memoryUsage().rss },
+        users: { total: accounts.users.length, blocked: accounts.users.filter((u) => u.blocked).length, online: accounts.users.filter((u) => online.isOnline(u.id)).length,
+          active24h: accounts.users.filter((u) => now - seen(u) < 86400000).length, active7d: accounts.users.filter((u) => now - seen(u) < 7 * 86400000).length, max: MAX_ACCOUNTS },
+        groups: accounts.groups.length, games: online.stats(), tournaments: tournaments.stats(),
+        engine: engineService.stats(), analysis: analysis.stats(), data: dataUsage(),
+        backups: { keep: backups.keep, list: backups.list().slice(0, 20) },
+      });
+    }
+    if (path === '/api/admin/backups') {
+      if (req.method === 'GET') return send(res, 200, { keep: backups.keep, list: backups.list() });
+      if (req.method === 'POST') { try { return send(res, 200, backups.create()); } catch (e) { return send(res, 500, { error: `Backup fehlgeschlagen: ${e.message}` }); } }
+    }
+    const mb = /^\/api\/admin\/backups\/([\w.-]+)(\/restore)?$/.exec(path);
+    if (mb) {
+      const file = backups.path(mb[1]);
+      if (!file) return send(res, 404, { error: 'Backup nicht gefunden.' });
+      if (!mb[2] && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="${mb[1]}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        createReadStream(file).pipe(res); return;
+      }
+      if (mb[2] && req.method === 'POST') {
+        const r = backups.restore(mb[1]);
+        console.log(`Backup ${mb[1]} wiederhergestellt (vorher gesichert: ${r.safety}) – Server startet neu`);
+        send(res, 200, { ...r, restart: true });
+        // Die Daten liegen im Speicher: neu starten, damit der Stand aus dem Backup gilt (Docker startet den Container wieder)
+        setTimeout(() => process.exit(0), 500);
+        return;
+      }
     }
     if (path === '/api/admin/operator' && req.method === 'POST') {
       const b = await readBody(req, MAX_AUTH_BYTES);
@@ -423,10 +470,24 @@ async function api(req, res, path) {
 }
 
 const engineService = createEngineService({ send, readBody });
+let analysis = null; let tournaments = null;
 const online = await createOnline({
   dataDir: DATA_DIR, publicDir: PUBLIC_DIR, getAccounts: () => accounts, saveAccounts, writeJson, send, readBody,
   shareGroup, groupsOf, groupById,
+  onFinish: (g) => { analysis?.onlineFinished(g); tournaments?.gameFinished(g); },
 });
+analysis = createAnalysisService({ dataDir: DATA_DIR, writeJson, send, readBody, engine: engineService, onlineGame: (id) => online.getGame(id) });
+tournaments = createTournaments({ dataDir: DATA_DIR, readJson: (f, d) => { try { return readJson(f, d); } catch (e) { console.error(`${f} beschädigt: ${e.message}`); return d; } }, writeJson, send, readBody, online, getAccounts: () => accounts, groupsOf, groupById, isGroupAdmin });
+const backups = createBackups({ dataDir: DATA_DIR });
+const STARTED = Date.now();
+let APP_VERSION = '?';
+try { APP_VERSION = /APP_VERSION = '([^']+)'/.exec(readFileSync(join(PUBLIC_DIR, 'js', 'version.js'), 'utf8'))?.[1] || '?'; } catch { /* egal */ }
+/** Größe des Datenordners (Bytes), nach Bereichen */
+function dataUsage() {
+  const sizeOf = (p) => { try { const st = statSync(p); if (!st.isDirectory()) return st.size; return readdirSync(p).reduce((a, f) => a + sizeOf(join(p, f)), 0); } catch { return 0; } };
+  const parts = Object.fromEntries(['users', 'online', 'analysis', 'backups'].map((d) => [d, sizeOf(join(DATA_DIR, d))]));
+  return { total: sizeOf(DATA_DIR), ...parts };
+}
 
 // ---------- Gruppen-API ----------
 const validGroupName = (n) => typeof n === 'string' && /^[\p{L}\p{N} _.&'-]{2,32}$/u.test(n.trim());
@@ -587,6 +648,7 @@ server.keepAliveTimeout = 30000;
 server.listen(PORT, () => {
   dropPrivileges();
   engineService.start();
+  backups.start();
   console.log(`Schachtrainer läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${registrationOpen() ? 'mit Einladungscode' : 'aus'} · ${accounts.groups.length} Gruppe(n)${process.getuid?.() === 0 ? ' · WARNUNG: läuft als root' : ''}`);
 });
 
