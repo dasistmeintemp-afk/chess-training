@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="page">#15171A</color>
-    <color name="icon_background">#262421</color>
+    <color name="icon_background">#81B64C</color>
 
     <!-- Keine Titel-/Adressleiste: die Web-App füllt den Bildschirm, Systemleisten in ihrer Farbe. -->
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">

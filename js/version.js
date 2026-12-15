@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.22.0';
+export const APP_VERSION = '2.23.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.23.0',
+    date: '2026-12-15',
+    items: [
+      'Der Schachtrainer heißt jetzt CoaChess – mit neuem Icon: der Springer als Coach mit Trainerpfeife',
+      'Dein Fortschritt, deine Partien und dein Konto bleiben unverändert erhalten',
+    ],
+  },
   {
     version: '2.22.0',
     date: '2026-12-15',
