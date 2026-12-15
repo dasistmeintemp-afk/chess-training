@@ -250,10 +250,25 @@ export function getEngine(name = 'main') {
       ? new Engine(FULL_URL, bigDevice() ? 128 : 64, Math.max(1, threads), MT_URL)
       : new Engine(FULL_SINGLE_URL, 64, 1, SINGLE_URL);
   } else {
-    const hash = name === 'coach' ? 16 : bigDevice() ? 64 : 32;
+    const hash = name === 'coach' || name.startsWith('quick') ? 16 : bigDevice() ? 64 : 32;
     pool[name] = mt ? new Engine(MT_URL, hash, threads, SINGLE_URL) : new Engine(SINGLE_URL, hash, 1);
   }
   return pool[name];
+}
+
+/**
+ * Engines für die schnelle Partie-Übersicht: mit Mehrkern-Engine eine (sie nutzt die Kerne selbst),
+ * sonst bis zu drei Einkern-Engines parallel (z. B. Android-App, Browser ohne Isolation).
+ */
+export function quickEngines() {
+  if (canMultiThread() && cores() > 1) return [getEngine('main')];
+  const n = Math.max(1, Math.min(3, cores() - 1));
+  return Array.from({ length: n }, (_, i) => getEngine(i ? `quick${i}` : 'main'));
+}
+
+/** Laufende Übersichts-Analysen abbrechen (nur vorhandene Engines, startet keine neuen). */
+export function cancelQuick() {
+  for (const [name, e] of Object.entries(pool)) if (name === 'main' || name.startsWith('quick')) e.cancelAll();
 }
 
 // ---------- Bewertungs-Hilfen ----------

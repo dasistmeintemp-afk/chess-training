@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.20.0';
+export const APP_VERSION = '2.20.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.20.1',
+    date: '2026-12-15',
+    items: [
+      'Coach schneller: Er rechnet die Stellung schon, während du nachdenkst – spielst du einen der besten Züge, steht die Bewertung sofort da',
+      'Die Bewertung deines letzten Zuges steht jetzt zuerst im Coach, vor Tipps und Drohungen',
+      'Partieanalyse schneller: Stellungen, die der Coach schon kennt, werden nicht noch einmal gerechnet; ohne Mehrkern-Engine rechnen mehrere Engines parallel',
+    ],
+  },
   {
     version: '2.20.0',
     date: '2026-12-15',

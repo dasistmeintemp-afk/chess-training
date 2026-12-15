@@ -9,7 +9,7 @@ import { onlinePending } from '../online.js';
 import { loadRep, loadDeviations, repertoireMove, repertoireReady } from '../repertoire.js';
 import { store, uid } from '../storage.js';
 import { getEngine, formatScore, winPctFor } from '../engine.js';
-import { evalPosition, classifyMove, explainMove } from '../analysis.js';
+import { evalPosition, classifyMove, explainMove, rememberEval } from '../analysis.js';
 import { describeMove, sentence, pvToSan, uciToSan, isHanging } from '../explain.js';
 
 const TIMES = {
@@ -367,7 +367,7 @@ export function renderGame(root) {
       const fb = h('div', { class: 'coach-msg fb' }, lastFeedback.cls ? clsBadge(lastFeedback.cls) : null, ' ', h('span', { html: lastFeedback.html }));
       if (lastFeedback.canUndo && !game.result) fb.append(h('div', {}, h('button', { class: 'btn small', onclick: takeback }, icon('undo', 16), 'Zurücknehmen und besser spielen')));
       const bad = ['inaccuracy', 'mistake', 'blunder', 'miss'].includes(lastFeedback.cls);
-      msgs.push([bad ? 0 : 4, fb]);
+      msgs.push([bad ? 0 : 2, fb]); // dein letzter Zug zuerst, dann Tipps
     }
     if (botNote) msgs.push([5, h('div', { class: 'coach-msg opp', html: botNote })]);
     if (game.result) msgs.push([1, h('div', { class: 'coach-msg' }, 'Die Partie ist beendet. Lass sie analysieren, um alle Fehler und bessere Züge zu sehen.')]);
@@ -400,12 +400,19 @@ export function renderGame(root) {
     }
   }
 
-  async function cachedEval(fen, depth = 13, multipv = 3) {
+  // Ergebnis als Promise merken: Tipp, Drohung und Zugbewertung brauchen oft dieselbe Stellung –
+  // so wird sie nur einmal gerechnet. movetime begrenzt die Rechenzeit auf langsamen Geräten.
+  function cachedEval(fen, depth = 13, multipv = 3, movetime = 2500) {
     const k = fen + '|' + depth + '|' + multipv;
     if (evalCache.has(k)) return evalCache.get(k);
-    const e = await evalPosition(fen, { depth, multipv, engine: coachEngine });
-    if (e) evalCache.set(k, e);
-    return e;
+    const p = evalPosition(fen, { depth, multipv, movetime, engine: coachEngine }).then((e) => { if (!e) evalCache.delete(k); return e; });
+    evalCache.set(k, p);
+    return p;
+  }
+  /** Während du nachdenkst: die Stellung schon bewerten, damit die Zugbewertung danach sofort da ist. */
+  function prefetch() {
+    const c = chess();
+    if (game.help && !game.result && c.turn() === userColor) cachedEval(c.fen());
   }
 
   function candCollecting(c) {
@@ -563,6 +570,7 @@ export function renderGame(root) {
         if (wasBook.uci === uci) lastFeedback = { cls: 'book', html: `Richtig, <b>${sanDe(m.san)}</b> ist der Buchzug. ${wasBook.expl}` };
         else lastFeedback = { cls: null, html: `Du hast die Eröffnungslinie verlassen. Buchzug wäre <b>${sanDe(wasBook.san)}</b> gewesen: ${wasBook.expl}`, canUndo: true };
       }
+      if (!lastFeedback) lastFeedback = { cls: null, pending: true, html: '<span class="muted">Coach bewertet deinen Zug …</span>' };
       redraw();
       evaluateUserMove(fenBefore, uci, wasBook, game.moves.length - 1);
     }
@@ -572,8 +580,15 @@ export function renderGame(root) {
   async function evaluateUserMove(fenBefore, uci, wasBook, idx) {
     const before = await cachedEval(fenBefore);
     const c = new Chess(fenBefore); c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-    const after = await cachedEval(c.fen());
-    if (destroyed || !before || !after) return;
+    // Steht dein Zug unter den besten Varianten, ist die Bewertung danach schon bekannt – keine neue Rechnung nötig.
+    const line = before?.lines?.find((l) => l.pv[0] === uci && l.pv.length > 1);
+    const after = line ? { score: line.score, best: line.pv[1], lines: [{ score: line.score, pv: line.pv.slice(1) }], terminal: false }
+      : before ? await cachedEval(c.fen(), 12, 1, 1500) : null;
+    if (line && line.depth > 1) rememberEval(c.fen(), line.depth - 1, 1, after); // für die Partieanalyse danach
+    if (destroyed || !before || !after) {
+      if (lastFeedback?.pending && game.moves[idx] === uci) { lastFeedback = null; if (!destroyed) renderCoach(); }
+      return;
+    }
     const sansSoFar = game.sans.slice(0, idx + 1);
     if (game.moves[idx] !== uci) return; // wurde zurückgenommen
     const cl = classifyMove({ fenBefore, uci, before, after, sans: sansSoFar, index: idx });
@@ -621,6 +636,7 @@ export function renderGame(root) {
     }
     if (checkEnd()) return;
     redraw();
+    prefetch();
     detectThreat();
     if (game.help && autoHint) showHint(false);
   }
@@ -683,7 +699,7 @@ export function renderGame(root) {
     store.saveCurrentGame(game);
     redraw();
     if (chess().turn() !== userColor) botTurn();
-    else { detectThreat(); if (game.help && autoHint) showHint(false); }
+    else { prefetch(); detectThreat(); if (game.help && autoHint) showHint(false); }
   }
 
   async function offerDraw() {
@@ -708,7 +724,7 @@ export function renderGame(root) {
   redraw();
   if (game.time && game.moves.length) startClock();
   if (chess().turn() === botColor) botTurn();
-  else { detectThreat(); if (game.help && autoHint) showHint(false); }
+  else { prefetch(); detectThreat(); if (game.help && autoHint) showHint(false); }
 
   return () => { destroyed = true; wide.onchange = null; clearInterval(clockTimer); stopEngines(); board.destroy(); };
 }

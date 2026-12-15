@@ -21,13 +21,40 @@ function terminalScore(ch) {
 }
 
 /** Analysiert eine Stellung (Weiß-Sicht-Scores). */
-export async function evalPosition(fen, { depth = 15, multipv = 2, onInfo, engine } = {}) {
+// Gedächtnis für Bewertungen dieser Sitzung (FEN -> tiefste bekannte Bewertung). So muss die Partieanalyse
+// Stellungen, die der Coach während der Partie schon bewertet hat, nicht noch einmal rechnen.
+const MEMO = new Map();
+const MEMO_MAX = 4000;
+function memoGet(fen, depth, multipv) {
+  const m = MEMO.get(fen);
+  return m && m.depth >= depth && m.multipv >= multipv ? m.e : null;
+}
+function memoSet(fen, depth, multipv, e) {
+  const m = MEMO.get(fen);
+  if (m && m.depth >= depth && m.multipv >= multipv) return;
+  MEMO.delete(fen);
+  MEMO.set(fen, { depth, multipv, e });
+  if (MEMO.size > MEMO_MAX) MEMO.delete(MEMO.keys().next().value);
+}
+/** Bewertung merken, die anderswo gewonnen wurde (z. B. aus einer Variante des Coaches). */
+export const rememberEval = (fen, depth, multipv, e) => memoSet(fen, depth, multipv, e);
+/** nur für Tests */
+export const clearEvalMemo = () => MEMO.clear();
+
+/**
+ * Bewertet eine Stellung. movetime begrenzt die Rechenzeit (ms) zusätzlich zur Tiefe.
+ * minMultipv: so viele Varianten reichen aus dem Gedächtnis (Standard: multipv).
+ */
+export async function evalPosition(fen, { depth = 15, multipv = 2, onInfo, engine, movetime, minMultipv } = {}) {
   const ch = new Chess(fen);
   const t = terminalScore(ch);
   if (t) return { score: t, lines: [], best: null, terminal: true };
-  const r = await (engine || getEngine()).analyse({ fen, depth, multipv, onInfo });
+  if (!onInfo) { const m = memoGet(fen, depth, minMultipv ?? multipv); if (m) return m; }
+  const r = await (engine || getEngine()).analyse({ fen, depth, multipv, onInfo, movetime });
   if (!r) return null;
-  return { score: r.lines[0]?.score || { cp: 0 }, lines: r.lines, best: r.bestmove, terminal: false };
+  const e = { score: r.lines[0]?.score || { cp: 0 }, lines: r.lines, best: r.bestmove, terminal: false };
+  if (r.lines[0]) memoSet(fen, Math.min(depth, r.lines[0].depth || 0), r.lines.length, e);
+  return e;
 }
 
 export function moveAccuracy(loss) {
@@ -162,18 +189,31 @@ export function estimateRating(acc) {
  * @param {string[]} ucis gespielte Züge
  * @param {object} opts { depth, onProgress(i, n) }
  */
-export async function analyseGame(startFen, ucis, { depth = 15, onProgress, engine } = {}) {
+/**
+ * Analysiert eine ganze Partie. engines: mehrere Engines rechnen parallel (je ein Web Worker);
+ * quick: Bewertungen mit nur einer Variante aus dem Gedächtnis reichen (schnelle Übersicht).
+ */
+export async function analyseGame(startFen, ucis, { depth = 15, onProgress, engine, engines, quick = false } = {}) {
   const ch = new Chess(startFen);
   const fens = [ch.fen()];
   const sans = [];
   for (const u of ucis) { const m = ch.move(uciToMove(u)); sans.push(m.san); fens.push(ch.fen()); }
-  const evals = [];
-  for (let i = 0; i < fens.length; i++) {
-    if (onProgress) onProgress(i, fens.length);
-    const e = await evalPosition(fens[i], { depth, multipv: 2, engine });
-    if (!e) return null; // abgebrochen
-    evals.push(e);
-  }
+  const evals = new Array(fens.length);
+  const pool = engines?.length ? engines : [engine || getEngine()];
+  let next = 0; let done = 0; let failed = false;
+  if (onProgress) onProgress(0, fens.length);
+  const worker = async (eng) => {
+    while (!failed && next < fens.length) {
+      const i = next++;
+      const e = await evalPosition(fens[i], { depth, multipv: 2, engine: eng, minMultipv: quick ? 1 : 2 });
+      if (!e) { failed = true; return; } // abgebrochen
+      evals[i] = e;
+      done++;
+      if (onProgress) onProgress(done, fens.length);
+    }
+  };
+  await Promise.all(pool.map(worker));
+  if (failed) return null;
   if (onProgress) onProgress(fens.length, fens.length);
   const moves = [];
   let prevLoss = 0;
