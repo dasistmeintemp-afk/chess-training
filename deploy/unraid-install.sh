@@ -69,6 +69,8 @@ if [ -d /boot/config ]; then
   <Config Name="WebUI-Port" Target="8080" Default="8088" Mode="tcp" Description="Port der Web-App" Type="Port" Display="always" Required="true" Mask="false">${PORT}</Config>
   <Config Name="Sync-Daten" Target="/data" Default="${DATA}" Mode="rw" Description="Konten und Fortschritt (bleibt bei Updates erhalten)" Type="Path" Display="always" Required="true" Mask="false">${DATA}</Config>
   <Config Name="Einladungscode" Target="INVITE_CODE" Default="" Mode="" Description="Code für neue Konten (leer = keine Registrierung)" Type="Variable" Display="always" Required="false" Mask="true">${INVITE_CODE}</Config>
+  <Config Name="Engine-Kerne" Target="ENGINE_THREADS" Default="" Mode="" Description="Kerne für die Server-Engine (Stockfish 19). Leer = die Hälfte der Kerne, 0 = aus" Type="Variable" Display="always" Required="false" Mask="false">${ENGINE_THREADS:-}</Config>
+  <Config Name="Engine-Speicher (MB)" Target="ENGINE_HASH_MB" Default="256" Mode="" Description="Arbeitsspeicher für die Server-Engine" Type="Variable" Display="advanced" Required="false" Mask="false">${ENGINE_HASH_MB:-256}</Config>
 </Container>
 XML
 fi
@@ -80,6 +82,7 @@ docker run -d --name "$NAME" --restart unless-stopped \
   -p "${PORT}:8080" \
   -v "${DATA}:/data" \
   -e "INVITE_CODE=${INVITE_CODE}" \
+  -e "ENGINE_THREADS=${ENGINE_THREADS:-}" -e "ENGINE_HASH_MB=${ENGINE_HASH_MB:-256}" \
   -l net.unraid.docker.managed=dockerman \
   -l "net.unraid.docker.webui=http://[IP]:[PORT:8080]/" \
   -l "net.unraid.docker.icon=${ICON}" \

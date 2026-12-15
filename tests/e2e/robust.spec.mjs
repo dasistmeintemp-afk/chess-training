@@ -5,7 +5,7 @@ test('Engine stürzt mitten in der Analyse ab: Aufgabe endet, Engine läuft dana
   await page.goto('/');
   const res = await page.evaluate(async () => {
     const { getEngine } = await import('/js/engine.js');
-    const e = getEngine('analysis');
+    const h = getEngine('analysis'); const e = h.local || h; // Engine im Gerät (nicht die Server-Weiche)
     await e.ready;
     const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const long = e.analyse({ fen: start, depth: 60 });

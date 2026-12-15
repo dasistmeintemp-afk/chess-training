@@ -34,6 +34,7 @@
 //   GET /api/groups · POST /api/groups { name } (Administrator) · POST /api/groups/join { code }
 //   GET/POST/DELETE /api/groups/<id> · POST /api/groups/<id>/leave · POST/DELETE /api/groups/<id>/members/<uid>
 //   Online-Partien: /api/online/… (siehe online.mjs)
+//   Server-Engine: GET /api/engine · POST /api/engine/eval (siehe engine.mjs; ENGINE_THREADS, ENGINE_HASH_MB …)
 import http from 'node:http';
 import { chownSync, copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
@@ -41,6 +42,7 @@ import { extname, join, normalize, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGzip } from 'node:zlib';
 import { createOnline } from './online.mjs';
+import { createEngineService } from './engine.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = +(process.env.PORT || 8080);
@@ -258,6 +260,7 @@ async function api(req, res, path) {
 
   if (path === '/api/me' && req.method === 'GET') return send(res, 200, profileOf(user));
   if (await online.handle(req, res, path, user)) return;
+  if (path.startsWith('/api/engine') && await engineService.handle(req, res, path, user)) return;
 
   // ---------- Datenschutz: eigene Daten herunterladen, Konto löschen ----------
   if (path === '/api/me/export' && req.method === 'GET') {
@@ -419,6 +422,7 @@ async function api(req, res, path) {
   return send(res, 404, { error: 'Unbekannt' });
 }
 
+const engineService = createEngineService({ send, readBody });
 const online = await createOnline({
   dataDir: DATA_DIR, publicDir: PUBLIC_DIR, getAccounts: () => accounts, saveAccounts, writeJson, send, readBody,
   shareGroup, groupsOf, groupById,
@@ -573,7 +577,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 // Sauber beenden (docker stop / Update): keine neuen Anfragen, laufende abschließen
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { engineService.close(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
 
 // Zeitlimits gegen hängende Verbindungen (Long-Polling dauert höchstens 25 s)
 server.headersTimeout = 20000;
@@ -582,6 +586,7 @@ server.keepAliveTimeout = 30000;
 
 server.listen(PORT, () => {
   dropPrivileges();
+  engineService.start();
   console.log(`Schachtrainer läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${registrationOpen() ? 'mit Einladungscode' : 'aus'} · ${accounts.groups.length} Gruppe(n)${process.getuid?.() === 0 ? ' · WARNUNG: läuft als root' : ''}`);
 });
 

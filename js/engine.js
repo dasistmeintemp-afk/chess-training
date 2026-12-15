@@ -1,5 +1,6 @@
 // Stockfish-Anbindung im Web Worker (UCI-Protokoll) mit Job-Warteschlange.
 import { Chess } from './vendor/chess.js';
+import { serverAnalyse, serverUsable } from './serverengine.js';
 
 export function parseInfo(line) {
   const t = line.split(' ');
@@ -230,7 +231,9 @@ const cores = () => Math.max(1, Math.min(navigator.hardwareConcurrency || 1, 16)
 /** Gerät mit Mehrkern-Engine und mindestens 4 Kernen: Coach und Analyse rechnen tiefer. */
 export const strongDevice = () => canMultiThread() && cores() >= 4;
 /** Analysetiefe „Automatisch“: so tief, wie das Gerät in vertretbarer Zeit schafft. */
-export const autoAnalysisDepth = () => (strongDevice() ? 18 : 15);
+export const autoAnalysisDepth = () => (serverUsable() ? 20 : strongDevice() ? 18 : 15);
+/** Tiefe für die Coach-Bewertungen */
+export const coachDepth = () => (serverUsable() ? 18 : strongDevice() ? 16 : 13);
 const bigDevice = () => cores() >= 8 && (navigator.deviceMemory || 8) >= 8;
 let fullReady = false;
 /** Wird gesetzt, sobald die starke Engine auf dem Gerät verfügbar ist (siehe js/fullengine.js). */
@@ -238,26 +241,61 @@ export function setFullEngineReady(ok) {
   if (fullReady === ok) return;
   fullReady = ok;
   // laufende Analyse-Engine neu erzeugen, damit sie die passende Variante nutzt
-  if (pool.analysis) { try { pool.analysis.cancelAll(); pool.analysis.worker.terminate(); } catch { /* egal */ } delete pool.analysis; }
+  if (pool.analysis) { pool.analysis.terminate(); delete pool.analysis; }
 }
 export const fullEngineActive = () => fullReady;
+
+/**
+ * Rechnet über die Server-Engine, wenn sie erreichbar ist, sonst mit der Engine im Gerät
+ * (die erst bei Bedarf gestartet wird). Gegner-Züge (Spielstärke-Optionen) bleiben immer im Gerät.
+ */
+class HybridEngine {
+  constructor(makeLocal) { this.makeLocal = makeLocal; this._local = null; this.ctrls = new Set(); }
+  get local() { return this._local || (this._local = this.makeLocal()); }
+  get label() { return serverUsable() ? 'Stockfish 19 · Server' : this.local.label; }
+  async analyse(opts) {
+    if (serverUsable() && !opts.infinite && !opts.moves?.length && !opts.options) {
+      const ctrl = new AbortController();
+      this.ctrls.add(ctrl);
+      try {
+        // Analysebrett: erst eine schnelle Antwort zeigen, dann die tiefe
+        if (opts.onInfo && (opts.depth || 0) > 14) {
+          const quick = await serverAnalyse({ ...opts, depth: 14, movetime: 400 }, ctrl.signal);
+          if (quick === null) return null;
+          if (quick) opts.onInfo(quick.lines, quick.lines[0]?.depth || 14);
+        }
+        const r = await serverAnalyse(opts, ctrl.signal);
+        if (r !== undefined) return r;
+      } finally { this.ctrls.delete(ctrl); }
+      if (ctrl.signal.aborted) return null;
+    }
+    return this.local.analyse(opts);
+  }
+  cancelAll() { for (const c of this.ctrls) c.abort(); this.ctrls.clear(); this._local?.cancelAll(); }
+  stop() { this._local?.stop(); }
+  terminate() { try { this._local?.cancelAll(); this._local?.worker?.terminate(); } catch { /* egal */ } this._local = null; }
+}
 
 // Mehrere unabhängige Engines (je ein Web Worker):
 // 'main' für Gegner und Analysebrett, 'coach' für die Bewertungen im Coach-Modus, 'analysis' für Partieanalysen.
 const pool = {};
 export function getEngine(name = 'main') {
   if (pool[name]) return pool[name];
+  // Coach, Analysen und Übersicht dürfen den Server nutzen; 'main' (Gegner, Puzzles …) bleibt im Gerät
+  if (name === 'coach' || name === 'analysis' || name.startsWith('quick')) return (pool[name] = new HybridEngine(() => localEngine(name)));
+  return (pool[name] = localEngine(name));
+}
+
+function localEngine(name) {
   const mt = canMultiThread() && cores() > 1;
   const threads = !mt ? 1 : name === 'coach' ? Math.min(4, Math.max(1, cores() - 2)) : Math.min(name === 'analysis' ? 6 : 4, Math.max(1, cores() - 1));
   if (name === 'analysis' && fullEngineActive()) {
-    pool[name] = mt
+    return mt
       ? new Engine(FULL_URL, bigDevice() ? 128 : 64, Math.max(1, threads), MT_URL)
       : new Engine(FULL_SINGLE_URL, 64, 1, SINGLE_URL);
-  } else {
-    const hash = name === 'coach' || name.startsWith('quick') ? 16 : bigDevice() ? 64 : 32;
-    pool[name] = mt ? new Engine(MT_URL, hash, threads, SINGLE_URL) : new Engine(SINGLE_URL, hash, 1);
   }
-  return pool[name];
+  const hash = name === 'coach' || name.startsWith('quick') ? 16 : bigDevice() ? 64 : 32;
+  return mt ? new Engine(MT_URL, hash, threads, SINGLE_URL) : new Engine(SINGLE_URL, hash, 1);
 }
 
 /**
@@ -265,6 +303,8 @@ export function getEngine(name = 'main') {
  * sonst bis zu drei Einkern-Engines parallel (z. B. Android-App, Browser ohne Isolation).
  */
 export function quickEngines() {
+  // Server: mehrere Anfragen gleichzeitig (er verteilt sie auf seine Prozesse)
+  if (serverUsable()) { const e = getEngine('quick0'); return [e, e, e, e]; }
   if (canMultiThread() && cores() > 1) return [getEngine('main')];
   const n = Math.max(1, Math.min(3, cores() - 1));
   return Array.from({ length: n }, (_, i) => getEngine(i ? `quick${i}` : 'main'));

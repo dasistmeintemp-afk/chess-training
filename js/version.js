@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.20.1';
+export const APP_VERSION = '2.21.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.21.0',
+    date: '2026-12-15',
+    items: [
+      'Neu: Server-Engine – dein Schachtrainer-Server rechnet mit echtem Stockfish 19 auf der Hälfte seiner Kerne (einstellbar)',
+      'Angemeldet laufen Coach-Bewertungen (Tiefe 18), Partieanalyse (Tiefe 20, mehrere Stellungen gleichzeitig) und Analysebrett auf dem Server – deutlich schneller und tiefer als im Browser',
+      'Ohne Verbindung rechnet die App automatisch wieder selbst; Gegner und Puzzles bleiben immer auf dem Gerät. Abschaltbar unter Einstellungen → Engine',
+    ],
+  },
   {
     version: '2.20.1',
     date: '2026-12-15',

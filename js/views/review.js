@@ -5,6 +5,7 @@ import { h, modal, toast, sanDe, playMoveSound, sound, CLS, CLS_ORDER, clsBadge,
 import { header, MoveList, EvalBar, evalGraph, progressBar, accuracyRing, accColor } from '../components.js';
 import { store } from '../storage.js';
 import { getEngine, formatScore, winPctFor, quickEngines, cancelQuick, autoAnalysisDepth } from '../engine.js';
+import { serverUsable } from '../serverengine.js';
 import { analyseGame, countClasses, evalPosition, unpackAnalysis, gameInsights, PHASE_NAME } from '../analysis.js';
 import { pvToSan, uciToSan, uciToMove } from '../explain.js';
 import { getBot } from '../bots.js';
@@ -36,7 +37,7 @@ export function renderReview(root, idParam) {
   root.append(header('Partieanalyse', { back: '#/games' }), main);
 
   const target = store.settings().analysisDepth || autoAnalysisDepth();
-  const QUICK = Math.min(10, target);
+  const QUICK = Math.min(serverUsable() ? 14 : 10, target); // Server: schon die Übersicht recht genau
   let deep = null; // { banner, pending }
   if (!game.analysis) runAnalysis();
   else { build(); if (game.analysis.depth < target) deepPass(); }
@@ -72,7 +73,7 @@ export function renderReview(root, idParam) {
     mountBanner();
     const res = await analyseGame(game.startFen, game.moves, {
       depth: target,
-      engine: getEngine('analysis'),
+      engines: serverUsable() ? quickEngines() : [getEngine('analysis')],
       onProgress: (i, n) => { fill.style.width = `${Math.round((i / n) * 100)}%`; txt.textContent = `Genauere Analyse (Tiefe ${target}): ${Math.round((i / n) * 100)} %`; },
     });
     if (destroyed || !res) return;

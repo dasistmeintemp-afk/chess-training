@@ -53,3 +53,25 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
+
+  # Docker-Image bauen (mit Stockfish 19 aus dem Quellcode) und die Server-Engine im Container prüfen
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image bauen
+        run: docker build -t schachtrainer-test .
+      - name: Container starten und Server-Engine prüfen
+        run: |
+          docker run -d --name st -p 8080:8080 -e INVITE_CODE=ci-einladung -e ENGINE_THREADS=2 schachtrainer-test
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8080/api/health && break; sleep 1; done
+          TOKEN=$(curl -fs -X POST -H 'Content-Type: application/json' -d '{"name":"ci-test","password":"geheim1234","invite":"ci-einladung"}' http://127.0.0.1:8080/api/register | sed -E 's/.*"token":"([0-9a-f]+)".*/\1/')
+          for i in $(seq 1 30); do INFO=$(curl -fs -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/engine); echo "$INFO" | grep -q '"available":true' && break; sleep 1; done
+          echo "$INFO"; echo "$INFO" | grep -q '"available":true'
+          R=$(curl -fs -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"fen":"6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1","depth":12}' http://127.0.0.1:8080/api/engine/eval)
+          echo "$R"; echo "$R" | grep -q '"bestmove":"a1a8"'
+          docker logs st | grep 'Server-Engine'
+      - name: Container-Protokoll
+        if: always()
+        run: docker logs st || true

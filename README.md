@@ -140,6 +140,11 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
   `/data` an `PUID`/`PGID` (Standard 99/100 = nobody/users) und läuft danach **ohne Root-Rechte**.
 - Einladungscode nach jeder Einladungswelle erneuern oder die Registrierung ausschalten (Verwaltung).
 - Grenzen: `MAX_ACCOUNTS` (Standard 200 Konten), `MAX_SYNC_MB` (Standard 20 MB Fortschritt pro Konto).
+- **Server-Engine:** Das Image enthält Stockfish 19 (aus dem offiziellen Quellcode gebaut, AVX2 bzw. SSE4.1 je nach
+  Prozessor). Angemeldete Nutzer lassen Coach-Bewertungen, Partieanalyse und Analysebrett darüber rechnen – schneller
+  und tiefer als im Browser; ohne Verbindung rechnet die App wieder selbst. `ENGINE_THREADS` (Standard: die Hälfte der
+  Kerne, `0` = aus), `ENGINE_HASH_MB` (Standard 256), `ENGINE_MAX_DEPTH` (22), `ENGINE_MAX_MS` (3000 ms pro Stellung).
+  Nur für angemeldete Nutzer, mit Begrenzung pro Nutzer. In der App abschaltbar (Einstellungen → Engine).
 - `TRUST_PROXY=auto` (Standard): Die Client-Adresse aus `CF-Connecting-IP`/`X-Forwarded-For` gilt nur, wenn die
   Anfrage von einem Proxy im eigenen Netz kommt (z. B. cloudflared) – so lässt sich die Sperre gegen das
   Durchprobieren von Passwörtern nicht mit gefälschten Headern umgehen.

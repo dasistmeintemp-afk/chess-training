@@ -26,7 +26,8 @@ import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast, preloadSounds } from './ui.js';
 import { initStorage, store } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
-import { setupSync } from './sync.js';
+import { setupSync, onSyncChange } from './sync.js';
+import { checkServerEngine } from './serverengine.js';
 import { dueReviews } from './puzzlereview.js';
 import { initFullEngine } from './fullengine.js';
 
@@ -191,6 +192,10 @@ if (!localStorage.getItem('sct.seenVersion')) localStorage.setItem('schachtraine
 // einmalig: die frühere Standard-Analysetiefe 15 wird zu „Automatisch“ (eigene Wahl bleibt erhalten)
 { const st = store.settings(); if (!st.depthMigrated) store.saveSettings({ ...st, depthMigrated: true, analysisDepth: st.analysisDepth === 15 ? 0 : st.analysisDepth }); }
 await initFullEngine(); // starke Engine vorhanden? (vor dem ersten getEngine('analysis'))
+// Server-Engine: beim Start, nach An-/Abmeldung und wenn das Netz zurück ist nachfragen
+checkServerEngine();
+onSyncChange(() => checkServerEngine(true));
+addEventListener('online', () => checkServerEngine(true));
 window.addEventListener('hashchange', route);
 render();
 // Engine früh im Hintergrund laden

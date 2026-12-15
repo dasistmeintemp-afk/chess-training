@@ -9,6 +9,8 @@ services:
       - "8088:8080"
     environment:
       - INVITE_CODE=${INVITE_CODE:-}
+      # Server-Engine: leer = die Hälfte der Kerne, 0 = aus
+      - ENGINE_THREADS=${ENGINE_THREADS:-}
     volumes:
       - ./sync-data:/data
     restart: unless-stopped

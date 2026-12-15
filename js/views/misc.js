@@ -12,6 +12,7 @@ import { achievementStatus, newAchievements } from '../achievements.js';
 import { APP_VERSION } from '../version.js';
 import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
 import { getEngine, canMultiThread, autoAnalysisDepth } from '../engine.js';
+import { checkServerEngine, serverEngineState } from '../serverengine.js';
 import { fullEngineSupport, fullEngineStatus, downloadFullEngine, removeFullEngine, FULL_SIZE_MB } from '../fullengine.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
 import { checkForUpdate } from '../update.js';
@@ -544,7 +545,7 @@ export function renderSettings(root) {
           }, icon('refresh', 16), 'Nach Updates suchen'))),
       h('section', { class: 'card small muted licenses' },
         h('h3', {}, 'Lizenzen & Dank'),
-        h('p', {}, 'Engine: Stockfish 19 (WebAssembly-Version von stockfish.js) – GPLv3. Brett: chessground von Lichess (GPLv3), Figuren „cburnett“ (CC BY-SA 3.0 / GPLv2+). Regeln: chess.js (BSD-2). QR-Codes: qrcode-generator (MIT). Klänge: PyChess (GPLv3) und Lichess-Sets „piano“ und „sfx“ von Enigmahack (AGPLv3+).'),
+        h('p', {}, 'Engine: Stockfish 19 (WebAssembly-Version von stockfish.js; auf dem Server das native Stockfish aus dem offiziellen Quellcode) – GPLv3. Brett: chessground von Lichess (GPLv3), Figuren „cburnett“ (CC BY-SA 3.0 / GPLv2+). Regeln: chess.js (BSD-2). QR-Codes: qrcode-generator (MIT). Klänge: PyChess (GPLv3) und Lichess-Sets „piano“ und „sfx“ von Enigmahack (AGPLv3+).'),
         h('p', {}, 'Puzzles, Eröffnungs-Explorer und Beispielpartien stammen aus Turnierpartien der Lichess-Broadcast-Datenbank (database.lichess.org, CC0). Vielen Dank an Lichess, das diese Daten frei zur Verfügung stellt.'),
         h('p', {}, h('a', { href: '#/datenschutz' }, 'Datenschutz'), ' · Der Schachtrainer selbst steht unter der GPL-3.0-or-later. Die App funktioniert vollständig offline; online geht nur, was du einschaltest (Synchronisierung, Online-Partien).'))));
 }
@@ -658,6 +659,15 @@ function engineCard() {
     const st = await fullEngineStatus();
     const info = h('div', { class: 'muted small' }, `Gegner, Coach und Puzzles: ${main.label}${canMultiThread() ? '' : location.hostname === 'appassets.androidplatform.net' ? ' (die Android-App rechnet auf einem Kern; mehrere Kerne gibt es auf der Webseite über deinen Server)' : ' (ein Kern – mehrere Kerne gibt es, wenn die Seite über den Schachtrainer-Server geöffnet wird)'}`);
     const rows = [h('b', {}, 'Rechenleistung'), info];
+    // Server-Engine (natives Stockfish auf dem eigenen Server)
+    const se = await checkServerEngine(true);
+    const seInfo = !se.loggedIn ? 'Dafür unter Synchronisierung anmelden.'
+      : !se.available ? 'Der Server bietet keine Engine an (oder ist nicht erreichbar) – es wird auf diesem Gerät gerechnet.'
+        : se.wanted ? `✅ Aktiv: ${se.info.name} auf dem Server · ${se.info.threads} Kerne. Coach und Analysen rechnen dort, Gegner und Puzzles auf dem Gerät.`
+          : `Verfügbar: ${se.info.name} auf dem Server · ${se.info.threads} Kerne.`;
+    rows.push(h('label', { class: 'switch-row' }, h('div', {}, h('b', {}, 'Engine auf dem Server nutzen'),
+      h('div', { class: 'muted small' }, `Coach-Bewertungen, Partieanalyse und Analysebrett rechnet dein Server – deutlich schneller und tiefer. Ohne Verbindung rechnet automatisch wieder das Gerät. ${seInfo}`)),
+      h('input', { type: 'checkbox', checked: se.wanted, onchange: (e) => { store.saveSettings({ ...store.settings(), engineMode: e.target.checked ? 'auto' : 'device' }); draw(); } })));
     const fullRow = h('div', { class: 'engine-full' });
     rows.push(h('div', { class: 'switch-row', style: 'cursor:default' }, h('div', {}, h('b', {}, 'Starke Engine für Analysen'),
       h('div', { class: 'muted small' }, `Großes neuronales Netz: genauer in schwierigen Stellungen. Wird für Partieanalyse und Analysebrett genutzt. Einmaliger Download von ca. ${FULL_SIZE_MB} MB, bleibt bei Updates erhalten.`))), fullRow);
