@@ -44,6 +44,15 @@ export function toast(msg, ms = 2200) {
 }
 
 /** Button mit Icon. */
+/** Schimmernder Platzhalter, solange etwas lädt (Zeilen wie eine Liste). */
+export function loading(rows = 3, label = 'Lädt …') {
+  return h('div', { class: 'loading', role: 'status', 'aria-label': label },
+    Array.from({ length: rows }, (_, i) => h('div', { class: 'sk-row' }, h('div', { class: 'sk-dot skeleton' }), h('div', { class: 'sk-lines' }, h('div', { class: 'skeleton', style: { width: `${70 - i * 12}%` } }), h('div', { class: 'skeleton sk-sub', style: { width: `${45 - i * 6}%` } })))));
+}
+
+/** Tastenkürzel an ein Element hängen (siehe js/shortcuts.js). */
+export function keyed(el, key) { el.dataset.key = key; return el; }
+
 export function btn(iconName, label, onclick, cls = '') {
   return h('button', { class: 'btn ' + cls, onclick }, iconName ? icon(iconName, 18) : null, label ? h('span', {}, label) : null);
 }
@@ -70,6 +79,9 @@ export function applyTheme() {
   const pref = store.settings().appearance || 'dark';
   const dark = pref === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : pref === 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.body.className = document.body.className.replace(/\bpieces-\S+/g, '').trim();
+  const ps = store.settings().pieceSet;
+  if (ps && ps !== 'cburnett') document.body.classList.add(`pieces-${ps}`);
   const bar = dark ? '#08090a' : '#f4f3ef';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', bar);
 }
@@ -240,10 +252,10 @@ export const sound = {
   capture: () => play('capture'),
   check: () => play('check'),
   castle: () => play('castle'),
-  good: () => { haptic([12, 40, 12]); play('good'); },
-  bad: () => { haptic([40, 60, 40]); play('bad'); },
+  good: () => { dispatchEvent(new Event('cc-good')); haptic([12, 40, 12]); play('good'); },
+  bad: () => { dispatchEvent(new Event('cc-bad')); haptic([40, 60, 40]); play('bad'); },
   /** Partieende; kind: 'win' | 'loss' | 'draw' (ohne Angabe: neutraler Klang) */
-  end: (kind) => play(kind || 'end'),
+  end: (kind) => { dispatchEvent(new CustomEvent('cc-end', { detail: kind })); play(kind || 'end'); },
   lowTime: () => { haptic([30, 50, 30]); play('lowTime'); },
   notify: () => { haptic(20); play('notify'); },
 };

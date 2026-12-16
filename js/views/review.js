@@ -1,7 +1,7 @@
 // Partie-Analyse (Review): Genauigkeit, Klassifizierung jedes Zuges, bessere Züge, Nochmal-versuchen-Modus.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, modal, toast, sanDe, playMoveSound, sound, CLS, CLS_ORDER, clsBadge, clsSvg, COLOR_NAME, icon, btn } from '../ui.js';
+import { h, modal, toast, sanDe, playMoveSound, sound, CLS, CLS_ORDER, clsBadge, clsSvg, COLOR_NAME, icon, btn, keyed } from '../ui.js';
 import { header, MoveList, EvalBar, evalGraph, progressBar, accuracyRing, accColor } from '../components.js';
 import { store } from '../storage.js';
 import { getEngine, formatScore, winPctFor, quickEngines, cancelQuick, autoAnalysisDepth } from '../engine.js';
@@ -129,7 +129,7 @@ export function renderReview(root, idParam) {
       btn('back', 'Zurück', () => step(-1)),
       btn('next', 'Weiter', () => step(1)),
       btn('last', 'Ende', () => go(moves.length - 1)),
-      btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }),
+      keyed(btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }), 'f'),
       btn('alert', 'Fehler', nextMistake));
 
     main.append(

@@ -1,7 +1,7 @@
 // Freies Analysebrett: Variantenbaum, Live-Engine (3 Varianten), FEN/PGN-Import und -Export.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, icon, toast, modal, sanDe, playMoveSound } from '../ui.js';
+import { h, icon, toast, modal, sanDe, playMoveSound, keyed } from '../ui.js';
 import { header, EvalBar } from '../components.js';
 import { getEngine, formatScore } from '../engine.js';
 import { pvToSan, uciToSan, describeMove, sentence, uciToMove } from '../explain.js';
@@ -105,7 +105,7 @@ export function renderAnalysisBoard(root, fenParam) {
           btn('back', 'Zurück', () => go(cur.parent || tree)),
           btn('next', 'Weiter', () => go(cur.children[0] || cur)),
           btn('last', 'Ende', () => go(mainEnd(cur))),
-          btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }),
+          keyed(btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }), 'f'),
           btn('zap', 'Engine', () => { engineOn = !engineOn; update(); }))),
       h('div', { class: 'side-col' }, openingEl, linesEl,
         h('div', { class: 'card' }, h('h3', {}, 'Züge & Varianten'), treeEl, nodeActions),

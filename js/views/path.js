@@ -1,7 +1,7 @@
 // Stufen-Pfad: Übersicht der Stufen und Abschlussprüfung.
 import { Chess } from '../vendor/chess.js';
 import { Board } from '../board.js';
-import { h, icon, sound, toast } from '../ui.js';
+import { h, icon, sound, toast, loading } from '../ui.js';
 import { header, progressBar } from '../components.js';
 import { STAGES, stageStatus, currentStage, saveExam } from '../path.js';
 import { loadPuzzles, solveSequence } from './puzzles.js';
@@ -11,7 +11,7 @@ import { store } from '../storage.js';
 const EXAM_N = 10; const EXAM_PASS = 7;
 
 export function renderPath(root) {
-  const main = h('main', { class: 'page' }, h('p', { class: 'muted' }, 'Lade …'));
+  const main = h('main', { class: 'page' }, loading(4));
   root.append(header('Stufen-Pfad', { back: '#/train' }), main);
   loadPuzzles().then((puzzles) => {
     const cur = currentStage(puzzles);

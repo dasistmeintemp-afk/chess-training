@@ -2,7 +2,7 @@
 // Fernschach (ein bis 14 Tage pro Zug) und Partien mit Uhr (Bullet bis Klassisch).
 import { Chess } from '../vendor/chess.js';
 import { Board } from '../board.js';
-import { h, icon, toast, modal, avatar, userAvatar, fmtTime, playMoveSound, sound, COLOR_NAME, fmtDate } from '../ui.js';
+import { h, icon, toast, modal, avatar, userAvatar, fmtTime, playMoveSound, sound, COLOR_NAME, fmtDate, keyed, loading } from '../ui.js';
 import { header, playerBar, renderCaptured, MoveList } from '../components.js';
 import { syncState, onlineApi, getGroups } from '../sync.js';
 import { onlineState, onOnlineChange, refreshOnline, opponentOf, saveFinished, localGameId, reasonText } from '../online.js';
@@ -118,7 +118,7 @@ export function renderOnline(root) {
   };
   const drawPlayers = () => {
     if (playersError) { playersEl.replaceChildren(h('p', { class: 'muted' }, playersError)); return; }
-    if (!players) { playersEl.replaceChildren(h('p', { class: 'muted' }, 'Lade …')); return; }
+    if (!players) { playersEl.replaceChildren(loading()); return; }
     const others = players.filter((p) => !p.me && (!groupFilter || p.groups?.includes(groupFilter))).sort((a, b) => b.online - a.online || a.displayName.localeCompare(b.displayName));
     const me = players.find((p) => p.me);
     playersEl.replaceChildren(
@@ -315,7 +315,7 @@ export function renderOnlineGame(root, id) {
     offerEl.hidden = !rows.length;
 
     // Steuerung
-    const flip = btn('flip', 'Drehen', () => board.flip());
+    const flip = keyed(btn('flip', 'Drehen', () => board.flip()), 'f');
     if (g.status === 'active') {
       const myMoves = g.moves.filter((_, i) => (i % 2 === 0) === (g.you === 'w')).length;
       controls.replaceChildren(flip,

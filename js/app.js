@@ -27,9 +27,12 @@ import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast, preloadSounds } from './ui.js';
 import { animateView, placeIndicator, initMotion } from './motion.js';
 import { openPalette, initPalette } from './palette.js';
+import { initSelects } from './select.js';
+import { initShortcuts } from './shortcuts.js';
+import { initCelebrations } from './celebrate.js';
 import { initStorage, store } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
-import { setupSync, onSyncChange } from './sync.js';
+import { setupSync, onSyncChange, syncState } from './sync.js';
 import { checkServerEngine } from './serverengine.js';
 import { setupServerAnalyses } from './serveranalysis.js';
 import { dueReviews } from './puzzlereview.js';
@@ -135,6 +138,43 @@ function drawTabs(active) {
   placeIndicator(tabbar);
 }
 
+/** Kopfzeile am Computer: Wertungen, Hell/Dunkel und Profil (auf dem Handy ausgeblendet). */
+function decorateTopbar() {
+  const bar = root.querySelector('.topbar');
+  if (!bar || bar.querySelector('.top-actions')) return;
+  const dark = document.documentElement.dataset.theme !== 'light';
+  const pr = store.playerRating();
+  const ps = store.puzzleState();
+  const me = syncState();
+  const actions = h('div', { class: 'top-actions' },
+    h('a', { class: 'rating-chip', href: '#/stats', 'data-tip': 'Deine Wertungen – zur Statistik' },
+      h('span', {}, icon('trophy', 15), pr.games ? pr.r : '–'), h('span', {}, icon('puzzle', 15), ps.rating)),
+    h('button', { class: 'icon-btn theme-toggle', type: 'button', 'aria-label': dark ? 'Hell' : 'Dunkel', 'data-tip': dark ? 'Heller Modus' : 'Dunkler Modus',
+      onclick: () => {
+        const go = () => { store.saveSettings({ ...store.settings(), appearance: dark ? 'light' : 'dark' }); applyTheme(); root.querySelector('.top-actions')?.remove(); decorateTopbar(); };
+        if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
+      } }, icon(dark ? 'sun' : 'moon', 20)),
+    h('a', { class: 'me-chip', href: me.token ? '#/konto' : '#/settings', 'data-tip': me.token ? `Angemeldet als ${me.name}` : 'Einstellungen' },
+      h('span', { class: 'me-av' }, me.name ? me.name.slice(0, 1).toUpperCase() : icon('user', 16))));
+  bar.append(actions);
+}
+
+/** Einstellungen am Computer: Inhaltsverzeichnis links, das beim Scrollen mitläuft. */
+function settingsToc() {
+  const page = root.querySelector('.settings-page');
+  if (!page) return;
+  const titles = [...page.querySelectorAll(':scope > .section-title')];
+  const links = titles.map((t, i) => {
+    t.id = `set-${i}`;
+    return h('a', { href: `#/settings`, class: i ? '' : 'on', onclick: (e) => { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, t.textContent);
+  });
+  page.prepend(h('nav', { class: 'settings-toc' }, h('div', { class: 'eyebrow' }, 'Einstellungen'), links));
+  const io = new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) { const i = titles.indexOf(e.target); links.forEach((l, j) => l.classList.toggle('on', j === i)); }
+  }, { rootMargin: '-10% 0px -75% 0px' });
+  titles.forEach((t) => io.observe(t));
+}
+
 function render() {
   const path = location.hash.replace(/^#\/?/, '');
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
@@ -160,6 +200,8 @@ function render() {
     }
     window.scrollTo(0, 0);
     if (!document.startViewTransition) { void root.offsetWidth; root.classList.add('view-enter'); }
+    decorateTopbar();
+    settingsToc();
     animateView(root);
     return;
   }
@@ -192,6 +234,9 @@ addEventListener('engine-problem', (e) => reportError(e.detail));
 addEventListener('storage-full', () => reportError('Der Speicher ist voll – alte Partien löschen (Meine Partien) oder ein Backup exportieren.'));
 
 initMotion();
+initSelects();
+initShortcuts();
+initCelebrations();
 addEventListener('resize', () => placeIndicator(tabbar));
 initPalette();
 applyTheme();

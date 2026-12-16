@@ -1,5 +1,5 @@
 // Gruppen: Rangliste, Verwaltung (Gruppen, Einladung, Konten), Beitritt per Einladungslink, Datenschutz.
-import { h, icon, toast, modal, fmtDate } from '../ui.js';
+import { h, icon, toast, modal, fmtDate, loading } from '../ui.js';
 import { header } from '../components.js';
 import { onlineState, onOnlineChange, refreshOnline, opponentOf } from '../online.js';
 import { openChallengeDialog, tcLabel, oppAvatar, recordText } from './online.js';
@@ -42,7 +42,7 @@ export function renderLeaderboard(root) {
   const seg = h('div', { class: 'seg' }, Object.entries(BOARDS).map(([k, b]) => h('button', { class: k === board ? 'active' : '', onclick: (e) => { board = k; [...seg.children].forEach((x) => x.classList.toggle('active', x === e.currentTarget)); draw(); } }, b.label)));
   const draw = () => {
     if (error) { list.replaceChildren(h('p', { class: 'muted' }, error)); return; }
-    if (!rows) { list.replaceChildren(h('p', { class: 'muted' }, 'Lade …')); return; }
+    if (!rows) { list.replaceChildren(loading()); return; }
     if (!rows.length) { list.replaceChildren(h('p', { class: 'muted small' }, 'Noch niemand in der Rangliste. Sobald sich Mitglieder deiner Gruppen synchronisieren, erscheinen sie hier.')); return; }
     const b = BOARDS[board];
     const sorted = rows.slice().sort((x, y) => b.value(y) - b.value(x));
@@ -97,13 +97,13 @@ export function renderAdmin(root) {
   const main = h('main', { class: 'page narrow' });
   root.append(header('Verwaltung', { back: '#/settings' }), main);
   if (!syncState().token) { main.append(notLoggedIn()); return; }
-  main.append(h('p', { class: 'muted' }, 'Lade …'));
+  main.append(loading());
   let profile = null; let users = []; let justCreated = null;
   const load = () => Promise.all([getProfile(), getGroups(), adminUsers().catch(() => [])]).then(([p, gs, us]) => { profile = p; users = us; draw(gs); })
     .catch((e) => main.replaceChildren(h('section', { class: 'card' }, h('p', {}, e.message))));
 
   function groupCard(g, groups) {
-    const members = h('div', { class: 'admin-members' }, h('p', { class: 'muted small' }, 'Lade Mitglieder …'));
+    const members = h('div', { class: 'admin-members' }, loading(2));
     const drawMembers = () => groupDetail(g.id).then((d) => {
       members.replaceChildren(h('div', { class: 'muted small', style: 'margin:8px 0 4px' }, `${d.list.length} Mitglied${d.list.length === 1 ? '' : 'er'}`),
         ...d.list.map((m) => h('div', { class: 'admin-user' },
@@ -162,7 +162,7 @@ export function renderAdmin(root) {
 
   /** Server-Übersicht und Backups (nur Administrator) */
   function serverSection() {
-    const box = h('div', {}, h('p', { class: 'muted small' }, 'Lade Server-Übersicht …'));
+    const box = h('div', {}, loading(3));
     const mb = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b >= 1e3 ? `${Math.round(b / 1e3)} kB` : `${b} Byte`);
     const dur = (s) => (s >= 86400 ? `${Math.floor(s / 86400)} T ${Math.floor((s % 86400) / 3600)} Std` : s >= 3600 ? `${Math.floor(s / 3600)} Std ${Math.floor((s % 3600) / 60)} Min` : `${Math.floor(s / 60)} Min`);
     const tile = (label, value, sub) => h('div', { class: 'stat-tile' }, h('div', { class: 'muted small' }, label), h('b', {}, value), sub ? h('div', { class: 'muted small' }, sub) : null);
@@ -338,7 +338,7 @@ export function renderFriends(root) {
   };
   const drawRank = () => {
     if (error) { rankEl.replaceChildren(h('p', { class: 'muted small' }, error)); return; }
-    if (!rows) { rankEl.replaceChildren(h('p', { class: 'muted small' }, 'Lade …')); return; }
+    if (!rows) { rankEl.replaceChildren(loading()); return; }
     const top = rows.slice().sort((a, b) => b.puzzleRating - a.puzzleRating).slice(0, 5);
     rankEl.replaceChildren(...(top.length ? top.map((r, i) => h('a', { class: 'list-item rank-row' + (r.me ? ' me' : ''), href: '#/rangliste' },
       h('div', { class: 'rank-pos' + (i < 3 ? ` top${i + 1}` : '') }, i < 3 ? ['🥇', '🥈', '🥉'][i] : `${i + 1}`),
@@ -347,7 +347,7 @@ export function renderFriends(root) {
       : [h('p', { class: 'muted small' }, 'Noch niemand in der Rangliste.')]));
   };
   const drawMembers = () => {
-    if (!players) { membersEl.replaceChildren(h('p', { class: 'muted small' }, 'Lade …')); return; }
+    if (!players) { membersEl.replaceChildren(loading()); return; }
     const others = players.filter((p) => !p.me && inGroup(p)).sort((a, b) => b.online - a.online || a.displayName.localeCompare(b.displayName));
     membersEl.replaceChildren(...(others.length ? others.map((p) => h('div', { class: 'list-item online-row member-row' },
       oppAvatar(p.displayName),

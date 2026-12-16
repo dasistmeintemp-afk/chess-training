@@ -1,5 +1,5 @@
 // Startseite, Trainings-Übersicht, Partienarchiv, Statistik, Einstellungen.
-import { h, modal, toast, fmtDate, CLS, CLS_ORDER, clsBadge, COLOR_NAME, icon, avatar, applyTheme, sound, preloadSounds } from '../ui.js';
+import { h, modal, toast, fmtDate, CLS, CLS_ORDER, clsBadge, COLOR_NAME, icon, avatar, applyTheme, sound, preloadSounds, loading } from '../ui.js';
 import { header, accuracyRing, accColor } from '../components.js';
 import { store, localDay } from '../storage.js';
 import { getBot } from '../bots.js';
@@ -9,6 +9,7 @@ import { nextLesson, lessonProgress, nextRuleLesson } from './lessons.js';
 import { LESSONS, RULE_LESSONS } from '../lessons.js';
 import { STAGES, stageStatus } from '../path.js';
 import { achievementStatus, newAchievements } from '../achievements.js';
+import { revealAchievements } from '../celebrate.js';
 import { APP_VERSION } from '../version.js';
 import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
 import { getEngine, canMultiThread, autoAnalysisDepth } from '../engine.js';
@@ -72,7 +73,7 @@ function dailyPlan() {
 
 export function renderHome(root) {
   const fresh = newAchievements();
-  if (fresh.length) setTimeout(() => toast(fresh.length === 1 ? `🏅 Neuer Erfolg: ${fresh[0].title}` : `🏅 ${fresh.length} neue Erfolge freigeschaltet!`, 3500), 600);
+  if (fresh.length) setTimeout(() => revealAchievements(fresh), 700);
   const cur = store.currentGame();
   const due = dueMistakes().length;
   const ps = store.puzzleState();
@@ -235,29 +236,36 @@ export function renderTraining(root) {
             tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Partieanalysen')))));
     return;
   }
+  const lessonsDone = LESSONS.filter((l) => lessonProgress()[l.id]?.done).length;
+  const group = (title, sub, ...tiles) => [h('div', { class: 'section-title group-title' }, h('span', {}, title), h('span', { class: 'group-sub' }, sub)), h('div', { class: 'tiles' }, ...tiles)];
   root.append(header('Training', { back: null }),
-    h('main', { class: 'page' },
-      h('div', { class: 'tiles' },
+    h('main', { class: 'page train-page' },
+      group('Dein Weg', 'Schritt für Schritt besser werden',
         tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Vom Einsteiger zum Fortgeschrittenen'),
         tile('#/program', 'target', 'g-blue', 'Trainingsprogramm', loadProgram()?.goal ? `Ziel ${loadProgram().goal.target}` : 'Einstufung & Wochenplan'),
-        tile('#/lessons', 'cap', 'g-teal', 'Lektionen', `${LESSONS.filter((l) => lessonProgress()[l.id]?.done).length}/${LESSONS.length} abgeschlossen`),
+        tile('#/lessons', 'cap', 'g-teal', 'Lektionen', `${lessonsDone}/${LESSONS.length} abgeschlossen`),
+        basicsTile),
+      group('Taktik & Rechnen', 'Muster erkennen, Varianten sehen',
+        tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Taktik mit eigener Wertung'),
         tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', total ? `${total} Stellungen, ${due} fällig` : 'Füllt sich mit deinen analysierten Partien', due ? `${due}` : null),
         tile('#/threats', 'alert', 'g-orange', 'Was droht?', 'Drohungen erkennen und abwehren'),
-        tile('#/classics', 'trophy', 'g-gold', 'Meisterpartien', 'Kommentiert & „Zug erraten“'),
         tile('#/calc', 'flask', 'g-red', 'Rechnen & Visualisieren', 'Lösungen im Kopf, ohne zu ziehen'),
         tile('#/vision', 'eye', 'g-purple', 'Brettvision', 'Koordinaten blind finden'),
+        tile('#/woodpecker', 'zap', 'g-gold', 'Woodpecker', 'Fester Puzzle-Satz, jedes Mal schneller'),
+        tile('#/rush', 'zap', 'g-gold', 'Puzzle-Rush', 'Tempo-Taktik')),
+      group('Eröffnungen', 'Gut aus der Eröffnung kommen',
         tile('#/openings', 'book', 'g-orange', 'Eröffnungen', dueOpenings().length ? `${dueOpenings().length} Linie(n) wiederholen` : '18 Linien, jeder Zug erklärt', dueOpenings().length ? `${dueOpenings().length}` : null),
         tile('#/konter', 'flag', 'g-red', 'Konter-Training', 'Gegner-Eröffnungen bestrafen – Stärken, Schwächen, Antworten'),
-        tile('#/woodpecker', 'zap', 'g-gold', 'Woodpecker', 'Fester Puzzle-Satz, jedes Mal schneller'),
-        tile('#/stats', 'chart', 'g-blue', 'Statistik', 'Elo, Genauigkeit, Schwächen, Erfolge'),
-        tile('#/rangliste', 'trophy', 'g-gold', 'Rangliste', 'Vergleich in deinen Gruppen'),
-        tile('#/explorer', 'search', 'g-blue', 'Eröffnungs-Explorer', 'Was die Meister spielen – 70.000 Partien'),
         tile('#/traps', 'alert', 'g-red', 'Fallen-Kurs', 'Eröffnungsfallen stellen und erkennen'),
+        tile('#/explorer', 'search', 'g-blue', 'Eröffnungs-Explorer', 'Was die Meister spielen – 70.000 Partien')),
+      group('Endspiel & Meister', 'Technik und Vorbilder',
         tile('#/endgames', 'crown', 'g-purple', 'Endspiele', '14 Lehrstellungen'),
-        tile('#/rush', 'zap', 'g-gold', 'Puzzle-Rush', 'Tempo-Taktik'),
+        tile('#/classics', 'trophy', 'g-gold', 'Meisterpartien', 'Kommentiert & „Zug erraten“'),
         tile('#/analysis', 'flask', 'g-teal', 'Analysebrett', 'Freie Analyse mit Engine'),
-        tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Partieanalysen'),
-        basicsTile)));
+        tile('#/games', 'library', 'g-grey', 'Meine Partien', 'Archiv & Partieanalysen')),
+      group('Fortschritt', 'Wo du stehst',
+        tile('#/stats', 'chart', 'g-blue', 'Statistik', 'Elo, Genauigkeit, Schwächen, Erfolge'),
+        tile('#/rangliste', 'trophy', 'g-gold', 'Rangliste', 'Vergleich in deinen Gruppen'))));
 }
 
 const GAME_KIND = (g) => (g.imported ? 'import' : g.online || String(g.botId || '').startsWith('online:') ? 'online' : 'bot');
@@ -301,18 +309,51 @@ export function renderGames(root) {
   root.append(header('Meine Partien', { back: '#/train' }), h('main', { class: 'page narrow' }, filterEl, list));
 }
 
-/** Einfaches Liniendiagramm (eine Reihe) mit Tooltip pro Punkt. */
+let chartSeq = 0;
+/** Liniendiagramm: weiche Kurve mit Farbverlauf, zeichnet sich beim Öffnen, Werte beim Darüberfahren. */
 function lineChart(points, { min, max, fmt = (v) => v, label }) {
   if (points.length < 2) return h('p', { class: 'muted small' }, 'Noch zu wenige Daten für ein Diagramm.');
-  const W = 600; const H = 160; const P = 30;
+  const W = 600; const H = 180; const P = 34;
   const lo = min ?? Math.min(...points.map((p) => p.v)) - 20; const hi = max ?? Math.max(...points.map((p) => p.v)) + 20;
   const span = hi - lo || 1;
-  const x = (i) => P + (i / (points.length - 1)) * (W - P - 10);
-  const y = (v) => 10 + (1 - (v - lo) / span) * (H - 30);
-  const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-  const grid = [lo, (lo + hi) / 2, hi].map((v) => `<line x1="${P}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${P - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmt(Math.round(v))}</text>`).join('');
-  const dots = points.map((p, i) => `<g><circle cx="${x(i)}" cy="${y(p.v)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(p.v)}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/><title>${p.label}: ${fmt(Math.round(p.v * 10) / 10)}</title></g>`).join('');
-  return h('div', { class: 'chart', role: 'img', 'aria-label': label, html: `<svg viewBox="0 0 ${W} ${H}">${grid}<path d="${d} L ${x(points.length - 1)} ${H - 20} L ${x(0)} ${H - 20} Z" fill="var(--accent-soft)"/><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>${dots}</svg>` });
+  const x = (i) => P + (i / (points.length - 1)) * (W - P - 12);
+  const y = (v) => 12 + (1 - (v - lo) / span) * (H - 36);
+  const pts = points.map((p, i) => [x(i), y(p.v)]);
+  // Catmull-Rom → Bézier: weiche Kurve durch alle Punkte
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i]; const p1 = pts[i]; const p2 = pts[i + 1]; const p3 = pts[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  const id = `cg${++chartSeq}`;
+  const grid = [lo, (lo + hi) / 2, hi].map((v) => `<line x1="${P}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1" stroke-dasharray="3 5"/><text x="${P - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmt(Math.round(v))}</text>`).join('');
+  const last = pts[pts.length - 1];
+  const svg = `<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--cta)" stop-opacity=".38"/><stop offset="1" stop-color="var(--cta)" stop-opacity="0"/></linearGradient></defs>${grid}`
+    + `<path class="chart-area" d="${d} L ${last[0]} ${H - 24} L ${pts[0][0]} ${H - 24} Z" fill="url(#${id})"/>`
+    + `<path class="chart-line" d="${d}" pathLength="1" fill="none" stroke="var(--cta)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`
+    + `<circle class="chart-end" cx="${last[0]}" cy="${last[1]}" r="5" fill="var(--cta)" stroke="var(--surface)" stroke-width="2.5"/>`
+    + `<line class="chart-cross" x1="0" x2="0" y1="10" y2="${H - 24}" stroke="var(--border2)" stroke-width="1"/><circle class="chart-dot" r="5.5" fill="var(--cta)" stroke="var(--surface)" stroke-width="2.5"/></svg>`;
+  const tipEl = h('div', { class: 'chart-tip' });
+  const el = h('div', { class: 'chart', role: 'img', 'aria-label': label, html: svg });
+  el.append(tipEl);
+  const svgEl = el.querySelector('svg'); const cross = el.querySelector('.chart-cross'); const dot = el.querySelector('.chart-dot');
+  const show = (e) => {
+    const r = svgEl.getBoundingClientRect();
+    const fx = ((e.clientX - r.left) / r.width) * W;
+    const i = Math.max(0, Math.min(points.length - 1, Math.round(((fx - P) / (W - P - 12)) * (points.length - 1))));
+    const [px, py] = pts[i];
+    cross.setAttribute('x1', px); cross.setAttribute('x2', px);
+    dot.setAttribute('cx', px); dot.setAttribute('cy', py);
+    tipEl.replaceChildren(h('b', {}, fmt(Math.round(points[i].v * 10) / 10)), h('span', {}, points[i].label));
+    tipEl.style.left = `${(px / W) * 100}%`; tipEl.style.top = `${(py / H) * 100}%`;
+    el.classList.add('hover');
+  };
+  el.addEventListener('pointermove', show);
+  el.addEventListener('pointerdown', show);
+  el.addEventListener('pointerleave', () => el.classList.remove('hover'));
+  return el;
 }
 
 /** Ältere Analysen um Fehlerursachen ergänzen (einmalig). */
@@ -494,6 +535,15 @@ export function renderSettings(root) {
   const check = (k, def = true) => h('input', { type: 'checkbox', checked: s[k] ?? def, onchange: (e) => set(k, e.target.checked) });
   const select = (k, opts, num = false, after) => h('select', { class: 'select', onchange: (e) => { set(k, num ? +e.target.value : e.target.value); after?.(); } },
     opts.map(([v, l]) => h('option', { value: v, selected: s[k] === v }, l)));
+  // kleine Vorschau: Brettfarben und Figuren
+  const boardPreview = h('div', { class: 'board-preview' });
+  const PREVIEW = [['rook', 'black'], ['knight', 'black'], ['bishop', 'black'], ['queen', 'black'], ['king', 'white'], ['bishop', 'white'], ['knight', 'white'], ['rook', 'white']];
+  function drawPreview() {
+    const st = store.settings();
+    boardPreview.className = `board-preview cg-wrap theme-${st.theme || 'coachess'}`;
+    boardPreview.replaceChildren(...PREVIEW.map(([p, c], i) => h('div', { class: 'bp-sq' + ((i % 2) ? ' dark' : '') }, h('piece', { class: `${p} ${c}` }))));
+  }
+  drawPreview();
   root.append(header('Einstellungen'),
     h('main', { class: 'page narrow settings-page' },
       h('div', { class: 'section-title' }, 'Lernen'),
@@ -503,7 +553,9 @@ export function renderSettings(root) {
       h('div', { class: 'section-title' }, 'Darstellung'),
       h('section', { class: 'card' },
         row('Farbschema', select('appearance', [['dark', 'Dunkel'], ['light', 'Hell'], ['system', 'Wie System']], false, applyTheme)),
-        row('Brett-Farben', select('theme', [['green', 'Grün'], ['brown', 'Holz'], ['blue', 'Blau'], ['purple', 'Lila'], ['grey', 'Grau']])),
+        row('Brett-Farben', select('theme', [['coachess', 'CoaChess (Salbei)'], ['green', 'Grün'], ['brown', 'Holz'], ['sand', 'Sand'], ['blue', 'Blau'], ['night', 'Nacht'], ['purple', 'Lila'], ['grey', 'Grau']], false, drawPreview)),
+        row('Figuren', select('pieceSet', [['cburnett', 'Klassisch'], ['merida', 'Merida'], ['chessnut', 'Chessnut (modern)'], ['spatial', 'Spatial (plastisch)']], false, () => { applyTheme(); drawPreview(); })),
+        boardPreview,
         row('Animationen', select('animation', [[0, 'Aus'], [150, 'Schnell'], [250, 'Normal'], [400, 'Langsam']], true)),
         row('Koordinaten anzeigen', check('coords')),
         row('Legale Züge anzeigen', check('showLegal'))),
@@ -700,7 +752,7 @@ function engineCard() {
 
 /** Profil: Gruppen, Anzeigename, Sichtbarkeit in der Rangliste, Verwaltung (Administrator). */
 function profileBox() {
-  const box = h('div', { class: 'profile-box' }, h('div', { class: 'muted small' }, 'Profil wird geladen …'));
+  const box = h('div', { class: 'profile-box' }, loading(1));
   getProfile().then((p) => {
     const dn = h('input', { class: 'select', type: 'text', value: p.displayName, maxlength: 24, placeholder: 'Anzeigename' });
     const show = h('input', { type: 'checkbox', class: 'toggle', checked: p.showInRanking, onchange: (e) => saveProfile({ showInRanking: e.target.checked }).then(() => toast(e.target.checked ? 'Du erscheinst in der Rangliste' : 'Du bist in der Rangliste ausgeblendet')).catch((err) => toast(err.message)) });

@@ -1,5 +1,5 @@
 // Mini-Turniere in Gruppen (Jeder gegen jeden, Fernschach): Übersicht im Freunde-Tab und Turnierseite.
-import { h, icon, toast, modal, fmtDate } from '../ui.js';
+import { h, icon, toast, modal, fmtDate, loading } from '../ui.js';
 import { header } from '../components.js';
 import { tournamentApi } from '../sync.js';
 import { refreshOnline } from '../online.js';
@@ -21,7 +21,7 @@ const fmtPts = (p) => String(p).replace('.5', '½').replace(/^0½$/, '½');
 
 /** Abschnitt „Turniere“ für den Freunde-Tab */
 export function tournamentsSection(getGroups) {
-  const list = h('div', { class: 'list' }, h('p', { class: 'muted small' }, 'Lade …'));
+  const list = h('div', { class: 'list' }, loading());
   const el = h('div', {},
     h('div', { class: 'section-title title-row' }, h('span', {}, 'Turniere'), h('button', { class: 'more-link link-btn', onclick: () => createDialog(getGroups(), load) }, icon('plus', 14), 'Neues Turnier')),
     list);
@@ -56,7 +56,7 @@ async function createDialog(groups, done) {
 
 /** Turnierseite: Tabelle, Partien, Anmelden/Starten */
 export function renderTournament(root, id) {
-  const main = h('main', { class: 'page narrow tournament-page' }, h('p', { class: 'muted' }, 'Lade …'));
+  const main = h('main', { class: 'page narrow tournament-page' }, loading(4));
   root.append(header('Turnier', { back: '#/freunde' }), main);
   let destroyed = false;
   const act = (a, confirmText) => async () => {

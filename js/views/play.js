@@ -258,13 +258,13 @@ export function renderGame(root) {
   const statusEl = h('div', { class: 'status' });
   const openingEl = h('div', { class: 'opening-name' });
 
-  const btn = (ic, label, fn, cls = '') => h('button', { class: 'btn ' + cls, onclick: fn }, icon(ic, 20), h('span', {}, label));
+  const btn = (ic, label, fn, cls = '', key = null, tip = null) => h('button', { class: 'btn ' + cls, onclick: fn, 'data-key': key, 'data-tip': tip }, icon(ic, 20), h('span', {}, label));
   const controls = h('div', { class: 'controls' },
-    game.rated ? null : btn('bulb', 'Tipp', () => showHint(true)),
-    game.rated ? null : btn('undo', 'Zurück', takeback),
-    btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }),
-    btn('handshake', 'Remis', offerDraw),
-    btn('flag', 'Aufgeben', resign, 'danger'));
+    game.rated ? null : btn('bulb', 'Tipp', () => showHint(true), '', 'h', 'Tipp vom Coach'),
+    game.rated ? null : btn('undo', 'Zurück', takeback, '', 'u', 'Zug zurücknehmen'),
+    btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }, '', 'f', 'Brett drehen'),
+    btn('handshake', 'Remis', offerDraw, '', null, 'Remis anbieten'),
+    btn('flag', 'Aufgeben', resign, 'danger', null, 'Partie aufgeben'));
   const topBar = playerBar(avatar(bot, true), bot.name, `(${bot.elo})`, game.time ? clockTop : null);
   const bottomBar = playerBar(userAvatar(true), 'Du', COLOR_NAME[userColor], game.time ? clockBottom : null);
 
@@ -433,12 +433,12 @@ export function renderGame(root) {
     if (myTurn) {
       if (candMode && cand.html) msgs.push([-1, h('div', { class: 'coach-msg cand', html: cand.html })]); // gerade angefordert: zuerst zeigen
       if (showThreat && threatInfo && threatInfo.fen === c.fen()) msgs.push([threatInfo.uci ? 1 : 6, h('div', { class: 'coach-msg threat' + (threatInfo.uci ? ' danger' : ''), html: threatInfo.html })]);
-      if (hintState && hintState.fen === c.fen() && hintLevel > 0) {
+      if (hintState && !hintState.loading && hintState.fen === c.fen() && hintLevel > 0) {
         const defends = hintLevel === 2 && showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? '<br><span class="muted">Dieser Zug wehrt auch die Drohung ab.</span>' : '';
         const el = h('div', { class: 'coach-msg hint', html: (hintLevel === 1 ? hintState.html1 : hintState.html) + defends });
         if (hintLevel === 1) el.append(h('div', {}, h('button', { class: 'btn small', onclick: () => { hintLevel = 2; redraw(); } }, 'Ganzen Zug zeigen')));
         msgs.push([3, el]);
-      } else if (hintState?.loading) {
+      } else if (hintState?.loading && hintState.fen === c.fen()) {
         msgs.push([3, h('div', { class: 'coach-msg hint muted' }, 'Coach analysiert die Stellung …')]);
       } else if (!autoHint) {
         msgs.push([7, h('div', { class: 'coach-msg hint' }, h('button', { class: 'btn small', onclick: () => showHint(true) }, icon('bulb', 16), 'Tipp anzeigen'))]);

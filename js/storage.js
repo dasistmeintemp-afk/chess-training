@@ -104,7 +104,8 @@ export function safeSetItem(key, value) {
 export const DEFAULT_SETTINGS = {
   sound: true,
   coords: true,
-  theme: 'green',
+  theme: 'coachess',
+  pieceSet: 'cburnett',
   analysisDepth: 0, // 0 = automatisch (je nach Gerät 15 oder 18)
   showLegal: true,
   animation: 250,

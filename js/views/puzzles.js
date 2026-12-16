@@ -208,9 +208,9 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     info.append(...[msg, src, mode === 'rated' ? h('div', { class: 'muted small' }, isReview ? h('span', { class: 'review-tag' }, '↻ Wiederholung') : null, `${isReview ? ' ' : ''}Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}${isReview ? ' · zählt nicht für die Wertung' : ''}`) : null, btns, expl].filter(Boolean));
     if (mode === 'rated') {
       btns.append(
-        h('button', { class: 'btn small', onclick: () => { countAttempt(false); solver.hint(); } }, icon('bulb', 16), 'Hinweis'),
-        h('button', { class: 'btn small', onclick: () => { countAttempt(false); const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, icon('eye', 16), 'Lösung'),
-        h('button', { class: 'btn small', onclick: next }, icon('next', 16), 'Überspringen'));
+        h('button', { class: 'btn small', 'data-key': 'h', onclick: () => { countAttempt(false); solver.hint(); } }, icon('bulb', 16), 'Hinweis'),
+        h('button', { class: 'btn small', 'data-key': 'l', onclick: () => { countAttempt(false); const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, icon('eye', 16), 'Lösung'),
+        h('button', { class: 'btn small', 'data-key': 'n', onclick: next }, icon('next', 16), 'Überspringen'));
     }
     // Endstellung der Lösung (zum Weiterspielen)
     const solvedPos = () => {
@@ -369,7 +369,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         btns.append(h('button', { class: 'btn primary', onclick: () => { solver.retryFromCurrent(); msg.textContent = 'Versuch es nochmal!'; boardIntoView(); } }, 'Nochmal versuchen'),
           h('button', { class: 'btn small', onclick: () => { const s = solver.showSolution(); msg.innerHTML = `Lösung: <b>${s}</b>`; showNext(); showExplanation(); } }, 'Lösung zeigen'),
           h('button', { class: 'btn small', onclick: () => { const c = new Chess(failFen); c.move({ from: m.from, to: m.to, promotion: m.promotion }); explore(c.fen(), [m.from, m.to], `Nach deinem Zug ${sanDe(m.san)}`); } }, icon('knight', 16), 'Ab hier weiterspielen'),
-          h('button', { class: 'btn small', onclick: next }, 'Nächstes'));
+          h('button', { class: 'btn small', 'data-key': 'n', onclick: next }, 'Nächstes'));
       },
     });
   }
