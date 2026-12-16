@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.24.0';
+export const APP_VERSION = '2.24.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.24.1',
+    date: '2026-12-16',
+    items: [
+      'Flüssigeres Scrollen auf Handys und Tablets: Hintergrund und Leisten werden beim Scrollen nicht mehr ständig neu berechnet',
+    ],
+  },
   {
     version: '2.24.0',
     date: '2026-12-16',

@@ -42,9 +42,12 @@
 /* ================= Grundlagen ================= */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 15.5px/1.5 "Inter var", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; letter-spacing: -.008em; font-feature-settings: "cv11", "ss01"; }
-body { overscroll-behavior-y: none; touch-action: manipulation; min-height: 100dvh;
-  background: radial-gradient(1100px 600px at 20% -15%, rgba(166, 224, 90, .07), transparent 60%), var(--bg); background-attachment: fixed; }
-:root[data-theme="light"] body { background: radial-gradient(1100px 600px at 20% -15%, rgba(140, 200, 70, .13), transparent 60%), var(--bg); background-attachment: fixed; }
+body { overscroll-behavior-y: none; touch-action: manipulation; min-height: 100dvh; background: transparent; }
+/* Lichtschein oben als eigene, fest stehende Ebene: wird beim Scrollen nicht neu gemalt
+   (ein mitlaufender Hintergrund ließ das Scrollen auf Handys stocken) */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; transform: translateZ(0);
+  background: radial-gradient(1100px 600px at 20% -15%, rgba(166, 224, 90, .07), transparent 60%); }
+:root[data-theme="light"] body::before { background: radial-gradient(1100px 600px at 20% -15%, rgba(140, 200, 70, .13), transparent 60%); }
 #app { min-height: 100dvh; padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 28px); }
 body.no-tabs #app { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
 a { color: inherit; text-decoration: none; }
@@ -1014,7 +1017,7 @@ kbd { font: 600 .72em/1 "Inter var", system-ui, sans-serif; padding: 4px 6px; bo
    ===================================================================== */
 /* gestaffeltes Einblenden (Klasse setzt js/motion.js) */
 .rise { animation: rise .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
-@keyframes rise { from { opacity: 0; transform: translateY(16px) scale(.985); filter: blur(3px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(16px) scale(.985); } }
 
 /* Klick-Welle */
 .btn, .tab, .seg button, .tc-btn, .bot-card { position: relative; overflow: hidden; }
@@ -1239,3 +1242,15 @@ kbd { font: 600 .72em/1 "Inter var", system-ui, sans-serif; padding: 4px 6px; bo
 .sk-lines { flex: 1; }
 .sk-lines .skeleton { height: 12px; border-radius: 99px; margin: 4px 0; }
 .sk-lines .sk-sub { height: 9px; opacity: .7; }
+
+/* Handys & Tablets: keine Live-Weichzeichner hinter Kopfzeile und Tab-Dock – die werden bei jedem
+   Scroll-Bild neu berechnet und ließen das Scrollen stocken. Stattdessen fast deckende Flächen. */
+@media (hover: none), (pointer: coarse) {
+  .topbar, .tabbar, .hero .btn.glass { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .topbar { background: var(--bg); }
+  :root[data-theme="light"] .topbar { background: var(--bg); }
+  .tabbar { background: rgba(26, 27, 30, .97); }
+  :root[data-theme="light"] .tabbar { background: rgba(255, 255, 255, .97); }
+  /* große Karte als eigene Ebene, damit sie beim Scrollen nicht neu gemalt wird */
+  .hero { transform: translateZ(0); }
+}
