@@ -109,7 +109,7 @@ export const DEFAULT_SETTINGS = {
   showLegal: true,
   animation: 250,
   appearance: 'dark',
-  uiStyle: 'clean',
+  uiStyle: 'coachess',
   soundSet: 'mix',
   haptics: true,
   autoQueen: false,

@@ -7,7 +7,7 @@ test('Navigation passend zur Bildschirmgröße', async ({ page }, info) => {
     await expect(page.locator('.tabbar')).toBeVisible();
     await expect(page.locator('.nav-logo')).toBeHidden();
     const box = await page.locator('.tabbar').boundingBox();
-    expect(box.y + box.height).toBeGreaterThan(page.viewportSize().height - 5); // unten
+    expect(box.y + box.height).toBeGreaterThan(page.viewportSize().height - 20); // unten (schwebend, mit kleinem Abstand)
   } else {
     await expect(page.locator('.nav-logo')).toBeVisible();
     await expect(page.locator('.tabbar .nav-extra', { hasText: 'Explorer' })).toBeVisible();

@@ -187,6 +187,11 @@ if (!localStorage.getItem('schachtrainer.style2')) {
   if (st.uiStyle === 'classic') store.saveSettings({ ...st, uiStyle: 'clean' });
   localStorage.setItem('schachtrainer.style2', '1');
 }
+// Einmalig: neuer Standard-Stil „CoaChess“ (die alten Stile bleiben in den Einstellungen wählbar)
+if (!localStorage.getItem('schachtrainer.style3')) {
+  store.saveSettings({ ...store.settings(), uiStyle: 'coachess' });
+  localStorage.setItem('schachtrainer.style3', '1');
+}
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 await initStorage();

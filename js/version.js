@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.23.2';
+export const APP_VERSION = '2.24.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.24.0',
+    date: '2026-12-16',
+    items: [
+      'Neues Aussehen „CoaChess“: Nachtgrün statt Grau, frisches Limettengrün aus dem App-Symbol und Pfeifengelb als Akzent',
+      'Eigene Schrift für Titel und Zahlen (in der App enthalten, funktioniert auch offline)',
+      'Begrüßungskarte mit Brettraster, Brett im Rahmen, schwebende Tab-Leiste auf dem Handy',
+      'Hell und Dunkel überarbeitet; die bisherigen Stile „Schlicht“, „Modern“ und „Klassisch“ gibt es weiter unter Einstellungen → Stil',
+    ],
+  },
   {
     version: '2.23.2',
     date: '2026-12-15',

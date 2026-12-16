@@ -501,7 +501,7 @@ export function renderSettings(root) {
           'Für alle, die gerade erst Schach lernen: Startseite mit einem klaren nächsten Schritt, Regelkurs zuerst, weniger Optionen. Fortgeschrittenes bleibt unter „Training“ erreichbar.')),
       h('div', { class: 'section-title' }, 'Darstellung'),
       h('section', { class: 'card' },
-        row('Stil', select('uiStyle', [['clean', 'Schlicht'], ['modern', 'Modern'], ['classic', 'Klassisch']], false, applyTheme), 'Schlicht: ruhig und flach · Klassisch: kräftige grüne Buttons wie chess.com'),
+        row('Stil', select('uiStyle', [['coachess', 'CoaChess'], ['clean', 'Schlicht'], ['modern', 'Modern'], ['classic', 'Klassisch']], false, applyTheme), 'CoaChess: Nachtgrün mit Limette · Schlicht: ruhig und grau · Klassisch: kräftige grüne Buttons wie chess.com'),
         row('Farbschema', select('appearance', [['dark', 'Dunkel'], ['light', 'Hell'], ['system', 'Wie System']], false, applyTheme)),
         row('Brett-Farben', select('theme', [['green', 'Grün'], ['brown', 'Holz'], ['blue', 'Blau'], ['purple', 'Lila'], ['grey', 'Grau']])),
         row('Animationen', select('animation', [[0, 'Aus'], [150, 'Schnell'], [250, 'Normal'], [400, 'Langsam']], true)),
