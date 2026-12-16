@@ -27,6 +27,11 @@ export async function settle(page) {
 export async function tapSquare(page, sq) {
   await settle(page);
   const board = page.locator('cg-board').first();
+  // Kein Brett da? Schnell abbrechen und zeigen, welche Seite stattdessen zu sehen ist (statt 2 Minuten zu warten)
+  await board.waitFor({ state: 'attached', timeout: 15_000 }).catch(async () => {
+    const where = await page.evaluate(() => ({ hash: location.hash, title: document.querySelector('.topbar h1')?.textContent, text: document.querySelector('main')?.innerText.slice(0, 300) })).catch((e) => ({ error: e.message }));
+    throw new Error(`Kein Brett auf der Seite: ${JSON.stringify(where)}`);
+  });
   await board.scrollIntoViewIfNeeded();
   // nicht unter der festen Kopfzeile tippen
   const head = await page.locator('.topbar').first().boundingBox().catch(() => null);
