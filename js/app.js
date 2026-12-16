@@ -25,6 +25,8 @@ import { renderCounters, renderCounter } from './views/counters.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast, preloadSounds } from './ui.js';
+import { animateView, placeIndicator, initMotion } from './motion.js';
+import { openPalette, initPalette } from './palette.js';
 import { initStorage, store } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
 import { setupSync, onSyncChange } from './sync.js';
@@ -117,13 +119,20 @@ function drawTabs(active) {
   const ALIAS = { lesson: 'lessons', master: 'explorer', review: 'games' };
   const first = path.split('/')[0];
   const extraActive = (href) => path && href.slice(2) === (ALIAS[first] || first);
+  const pinned = localStorage.getItem('sct.navPinned') === '1';
+  document.body.classList.toggle('nav-pinned', pinned);
   tabbar.replaceChildren(
-    h('a', { class: 'nav-logo', href: '#/' }, h('span', { class: 'logo' }, icon('knight', 18)), h('span', {}, 'CoaChess')),
-    ...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active && !NAV_EXTRA.some(([hr]) => extraActive(hr)) ? ' active' : ''), href },
-      icon(ic, 22), h('span', {}, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : id === 'friends' && dueOnline ? h('span', { class: 'dot' }, dueOnline) : id === 'puzzles' && duePuzzles ? h('span', { class: 'dot' }, duePuzzles) : null)),
-    h('div', { class: 'nav-sep' }),
-    ...NAV_EXTRA.map(([href, ic, label]) => h('a', { class: 'tab nav-extra' + (extraActive(href) ? ' active' : ''), href }, icon(ic, 20), h('span', {}, label))),
-    h('a', { class: 'tab nav-extra nav-settings' + (path === 'settings' ? ' active' : ''), href: '#/settings' }, icon('settings', 20), h('span', {}, 'Einstellungen')));
+    h('a', { class: 'nav-logo', href: '#/' }, h('span', { class: 'logo' }, icon('knight', 18)), h('span', { class: 'nav-text' }, 'CoaChess')),
+    h('button', { class: 'tab nav-extra nav-search', type: 'button', onclick: openPalette, title: 'Suchen (Strg+K)' }, icon('search', 20), h('span', { class: 'nav-text' }, 'Suchen'), h('kbd', { class: 'nav-kbd' }, navigator.platform?.startsWith('Mac') ? '⌘K' : 'Strg K')),
+    ...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active && !NAV_EXTRA.some(([hr]) => extraActive(hr)) ? ' active' : ''), href, title: label },
+      icon(ic, 22), h('span', { class: 'nav-text' }, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : id === 'friends' && dueOnline ? h('span', { class: 'dot' }, dueOnline) : id === 'puzzles' && duePuzzles ? h('span', { class: 'dot' }, duePuzzles) : null)),
+    h('div', { class: 'nav-sep' }, h('span', { class: 'nav-text' }, 'Mehr')),
+    ...NAV_EXTRA.map(([href, ic, label]) => h('a', { class: 'tab nav-extra' + (extraActive(href) ? ' active' : ''), href, title: label }, icon(ic, 20), h('span', { class: 'nav-text' }, label))),
+    h('a', { class: 'tab nav-extra nav-settings' + (path === 'settings' ? ' active' : ''), href: '#/settings', title: 'Einstellungen' }, icon('settings', 20), h('span', { class: 'nav-text' }, 'Einstellungen')),
+    h('button', { class: 'tab nav-extra nav-pin', type: 'button', title: pinned ? 'Menü einklappen' : 'Menü fest aufklappen',
+      onclick: () => { localStorage.setItem('sct.navPinned', pinned ? '0' : '1'); drawTabs(active); } },
+    icon('sidebar', 20), h('span', { class: 'nav-text' }, pinned ? 'Einklappen' : 'Fest aufklappen')));
+  placeIndicator(tabbar);
 }
 
 function render() {
@@ -151,6 +160,7 @@ function render() {
     }
     window.scrollTo(0, 0);
     if (!document.startViewTransition) { void root.offsetWidth; root.classList.add('view-enter'); }
+    animateView(root);
     return;
   }
   location.hash = '#/';
@@ -181,6 +191,9 @@ addEventListener('unhandledrejection', (e) => {
 addEventListener('engine-problem', (e) => reportError(e.detail));
 addEventListener('storage-full', () => reportError('Der Speicher ist voll – alte Partien löschen (Meine Partien) oder ein Backup exportieren.'));
 
+initMotion();
+addEventListener('resize', () => placeIndicator(tabbar));
+initPalette();
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 await initStorage();

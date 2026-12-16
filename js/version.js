@@ -11,6 +11,10 @@ export const CHANGELOG = [
       'Eigene Schriften für Titel, Zahlen und Text – in der App enthalten, funktionieren offline',
       'Startseite neu: Begrüßungskarte mit Datum und schräg gelegtem Brett, große Kennzahlen, Kacheln im Raster',
       'Runde Pillen-Knöpfe, schwebende Navigation auf dem Handy, Dialoge als Bottom-Sheet, Coach-Hinweise als Sprechblasen',
+      'Computer: schlanke Seitenleiste, die beim Darüberfahren ausklappt (oder sich fest aufklappen lässt), mit gleitender Markierung',
+      'Schnellsuche mit Strg+K (Mac: ⌘K): zu jeder Seite und jedem Training springen',
+      'Viele Animationen: Inhalte gleiten nacheinander herein, Zahlen zählen hoch, Ringe füllen sich, Licht folgt der Maus, Klick-Wellen auf Knöpfen, das Brett der Begrüßungskarte neigt sich mit der Maus',
+      'Hinweise blockieren keine Klicks mehr und erscheinen am Computer unten rechts',
     ],
   },
   {
