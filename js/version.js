@@ -7,10 +7,10 @@ export const CHANGELOG = [
     version: '2.24.0',
     date: '2026-12-16',
     items: [
-      'Neues Aussehen „CoaChess“: Nachtgrün statt Grau, frisches Limettengrün aus dem App-Symbol und Pfeifengelb als Akzent',
-      'Eigene Schrift für Titel und Zahlen (in der App enthalten, funktioniert auch offline)',
-      'Begrüßungskarte mit Brettraster, Brett im Rahmen, schwebende Tab-Leiste auf dem Handy',
-      'Hell und Dunkel überarbeitet; die bisherigen Stile „Schlicht“, „Modern“ und „Klassisch“ gibt es weiter unter Einstellungen → Stil',
+      'Komplett neues Design: fast schwarzes Graphit (bzw. warmes Papierweiß im hellen Modus), Limette aus dem App-Symbol als Akzent, Pfeifengelb für Coach und Erfolge',
+      'Eigene Schriften für Titel, Zahlen und Text – in der App enthalten, funktionieren offline',
+      'Startseite neu: Begrüßungskarte mit Datum und schräg gelegtem Brett, große Kennzahlen, Kacheln im Raster',
+      'Runde Pillen-Knöpfe, schwebende Navigation auf dem Handy, Dialoge als Bottom-Sheet, Coach-Hinweise als Sprechblasen',
     ],
   },
   {

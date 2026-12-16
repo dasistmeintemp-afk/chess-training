@@ -21,7 +21,7 @@ import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
 
 const tile = (href, ic, grad, title, sub, badge) => h('a', { class: 'tile', href },
   h('div', { class: 'tile-icon ' + grad }, icon(ic, 22)), h('div', { class: 'tile-title' }, title), h('div', { class: 'tile-sub' }, sub),
-  badge ? h('span', { class: 'tile-badge' }, badge) : null);
+  badge ? h('span', { class: 'tile-badge' }, badge) : icon('next', 18, 'tile-arrow'));
 
 /** Tagesplan aus dem Wochenplan des Trainingsprogramms (Rest der Woche auf die verbleibenden Tage verteilt). */
 function programDailyItems(wp) {
@@ -104,6 +104,7 @@ export function renderHome(root) {
     hero = h('div', { class: 'hero' }, h('h2', {}, `${greet}!`), h('p', {}, games.length ? 'Bereit für die nächste Partie? Der Coach ist dabei.' : 'Starte deine erste Partie – mit Coach, der jeden Zug erklärt.'),
       h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: '#/play' }, icon('knight', 18), 'Partie starten'), h('a', { class: 'btn glass', href: '#/puzzles' }, 'Puzzle lösen')));
   }
+  hero?.prepend(h('div', { class: 'eyebrow' }, new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })));
   root.append(
     h('header', { class: 'topbar home' }, h('h1', {}, h('span', { class: 'logo' }, icon('knight', 18)), 'CoaChess'),
       h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 22))),
@@ -501,7 +502,6 @@ export function renderSettings(root) {
           'Für alle, die gerade erst Schach lernen: Startseite mit einem klaren nächsten Schritt, Regelkurs zuerst, weniger Optionen. Fortgeschrittenes bleibt unter „Training“ erreichbar.')),
       h('div', { class: 'section-title' }, 'Darstellung'),
       h('section', { class: 'card' },
-        row('Stil', select('uiStyle', [['coachess', 'CoaChess'], ['clean', 'Schlicht'], ['modern', 'Modern'], ['classic', 'Klassisch']], false, applyTheme), 'CoaChess: Nachtgrün mit Limette · Schlicht: ruhig und grau · Klassisch: kräftige grüne Buttons wie chess.com'),
         row('Farbschema', select('appearance', [['dark', 'Dunkel'], ['light', 'Hell'], ['system', 'Wie System']], false, applyTheme)),
         row('Brett-Farben', select('theme', [['green', 'Grün'], ['brown', 'Holz'], ['blue', 'Blau'], ['purple', 'Lila'], ['grey', 'Grau']])),
         row('Animationen', select('animation', [[0, 'Aus'], [150, 'Schnell'], [250, 'Normal'], [400, 'Langsam']], true)),
