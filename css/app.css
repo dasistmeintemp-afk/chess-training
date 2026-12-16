@@ -732,8 +732,8 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
     width: clamp(360px, min(calc(100dvh - var(--x)), calc(100vw - var(--side-w) - 540px)), 880px);
   }
   .board-col:has(> .controls) { --x: 184px; }
-  .board-col:has(> .playerbar) { --x: 196px; }
-  .board-col:has(> .playerbar):has(> .controls) { --x: 262px; }
+  .board-col:has(.playerbar) { --x: 196px; }
+  .board-col:has(.playerbar):has(> .controls) { --x: 262px; }
   .board-col:has(.rush-bar) { --x: 170px; }
   .side-col { flex: 0 1 440px; min-width: 330px; max-width: 460px; position: sticky; top: 76px; max-height: calc(100dvh - 92px); overflow-y: auto; scrollbar-width: thin; }
   .side-col .controls { margin: 4px 0 12px; }
