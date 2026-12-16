@@ -306,6 +306,8 @@ tools/            Puzzle-Generator und Datenprüfung (Node.js)
 
 - [Stockfish](https://stockfishchess.org/) / [stockfish.js](https://github.com/nmrugg/stockfish.js) – GPLv3
 - [chessground](https://github.com/lichess-org/chessground) – GPLv3 (Figuren „cburnett“: CC BY-SA 3.0 / GPLv2+)
+- Figurensätze aus [lila](https://github.com/lichess-org/lila) (`css/pieces/`): „Merida“ von Armando Hernandez Marroquin – GPLv2+; „Chessnut“ von [Alexis Luengas](https://github.com/LexLuengas/chessnut-pieces) – Apache 2.0; „Spatial“ von [Maurizio Monge](https://github.com/maurimo/chess-art) – MIT
+- Schriften (`css/fonts/`): [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) und [Inter](https://github.com/rsms/inter) – SIL Open Font License 1.1
 - [chess.js](https://github.com/jhlywa/chess.js) – BSD-2-Clause
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) – MIT
 - Klänge: [PyChess](https://github.com/pychess/pychess) – GPLv3; Lichess-Sets „piano“ und „sfx“ von [Enigmahack](https://github.com/Enigmahack) ([lila](https://github.com/lichess-org/lila)) – AGPLv3+ (Details: `sounds/README.md`)
