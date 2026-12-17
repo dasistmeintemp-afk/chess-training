@@ -59,14 +59,15 @@ test('Rechtsklick-Pfeile folgen dem Bewegungsmuster der Figur; Vorzug gegen den 
   await expect(page.locator('cg-board square.pattern')).toHaveCount(3); // e2, f3, h3
   await page.mouse.up({ button: 'right' });
   await expect(page.locator('cg-board square.pattern')).toHaveCount(0);
-  const arrows = page.locator('.cg-wrap svg.cg-shapes line');
+  // Springer-Pfeil als „L“ in eigener Ebene: g1 → (g3 Ecke) → f3/h3, Spitze nicht über g3
+  const arrows = page.locator('svg.knight-arrows path.user');
   await expect(arrows).toHaveCount(1);
-  // Pfeil endet über f3 oder h3, nicht über g3
-  // Pfeilspitze liegt über f3 oder h3 (eingerastet), nicht über g3
-  const tip = await arrows.first().evaluate((l) => { const svg = l.ownerSVGElement; const pt = svg.createSVGPoint(); pt.x = +l.getAttribute('x2'); pt.y = +l.getAttribute('y2'); const m = l.getScreenCTM(); const q = pt.matrixTransform(m); return [q.x, q.y]; });
+  const tip = await arrows.first().evaluate((p) => { const L = p.getTotalLength(); const q = p.getPointAtLength(L).matrixTransform(p.getScreenCTM()); return [q.x, q.y]; });
   const near = (sq) => { const [x, y] = at(sq); return Math.hypot(x - tip[0], y - tip[1]) < s * 0.6; };
   expect(near('f3') || near('h3')).toBe(true);
   expect(near('g3')).toBe(false);
+  const corner = await arrows.first().getAttribute('d');
+  expect(corner.split('L').length).toBe(3); // zwei Schenkel = ein Knick
   // Linksklick löscht die Pfeile
   await page.mouse.click(...at('d4'));
   await expect(arrows).toHaveCount(0);

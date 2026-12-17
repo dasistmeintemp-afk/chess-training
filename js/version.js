@@ -7,6 +7,7 @@ export const CHANGELOG = [
     version: '2.25.0',
     date: '2026-12-17',
     items: [
+      'Springer-Pfeile werden als „L“ gezeichnet (zwei Felder, dann eins zur Seite) – eigene Pfeile und die Hinweis-Pfeile des Coachs',
       'Rechtsklick-Pfeile folgen dem Bewegungsmuster der Figur: Beim Ziehen werden ihre möglichen Felder markiert und der Pfeil rastet nur dort ein (Springer im L, Läufer diagonal …). Klick ohne Ziehen zeichnet einen Kreis, Shift = rot, Alt = blau, Linksklick löscht alles',
       'Vorzüge (Premove) auch gegen den Computer: Während er überlegt, kannst du deinen nächsten Zug vormerken – er wird sofort gespielt, wenn du dran bist. Abschaltbar unter Einstellungen → Spiel',
     ],

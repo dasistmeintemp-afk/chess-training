@@ -51,7 +51,7 @@ export function renderVision(root) {
   function next() {
     let t; do { t = randSq(); } while (t === target);
     target = t;
-    board.cg.setAutoShapes(mode === 'name' ? [{ orig: target, brush: 'green' }] : []);
+    board.setShapes(mode === 'name' ? [{ orig: target, brush: 'green' }] : []);
     bigTarget.textContent = mode === 'find' ? target : '';
     opts.replaceChildren();
     if (mode === 'name') {
@@ -67,7 +67,7 @@ export function renderVision(root) {
   function answer(sq) {
     if (!running) return;
     if (sq === target) { score++; haptic(8); sound.move(); flash(true); }
-    else { errors++; left -= 2000; sound.bad(); flash(false); board.cg.setAutoShapes([{ orig: target, brush: 'red' }]); }
+    else { errors++; left -= 2000; sound.bad(); flash(false); board.setShapes([{ orig: target, brush: 'red' }]); }
     drawStatus();
     setTimeout(() => { if (running) next(); }, sq === target ? 0 : 450);
   }
@@ -90,7 +90,7 @@ export function renderVision(root) {
 
   function end() {
     running = false; clearInterval(timer); left = 0; drawStatus();
-    board.cg.setAutoShapes([]); bigTarget.textContent = ''; opts.replaceChildren();
+    board.setShapes([]); bigTarget.textContent = ''; opts.replaceChildren();
     const b = best(); const k = `${mode}-${color}-${coords ? 'c' : 'n'}`;
     const rec = score > (b[k] || 0);
     if (rec) { b[k] = score; safeSetItem(KEY, JSON.stringify(b)); }

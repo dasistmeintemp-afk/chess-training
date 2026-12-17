@@ -96,6 +96,12 @@ export class Board {
     this.resizeObs = new ResizeObserver(() => { if (!this.wrap.offsetWidth) return; this.cg.state.dom.bounds.clear(); this.cg.redrawAll(); });
     this.resizeObs.observe(this.wrap);
     this.userShapes = [];
+    this._preview = null;
+    // eigene Ebene für Springer-Pfeile als „L“ (chessground kann nur gerade Pfeile)
+    this.lLayer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.lLayer.setAttribute('class', 'knight-arrows');
+    this.lLayer.setAttribute('viewBox', '0 0 8 8');
+    this.wrap.append(this.lLayer);
     this._bindDrawing();
   }
 
@@ -127,7 +133,7 @@ export class Board {
       return best;
     };
     const shapeOf = () => (cur.dest && cur.dest !== cur.orig ? { orig: cur.orig, dest: cur.dest, brush: cur.brush } : { orig: cur.orig, brush: cur.brush });
-    const show = () => this.cg.setShapes([...this.userShapes, shapeOf()]);
+    const show = () => { this._preview = shapeOf(); this._renderShapes(); };
     const highlight = (keys) => this.cg.set({ highlight: { custom: new Map([...keys].map((k) => [k, 'pattern'])) } });
     this.el.addEventListener('pointerdown', (e) => {
       if (e.button === 0 && !e.shiftKey && this.userShapes.length) { this.clearUserShapes(); return; }
@@ -157,13 +163,58 @@ export class Board {
       if (!prev || prev.brush !== sh.brush) this.userShapes.push(sh); // gleiche Form nochmal = entfernen
       cur = null;
       highlight([]);
-      this.cg.setShapes(this.userShapes);
+      this._preview = null;
+      this._renderShapes();
     };
     this.el.addEventListener('pointerup', end);
-    this.el.addEventListener('pointercancel', () => { cur = null; highlight([]); this.cg.setShapes(this.userShapes); });
+    this.el.addEventListener('pointercancel', () => { cur = null; highlight([]); this._preview = null; this._renderShapes(); });
   }
 
-  clearUserShapes() { this.userShapes = []; this.cg.setShapes([]); }
+  clearUserShapes() { this.userShapes = []; this._renderShapes(); }
+
+  /** Alle Formen ausgeben: gerade Pfeile und Kreise über chessground, Springer-Pfeile als „L“ selbst. */
+  _renderShapes() {
+    const isL = (x) => { if (!x.dest) return false; const df = Math.abs(x.orig.charCodeAt(0) - x.dest.charCodeAt(0)); const dr = Math.abs(+x.orig[1] - +x.dest[1]); return (df === 1 && dr === 2) || (df === 2 && dr === 1); };
+    const autos = this._shapes || [];
+    const users = [...(this.userShapes || []), ...(this._preview ? [{ ...this._preview, preview: true }] : [])];
+    this.cg.setAutoShapes(autos.filter((x) => !isL(x)));
+    this.cg.setShapes(users.filter((x) => !isL(x)));
+    this._drawL([...autos.filter(isL), ...users.filter(isL).map((x) => ({ ...x, user: true }))]);
+  }
+
+  _drawL(list) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const brushes = this.cg.state.drawable.brushes;
+    const white = this.cg.state.orientation === 'white';
+    const pt = (k) => { let f = k.charCodeAt(0) - 97; let r = +k[1] - 1; if (!white) { f = 7 - f; r = 7 - r; } return [f + 0.5, 7 - r + 0.5]; };
+    const defs = new Map();
+    this.lLayer.replaceChildren();
+    const g = document.createElementNS(NS, 'g');
+    for (const sh of list) {
+      const b = brushes[sh.brush] || brushes.green;
+      const id = `lh-${(sh.brush || 'green')}`;
+      if (!defs.has(id)) {
+        const m = document.createElementNS(NS, 'marker');
+        for (const [k, v] of Object.entries({ id, orient: 'auto', markerWidth: 4, markerHeight: 4, refX: 2.05, refY: 2 })) m.setAttribute(k, v);
+        m.innerHTML = `<path d="M0,0 V4 L3,2 Z" fill="${b.color}"/>`;
+        defs.set(id, m);
+      }
+      const [x1, y1] = pt(sh.orig); const [x2, y2] = pt(sh.dest);
+      // erst der lange Schenkel (2 Felder), dann der kurze – wie man den Springer zieht
+      const longX = Math.abs(x2 - x1) > Math.abs(y2 - y1);
+      const cx = longX ? x2 : x1; const cy = longX ? y1 : y2;
+      // Spitze etwas vor der Feldmitte enden lassen (wie bei chessground)
+      const m = 0.25; const ex = x2 - Math.sign(x2 - cx) * m; const ey = y2 - Math.sign(y2 - cy) * m;
+      const path = document.createElementNS(NS, 'path');
+      const w = ((b.lineWidth || 10) / 64) * (sh.preview ? 0.85 : 1);
+      for (const [k, v] of Object.entries({ d: `M${x1},${y1} L${cx},${cy} L${ex},${ey}`, stroke: b.color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none', opacity: b.opacity ?? 1, 'marker-end': `url(#${id})` })) path.setAttribute(k, v);
+      if (sh.user) path.setAttribute('class', 'user');
+      g.append(path);
+    }
+    const d = document.createElementNS(NS, 'defs');
+    d.append(...defs.values());
+    this.lLayer.append(d, g);
+  }
 
   /** Stellung setzen. interactive: Farbe ('w'|'b'), die ziehen darf, oder null. */
   set(chess, { lastMove, interactive = null, shapes } = {}) {
@@ -221,17 +272,19 @@ export class Board {
       return;
     }
     this.cg.state.dom.bounds.clear();
-    this.cg.setAutoShapes(shapes);
+    this._renderShapes();
   }
 
   flip() {
     this.orientation = this.orientation === 'w' ? 'b' : 'w';
     this.cg.set({ orientation: COLOR[this.orientation] });
+    this._renderShapes();
   }
 
   setOrientation(o) {
     this.orientation = o;
     this.cg.set({ orientation: COLOR[o] });
+    this._renderShapes();
   }
 
   async _after(orig, dest) {
