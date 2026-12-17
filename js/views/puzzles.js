@@ -12,7 +12,10 @@ import { reviewFailed, reviewResult, dueReviews, REVIEW_DAYS } from '../puzzlere
 let PUZZLES = null;
 export async function loadPuzzles() {
   if (PUZZLES) return PUZZLES;
-  try { PUZZLES = await (await fetch('data/puzzles.json')).json(); } catch { PUZZLES = []; }
+  // eigene Puzzles (Meisterpartien) + Auswahl aus der Lichess-Puzzle-Datenbank (CC0)
+  const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const [own, lichess] = await Promise.all([get('data/puzzles.json'), get('data/puzzles-lichess.json')]);
+  PUZZLES = [...own, ...lichess];
   return PUZZLES;
 }
 
@@ -204,7 +207,8 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     const btns = h('div', { class: 'row-btns' });
     const expl = h('div', { class: 'puzzle-expl' });
     const showExplanation = () => { expl.innerHTML = `<div class="section-title" style="margin:12px 0 6px">Erklärung</div>${explainSolution(p.fen, p.moves)}`; };
-    const src = p.src ? h('div', { class: 'puzzle-src' }, icon('book', 14), h('span', {}, `${p.src.w}${p.src.we ? ` (${p.src.we})` : ''} – ${p.src.b}${p.src.be ? ` (${p.src.be})` : ''}`), h('span', { class: 'muted' }, ` · ${p.src.ev}${p.src.y && !String(p.src.ev).includes(p.src.y) ? ` ${p.src.y}` : ''}`)) : null;
+    const src = p.src?.lichess ? h('div', { class: 'puzzle-src' }, icon('book', 14), h('span', {}, 'Aus einer Partie auf '), h('a', { href: p.src.lichess, target: '_blank', rel: 'noopener' }, 'Lichess'))
+      : p.src ? h('div', { class: 'puzzle-src' }, icon('book', 14), h('span', {}, `${p.src.w}${p.src.we ? ` (${p.src.we})` : ''} – ${p.src.b}${p.src.be ? ` (${p.src.be})` : ''}`), h('span', { class: 'muted' }, ` · ${p.src.ev}${p.src.y && !String(p.src.ev).includes(p.src.y) ? ` ${p.src.y}` : ''}`)) : null;
     info.append(...[msg, src, mode === 'rated' ? h('div', { class: 'muted small' }, isReview ? h('span', { class: 'review-tag' }, '↻ Wiederholung') : null, `${isReview ? ' ' : ''}Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}${isReview ? ' · zählt nicht für die Wertung' : ''}`) : null, btns, expl].filter(Boolean));
     if (mode === 'rated') {
       btns.append(

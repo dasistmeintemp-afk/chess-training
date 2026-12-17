@@ -1300,3 +1300,45 @@ body.focus-mode .game-layout { padding-top: 28px; }
 body.focus-mode .focus-exit { display: inline-flex; position: fixed; z-index: 60; top: 14px; right: 16px; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; border-radius: 99px; border: 1px solid var(--border2); background: var(--surface); color: var(--muted); font: 600 .85em "Inter var", system-ui, sans-serif; cursor: pointer; animation: fadeIn .3s ease both; }
 body.focus-mode .focus-exit:hover { color: var(--text); }
 @media (max-width: 899px) { body.focus-mode .game-layout.fit { height: calc(100dvh - 20px) !important; } }
+
+/* Zu zweit an einem Gerät */
+.local-names { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 10px; }
+.local-names label { display: flex; flex-direction: column; gap: 6px; font-weight: 650; font-size: .9em; }
+.local-names label .turn-dot { display: none; }
+.local-names .icon-btn { margin-bottom: 2px; }
+.playerbar.to-move .pname b { color: var(--accent); }
+.playerbar.to-move .avatar { box-shadow: 0 0 0 2px var(--cta); }
+.local-status { margin: 0; }
+.local-status .row-btns { margin-top: 10px; }
+/* Partien importieren */
+.import-card > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.import-card > summary::-webkit-details-marker { display: none; }
+.import-card[open] > summary { margin-bottom: 10px; }
+.import-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; margin: 8px 0; }
+@media (max-width: 520px) { .import-row { grid-template-columns: 1fr 1fr; } .import-row .btn { grid-column: 1 / -1; } }
+.import-status:empty { display: none; }
+.spinner-inline { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--surface3); border-top-color: var(--accent); animation: spin .8s linear infinite; vertical-align: -1px; }
+
+/* Aufgaben */
+.task-results { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; }
+.task-person { font-size: .86em; font-weight: 600; }
+.task-note { font-style: italic; color: var(--text2); }
+.task-dialog { display: grid; gap: 10px; }
+.task-dialog .switch-row { padding: 8px 0; }
+.task-best { margin-top: 8px; }
+/* Eltern-Ansicht */
+.member-card { display: grid; gap: 12px; }
+.member-head { display: flex; align-items: center; gap: 12px; }
+.member-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.member-stats .stat-tile b { font-family: var(--display); font-size: 1.35em; }
+.member-activity { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: end; }
+@media (max-width: 520px) { .member-activity { grid-template-columns: 1fr; } }
+.act-bars { display: flex; align-items: flex-end; gap: 4px; height: 56px; margin-top: 6px; }
+.act-bars span { flex: 1; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, var(--cta), var(--accent2)); animation: barUp .6s var(--ease) both; animation-delay: calc(var(--i) * 30ms); transform-origin: bottom; }
+.act-bars span.zero { background: var(--surface3); }
+@keyframes barUp { from { transform: scaleY(0); } }
+.member-week { display: grid; gap: 2px; }
+.member-notes { display: grid; gap: 6px; color: var(--text2); }
+.member-notes .ico { color: var(--muted); vertical-align: -2px; }
+.member-weak .ico { color: var(--danger); }
+.member-tip { margin: 0; }

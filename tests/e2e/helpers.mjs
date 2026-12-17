@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 export { expect };
 export const INVITE = 'e2e-einladung';
-export const PUZZLES = JSON.parse(readFileSync(new URL('../../data/puzzles.json', import.meta.url), 'utf8'));
+export const PUZZLES = [...JSON.parse(readFileSync(new URL('../../data/puzzles.json', import.meta.url), 'utf8')), ...JSON.parse(readFileSync(new URL('../../data/puzzles-lichess.json', import.meta.url), 'utf8'))];
 
 /** Jede Seite: „Was ist neu“ unterdrücken, JavaScript-Fehler sammeln und am Ende prüfen. */
 export const test = base.extend({

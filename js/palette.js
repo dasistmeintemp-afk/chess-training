@@ -5,6 +5,7 @@ const ENTRIES = [
   ['Start', '#/', 'home', 'Übersicht, Tagesplan'],
   ['Neue Partie', '#/play', 'knight', 'Gegen den Computer, mit Coach'],
   ['Online spielen', '#/online', 'globe', 'Familie & Freunde, Fernschach'],
+  ['Zu zweit an einem Gerät', '#/zuzweit', 'users', 'Gegeneinander am selben Gerät'],
   ['Puzzles', '#/puzzles', 'puzzle', 'Taktik mit eigener Wertung'],
   ['Puzzle-Rush', '#/rush', 'zap', 'So viele Puzzles wie möglich'],
   ['Training', '#/train', 'dumbbell', 'Alle Trainingsbereiche'],

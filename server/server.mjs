@@ -36,6 +36,7 @@
 //   Online-Partien: /api/online/… (siehe online.mjs)
 //   Server-Engine: GET /api/engine · POST /api/engine/eval (siehe engine.mjs; ENGINE_THREADS, ENGINE_HASH_MB …)
 //   Server-Analysen: /api/analysis… (siehe analysis.mjs) · Turniere: /api/tournaments… (siehe tournaments.mjs)
+//   Aufgaben: /api/tasks… (siehe tasks.mjs) · Eltern-Ansicht: GET /api/groups/<id>/progress (Gruppen-Admins)
 //   Verwaltung: GET /api/admin/stats · GET/POST /api/admin/backups · GET /api/admin/backups/<name> · POST …/<name>/restore
 //   BACKUP_KEEP=14  so viele tägliche Backups in DATA_DIR/backups behalten (0 = keine automatischen)
 import http from 'node:http';
@@ -48,6 +49,7 @@ import { createOnline } from './online.mjs';
 import { createEngineService } from './engine.mjs';
 import { createAnalysisService } from './analysis.mjs';
 import { createTournaments } from './tournaments.mjs';
+import { createTasks } from './tasks.mjs';
 import { createBackups } from './backup.mjs';
 import os from 'node:os';
 
@@ -138,6 +140,15 @@ function cleanSummary(x) {
     lastActiveDay: DAY_RE.test(x.lastActiveDay) ? x.lastActiveDay : null, week: DAY_RE.test(x.week) ? x.week : null,
     weekPuzzles: n(x.weekPuzzles, 1e6), elo: n(x.elo, 4000), eloGames: n(x.eloGames, 1e6),
     woodpeckerBest: n(x.woodpeckerBest, 1e9), woodpeckerSize: n(x.woodpeckerSize, 1e4), lessonsDone: n(x.lessonsDone, 1e4),
+    // Eltern-Ansicht (nur wenn die App sie mitschickt): Aktivität, Fehler-Training, Schwächen
+    shareProgress: x.shareProgress === true,
+    ...(x.shareProgress === true ? {
+      recent: Array.isArray(x.recent) ? x.recent.slice(0, 14).map((v) => n(v, 1e5)) : [],
+      week7: Object.fromEntries(Object.entries(x.week7 && typeof x.week7 === 'object' ? x.week7 : {}).filter(([k]) => /^[a-z]{2,12}$/.test(k)).slice(0, 12).map(([k, v]) => [k, n(v, 1e5)])),
+      mistakesTotal: n(x.mistakesTotal, 1e6), mistakesDue: n(x.mistakesDue, 1e6), mistakesMastered: n(x.mistakesMastered, 1e6),
+      weak: Array.isArray(x.weak) ? x.weak.filter((k) => typeof k === 'string' && /^[a-zA-Z]{2,24}$/.test(k)).slice(0, 3) : [],
+      gamesTotal: n(x.gamesTotal, 1e6), gamesWeek: n(x.gamesWeek, 1e5), accuracy: x.accuracy == null ? null : n(x.accuracy, 100),
+    } : {}),
   };
 }
 const profileOf = (u) => ({ name: u.name, displayName: u.displayName || u.name, showInRanking: u.showInRanking !== false, admin: isAdmin(u), groupAdmin: accounts.groups.some((g) => g.admins.includes(u.id)), mustChangePassword: !!u.tempPassword });
@@ -272,13 +283,14 @@ async function api(req, res, path) {
   if (path.startsWith('/api/engine') && await engineService.handle(req, res, path, user)) return;
   if (path.startsWith('/api/analysis') && await analysis.handle(req, res, path, user)) return;
   if (path.startsWith('/api/tournaments') && await tournaments.handle(req, res, path, user)) return;
+  if (path.startsWith('/api/tasks') && await tasks.handle(req, res, path, user)) return;
 
   // ---------- Datenschutz: eigene Daten herunterladen, Konto löschen ----------
   if (path === '/api/me/export' && req.method === 'GET') {
     const { hash: _h, salt: _s, ...account } = user;
     return send(res, 200, {
       exported: new Date().toISOString(), account: { ...account, admin: isAdmin(user) },
-      progress: readUserDoc(user.id), onlineGames: online.exportFor(user.id),
+      progress: readUserDoc(user.id), onlineGames: online.exportFor(user.id), tasks: tasks.exportFor(user.id),
     }, { 'Content-Disposition': 'attachment; filename="schachtrainer-meine-daten.json"' });
   }
   if (path === '/api/me/delete' && req.method === 'POST') {
@@ -287,6 +299,7 @@ async function api(req, res, path) {
     if (!checkPassword(String(b.password || ''), user)) { hit(`del:${user.id}`); return send(res, 403, { error: 'Passwort stimmt nicht.' }); }
     online.forget(user.id);
     analysis.forget(user.id);
+    tasks.forget(user.id);
     accounts.users = accounts.users.filter((u) => u.id !== user.id);
     accounts.tokens = accounts.tokens.filter((t) => t.user !== user.id);
     saveAccounts();
@@ -478,6 +491,7 @@ const online = await createOnline({
 });
 analysis = createAnalysisService({ dataDir: DATA_DIR, writeJson, send, readBody, engine: engineService, onlineGame: (id) => online.getGame(id) });
 tournaments = createTournaments({ dataDir: DATA_DIR, readJson: (f, d) => { try { return readJson(f, d); } catch (e) { console.error(`${f} beschädigt: ${e.message}`); return d; } }, writeJson, send, readBody, online, getAccounts: () => accounts, groupsOf, groupById, isGroupAdmin });
+const tasks = createTasks({ dataDir: DATA_DIR, readJson: (f, d) => { try { return readJson(f, d); } catch (e) { console.error(`${f} beschädigt: ${e.message}`); return d; } }, writeJson, send, readBody, getAccounts: () => accounts, shareGroup });
 const backups = createBackups({ dataDir: DATA_DIR });
 const STARTED = Date.now();
 let APP_VERSION = '?';
@@ -523,7 +537,7 @@ async function groupsApi(req, res, path, user) {
     if (!groupsOf(user).includes(g.id)) { user.groups = [...groupsOf(user), g.id]; saveAccounts(); }
     return send(res, 200, groupInfo(g, user));
   }
-  const m = /^\/api\/groups\/([0-9a-f]{12})(?:\/(leave|members)(?:\/([0-9a-f]{16}))?)?$/.exec(path);
+  const m = /^\/api\/groups\/([0-9a-f]{12})(?:\/(leave|members|progress)(?:\/([0-9a-f]{16}))?)?$/.exec(path);
   const g = m && groupById(m[1]);
   if (!g || (!groupsOf(user).includes(g.id) && !isAdmin(user))) return send(res, 404, { error: 'Gruppe nicht gefunden.' });
   const admin = isGroupAdmin(user, g);
@@ -537,6 +551,13 @@ async function groupsApi(req, res, path, user) {
     return send(res, 200, { ok: true });
   }
   if (!admin) return send(res, 403, { error: 'Nur für Gruppen-Admins.' });
+  // Eltern-Ansicht: Fortschritt der Mitglieder (nur, was die App dafür mitschickt; abschaltbar beim Mitglied)
+  if (m[2] === 'progress' && req.method === 'GET') {
+    return send(res, 200, membersOf(g.id).map((u) => ({
+      id: u.id, displayName: u.displayName || u.name, me: u.id === user.id, admin: g.admins.includes(u.id), lastSync: u.lastSync || null,
+      summary: u.summary || null, onlineGames: u.onlineGames || 0, onlineRating: u.onlineGames ? u.onlineRating : null, tasks: tasks.statsFor(u.id),
+    })));
+  }
   if (!m[2] && req.method === 'POST') {
     const b = await readBody(req, MAX_AUTH_BYTES);
     if (b.name !== undefined) { if (!validGroupName(String(b.name))) return send(res, 400, { error: 'Gruppenname: 2–32 Zeichen.' }); g.name = String(b.name).trim(); }

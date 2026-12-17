@@ -167,6 +167,8 @@ export function renderSetup(root) {
           h('div', { class: 'grow' }, h('b', {}, 'Online gegen Familie & Freunde'), h('div', { class: 'muted small' }, n ? `${n} ${n === 1 ? 'Partie wartet' : 'Partien warten'} auf dich` : 'Mit Uhr (Bullet bis Klassisch) oder Fernschach – danach lokal analysieren')),
           n ? h('span', { class: 'chip g-red' }, n) : null, icon('next', 20, 'chev'));
       })(),
+      h('a', { class: 'list-item', href: '#/zuzweit', style: { marginBottom: '12px' } }, h('div', { class: 'lead g-gold' }, icon('users', 20)),
+        h('div', { class: 'grow' }, h('b', {}, 'Zu zweit an einem Gerät'), h('div', { class: 'muted small' }, 'Gegeneinander am selben Handy oder Tablet – mit oder ohne Uhr')), icon('next', 20, 'chev')),
       h('div', { class: 'setup-left' },
       h('section', { class: 'card' }, h('h3', {}, icon('user', 18), 'Gegner'), botGrid, botDesc),
       beginner ? null : h('section', { class: 'card' }, h('h3', {}, icon('zap', 18), 'Spielstil des Gegners'),

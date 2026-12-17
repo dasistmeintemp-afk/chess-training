@@ -21,6 +21,9 @@ import { renderLeaderboard, renderAdmin, renderJoin, renderPrivacy, renderFriend
 import { renderTournament } from './views/tournaments.js';
 import { renderExplorer, renderMasterGame } from './views/explorer.js';
 import { renderOnline, renderOnlineGame } from './views/online.js';
+import { renderLocalSetup, renderLocalGame } from './views/local.js';
+import { renderTasks, renderTask, openTaskCount, refreshTasks } from './views/tasks.js';
+import { renderGroupProgress } from './views/progress.js';
 import { renderCounters, renderCounter } from './views/counters.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
@@ -43,6 +46,11 @@ const routes = [
   [/^$/, renderHome, 'home', true],
   [/^play(?:\?.*)?$/, renderSetup, 'play', true],
   [/^game$/, renderGame, 'play', false],
+  [/^zuzweit$/, renderLocalSetup, 'play', true],
+  [/^zuzweit\/partie$/, renderLocalGame, 'play', false],
+  [/^aufgaben$/, renderTasks, 'friends', true],
+  [/^aufgabe\/([0-9a-f]{16})$/, renderTask, 'friends', false],
+  [/^fortschritt\/([0-9a-f]{12})$/, renderGroupProgress, 'friends', true],
   [/^online$/, renderOnline, 'play', true],
   [/^online\/([0-9a-f]{16})$/, renderOnlineGame, 'play', false],
   [/^review\/(.+)$/, renderReview, 'train', false],
@@ -117,7 +125,7 @@ const NAV_EXTRA = [
 function drawTabs(active) {
   const due = dueMistakes().length + dueOpenings().length;
   const duePuzzles = dueReviews().length;
-  const dueOnline = onlinePending();
+  const dueOnline = onlinePending() + openTaskCount();
   const path = location.hash.replace(/^#\/?/, '');
   const ALIAS = { lesson: 'lessons', master: 'explorer', review: 'games' };
   const first = path.split('/')[0];
@@ -291,6 +299,11 @@ setupSync(() => {
   }
   if (['', 'stats', 'freunde', 'train', 'program', 'path', 'lessons', 'games', 'settings', 'traps', 'repertoire', 'mistakes', 'openings', 'endgames'].includes(r)) render();
 });
+// Aufgaben der Familie: offene Aufgaben auf dem Freunde-Tab zählen (beim Start, alle 5 Minuten, beim Zurückkehren)
+const syncTasks = () => refreshTasks().then(() => drawTabs(lastTab)).catch(() => {});
+syncTasks();
+setInterval(() => { if (!document.hidden) syncTasks(); }, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncTasks(); });
 // Online-Partien: Herausforderungen und „Du bist am Zug“ im Hintergrund beobachten
 let lastPending = 0;
 onOnlineChange(() => {

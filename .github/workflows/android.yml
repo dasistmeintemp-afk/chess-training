@@ -78,7 +78,7 @@ jobs:
           NATIVE=$(grep -oP 'NATIVE_API = \K\d+' android/app/src/main/java/io/github/schachtrainer/WebUpdater.kt)
           test -n "$VERSION" && test -n "$NATIVE"
           zip -qr -X web.zip index.html manifest.webmanifest css js engine icons sounds \
-            data/puzzles.json data/threats.json data/repertoire.json data/explorer.json data/master-games.json
+            data/puzzles.json data/puzzles-lichess.json data/threats.json data/repertoire.json data/explorer.json data/master-games.json
           SHA=$(sha256sum web.zip | cut -d' ' -f1)
           SIZE=$(stat -c%s web.zip)
           printf '{"version":"%s","sha256":"%s","size":%s,"minNative":%s}\n' "$VERSION" "$SHA" "$SIZE" "$NATIVE" > web.json

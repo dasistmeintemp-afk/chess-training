@@ -13,8 +13,11 @@ if (existsSync('js/endgames.js')) {
   const { ENDGAMES } = await import('../js/endgames.js');
   for (const e of ENDGAMES) { try { new Chess(e.fen); } catch (err) { console.log('BAD FEN', e.id, err.message); bad++; } }
 }
-if (existsSync('data/puzzles.json')) {
-  for (const p of JSON.parse(readFileSync('data/puzzles.json', 'utf8'))) {
+const ids = new Set();
+for (const file of ['data/puzzles.json', 'data/puzzles-lichess.json'].filter(existsSync)) {
+  for (const p of JSON.parse(readFileSync(file, 'utf8'))) {
+    if (ids.has(p.id)) { console.log('DOPPELTE PUZZLE-ID', p.id, file); bad++; }
+    ids.add(p.id);
     const c = new Chess(p.fen);
     for (const m of p.moves) { try { c.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }); } catch { console.log('BAD PUZZLE', p.id); bad++; break; } }
   }

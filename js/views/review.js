@@ -208,7 +208,7 @@ export function renderReview(root, idParam) {
       }
       const mv = moves[ply];
       const moveNo = Math.floor(ply / 2) + 1;
-      const who = mv.color === userColor ? 'Du' : getBot(game.botId)?.name || COLOR_NAME[mv.color];
+      const who = playerName(game, mv.color, true);
       explainEl.append(
         h('div', { class: 'explain-head' }, clsBadge(mv.cls),
           h('b', {}, ` ${moveNo}${mv.color === 'w' ? '.' : '…'} ${sanDe(mv.san)} `),
@@ -443,8 +443,7 @@ export function renderReview(root, idParam) {
   }
 
   function summaryCard(A) {
-    const bot = getBot(game.botId);
-    const names = { [userColor]: 'Du', [userColor === 'w' ? 'b' : 'w']: bot ? `${bot.name} (${bot.elo})` : 'Gegner' };
+    const names = { w: playerName(game, 'w'), b: playerName(game, 'b') };
     const col = (c) => {
       const counts = countClasses(A.moves, c);
       return h('div', { class: 'sum-col' },
@@ -463,15 +462,23 @@ export function renderReview(root, idParam) {
   return () => { destroyed = true; document.onkeydown = null; cancelQuick(); getEngine('analysis').cancelAll(); currentBoard?.destroy(); };
 }
 
+/** Name einer Seite: Zu-zweit-Partien mit beiden Namen, importierte mit Gegnernamen, sonst Computergegner. */
+export function playerName(game, color, short = false) {
+  if (game.players?.[color]) return game.players[color];
+  if (color === game.userColor) return 'Du';
+  if (game.opponent) return short ? game.opponent.replace(/ \(\d+\)$/, '') : game.opponent;
+  if (game.imported) return COLOR_NAME[color];
+  const bot = getBot(game.botId);
+  return short ? bot.name : `${bot.name} (${bot.elo})`;
+}
+
 export function toPgn(game) {
   const c = new Chess(game.startFen);
   for (const u of game.moves) c.move(uciToMove(u));
-  const bot = getBot(game.botId);
   const d = new Date(game.startedAt || Date.now());
-  const you = 'Ich';
-  const opp = bot ? `${bot.name} (${bot.elo})` : 'Gegner';
-  c.header('Event', 'CoaChess', 'Date', `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
-    'White', game.userColor === 'w' ? you : opp, 'Black', game.userColor === 'b' ? you : opp, 'Result', game.result || '*');
+  const name = (col) => (game.players ? game.players[col] : col === game.userColor ? 'Ich' : playerName(game, col));
+  c.header('Event', game.external ? (game.external === 'lichess' ? 'Lichess' : 'chess.com') : 'CoaChess', 'Date', `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
+    'White', name('w'), 'Black', name('b'), 'Result', game.result || '*');
   return c.pgn();
 }
 

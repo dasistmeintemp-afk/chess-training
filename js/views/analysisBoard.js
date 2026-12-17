@@ -6,6 +6,7 @@ import { header, EvalBar } from '../components.js';
 import { getEngine, formatScore } from '../engine.js';
 import { pvToSan, uciToSan, describeMove, sentence, uciToMove } from '../explain.js';
 import { detectOpening } from '../openings.js';
+import { sendTaskDialog } from './tasks.js';
 import { store, uid, readJSON } from '../storage.js';
 import { playFromPosition } from './play.js';
 
@@ -116,6 +117,7 @@ export function renderAnalysisBoard(root, fenParam) {
           h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(cur.fen); toast('FEN kopiert'); } }, icon('copy', 16), 'FEN kopieren'),
           h('button', { class: 'btn small', onclick: saveForReview }, icon('search', 16), 'Hauptlinie analysieren'),
           h('button', { class: 'btn small', onclick: () => playFromPosition(cur.fen) }, icon('knight', 16), 'Gegen Computer ausspielen'),
+          h('button', { class: 'btn small', onclick: () => sendTaskDialog(cur.fen) }, icon('target', 16), 'Als Aufgabe schicken'),
           h('button', { class: 'btn small danger', onclick: resetBoard }, icon('trash', 16), 'Neu beginnen')))));
 
   document.onkeydown = (e) => {

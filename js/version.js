@@ -1,8 +1,19 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.25.0';
+export const APP_VERSION = '2.26.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.26.0',
+    date: '2026-12-17',
+    items: [
+      'Rund 18.600 neue Puzzles aus der Lichess-Puzzle-Datenbank (beliebt, oft gespielt, von Einsteiger bis Meister) – zusammen über 21.000',
+      'Eigene Partien von Lichess oder chess.com holen (Meine Partien): Benutzername eingeben, dein Server analysiert sie, Fehler landen im Fehler-Training',
+      'Zu zweit an einem Gerät: gegeneinander am selben Handy oder Tablet, mit oder ohne Uhr, das Brett dreht sich auf Wunsch mit',
+      'Aufgaben: Stellung im Analysebrett aufbauen und an die Familie schicken; die App prüft die Lösung mit der Engine, du siehst das Ergebnis',
+      'Eltern-Ansicht für Gruppen-Admins: Aktivität der letzten 14 Tage, Puzzles, Lektionen, Fehler-Training, Genauigkeit, häufigste Fehler und gelöste Aufgaben – abschaltbar beim Mitglied',
+    ],
+  },
   {
     version: '2.25.0',
     date: '2026-12-17',

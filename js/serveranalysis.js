@@ -22,7 +22,8 @@ async function api(path, { method = 'GET', body } = {}) {
   } catch { return null; }
 }
 
-const analysable = (g) => g && !g.imported && g.result && Array.isArray(g.moves) && g.moves.length >= 4;
+// Partien aus CoaChess und von Lichess/chess.com importierte (eigene) Partien – keine freien Analysebrett-Stellungen
+const analysable = (g) => g && (!g.imported || g.external || g.local) && g.result && Array.isArray(g.moves) && g.moves.length >= 4;
 
 /** Partie zur Analyse an den Server schicken (Online-Partien analysiert er von selbst). */
 export function submitGame(g) {

@@ -265,6 +265,30 @@ export function computeSummary() {
     streak: store.streak(), lastActiveDay: days[days.length - 1] || null, week, weekPuzzles,
     elo: pr.r, eloGames: pr.games, woodpeckerBest: best, woodpeckerSize: best ? set.size : 0,
     lessonsDone: Object.values(lessons).filter((l) => l?.done).length,
+    ...progressDetails(act),
+  };
+}
+
+/** Mehr Details für die Eltern-Ansicht (sehen nur Gruppen-Admins; abschaltbar unter Einstellungen → Synchronisierung). */
+function progressDetails(act) {
+  if (store.settings().shareProgress === false) return { shareProgress: false };
+  const day = (i) => { const d = new Date(); d.setDate(d.getDate() - i); return localDay(d); };
+  const total = (a) => Object.values(a || {}).reduce((s, n) => s + (+n || 0), 0);
+  const recent = Array.from({ length: 14 }, (_, i) => total(act[day(13 - i)]));
+  const week7 = {};
+  for (let i = 0; i < 7; i++) for (const [k, n] of Object.entries(act[day(i)] || {})) week7[k] = (week7[k] || 0) + (+n || 0);
+  const now = Date.now();
+  const mistakes = store.mistakes();
+  const motif = {};
+  for (const m of mistakes) if (m.motif && now - (m.added || 0) < 60 * 86400000) motif[m.motif] = (motif[m.motif] || 0) + 1;
+  const own = store.games().filter((g) => !g.imported && g.result);
+  const accs = own.filter((g) => g.analysis?.accuracy?.[g.userColor] != null).slice(0, 10).map((g) => g.analysis.accuracy[g.userColor]);
+  return {
+    shareProgress: true, recent, week7,
+    mistakesTotal: mistakes.length, mistakesDue: mistakes.filter((m) => (m.due || 0) <= now).length, mistakesMastered: mistakes.filter((m) => m.box >= 4).length,
+    weak: Object.entries(motif).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k),
+    gamesTotal: own.length, gamesWeek: own.filter((g) => now - (g.endedAt || g.startedAt || 0) < 7 * 86400000).length,
+    accuracy: accs.length ? Math.round(accs.reduce((s, a) => s + a, 0) / accs.length) : null,
   };
 }
 
@@ -336,6 +360,13 @@ export const tournamentApi = {
   create: (body) => apiJson('/tournaments', { method: 'POST', body }),
   act: (id, action) => apiJson(`/tournaments/${id}/${action}`, { method: 'POST', body: {} }),
 };
+export const taskApi = {
+  list: () => apiJson('/tasks'),
+  create: (body) => apiJson('/tasks', { method: 'POST', body }),
+  result: (id, body) => apiJson(`/tasks/${id}/result`, { method: 'POST', body }),
+  remove: (id) => apiJson(`/tasks/${id}`, { method: 'DELETE' }),
+};
+export const groupProgress = (gid) => apiJson(`/groups/${gid}/progress`);
 export const adminStats = () => apiJson('/admin/stats');
 export const adminBackupCreate = () => apiJson('/admin/backups', { method: 'POST', body: {} });
 export const adminBackupRestore = (name) => apiJson(`/admin/backups/${encodeURIComponent(name)}/restore`, { method: 'POST', body: {} });

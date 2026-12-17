@@ -4,6 +4,7 @@ import { header } from '../components.js';
 import { onlineState, onOnlineChange, refreshOnline, opponentOf } from '../online.js';
 import { openChallengeDialog, tcLabel, oppAvatar, recordText } from './online.js';
 import { tournamentsSection } from './tournaments.js';
+import { openTaskCount, refreshTasks } from './tasks.js';
 import qrcode from '../vendor/qrcode.js';
 import {
   onlineApi, syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, inviteLink, syncNow, adminOperator,
@@ -270,6 +271,8 @@ export function renderPrivacy(root) {
         'Dein Trainingsstand: Partien und Analysen, Puzzles, Lektionen, Fehler-Training, Repertoire, Einstellungen zum Training, Serie und Erfolge.',
         'Eine Zusammenfassung für die Rangliste (Puzzle-Wertung, Serie, Puzzles der Woche, Elo, Woodpecker) und der Zeitpunkt der letzten Synchronisierung.',
         'Online-Partien: Züge, Zeiten, Ergebnis, Remis- und Revanche-Angebote; deine Online-Wertung. Turniere: Name, Teilnehmer und die zugehörigen Partien.',
+        'Aufgaben: Stellung, Titel, Hinweis, Absender, Empfänger und deren Ergebnis (gelöst, Versuche, gespielter Zug).',
+        'Für die Eltern-Ansicht (abschaltbar): Aktivität der letzten 14 Tage, Stand im Fehler-Training, Genauigkeit der letzten Partien und die häufigsten Fehlerarten.',
         'Mit der Engine auf dem Server: die Stellungen, die du rechnen lässt, nur während der Rechnung im Arbeitsspeicher; Server-Analysen deiner Partien (Züge und Engine-Bewertungen) bis du das Konto löschst.',
         'Backups: Der Server legt täglich eine Kopie aller Konten und Fortschritte an (standardmäßig 14 Tage aufbewahrt), damit bei einem Defekt nichts verloren geht.',
         'Technisch: Anmelde-Schlüssel deiner Geräte (nur als Hash). IP-Adressen werden nur kurz im Arbeitsspeicher gehalten, um das Durchprobieren von Passwörtern zu bremsen (höchstens eine Stunde), und nicht gespeichert.'),
@@ -277,7 +280,9 @@ export function renderPrivacy(root) {
     sec('Wer sieht was?',
       ul('Andere mit einem Konto auf diesem Server: deinen Anzeigenamen, ob du gerade online bist, deine Online-Wertung und eure Bilanz – und, wenn du es nicht abschaltest, deine Zahlen in der Rangliste.',
         'Deine Gegner: die gemeinsamen Online-Partien.',
-        'Niemand sonst sieht deine Partien, Fehler oder deinen Trainingsstand.',
+        'Gruppen-Admins (z. B. Eltern): in der Eltern-Ansicht deinen Trainingsstand – Details nur, solange „Fortschritt mit Gruppen-Admins teilen“ eingeschaltet ist.',
+        'Wer dir eine Aufgabe schickt: ob und im wievielten Versuch du sie gelöst hast.',
+        'Niemand sonst sieht deine Partien, Fehler oder deinen Trainingsstand. Von Lichess oder chess.com importierte Partien holt dein Gerät direkt dort ab; sie liegen danach wie deine anderen Partien bei dir und auf deinem Server.',
         'Mitspieler eines Turniers: Tabelle und Ergebnisse dieses Turniers.',
         'Der Betreiber sieht in der App nur die Kontenliste (Name, angelegt, zuletzt synchronisiert) und Gesamtzahlen (z. B. wie viele gerade online sind). Technisch hat er als Besitzer des Servers Zugriff auf alle dort gespeicherten Daten.'),
       h('p', { class: 'muted small' }, 'Ist der Server über einen Dienst wie Cloudflare erreichbar, verarbeitet dieser die Verbindungsdaten (z. B. IP-Adresse). Die Android-App fragt bei GitHub nach Updates.')),
@@ -308,8 +313,20 @@ export function renderFriends(root) {
   const membersEl = h('div', { class: 'list' });
   const inviteEl = h('div', { class: 'row-btns friends-actions' });
   const tourn = tournamentsSection(() => groups);
+  const familyEl = h('div', { class: 'list family-links' });
+  const drawFamily = () => {
+    const open = openTaskCount();
+    const adminOf = groups.filter((g) => g.admin);
+    familyEl.replaceChildren(
+      h('a', { class: 'list-item' + (open ? ' attention' : ''), href: '#/aufgaben' }, h('div', { class: 'lead g-gold' }, icon('target', 18)),
+        h('div', { class: 'grow' }, h('b', {}, 'Aufgaben'), h('div', { class: 'muted small' }, open ? `${open} offen für dich` : 'Stellungen an die Familie schicken und lösen')), open ? h('span', { class: 'chip g-red' }, open) : null, icon('next', 18, 'chev')),
+      ...adminOf.map((g) => h('a', { class: 'list-item', href: `#/fortschritt/${g.id}` }, h('div', { class: 'lead g-blue' }, icon('chart', 18)),
+        h('div', { class: 'grow' }, h('b', {}, `Fortschritt in „${g.name}“`), h('div', { class: 'muted small' }, 'Eltern-Ansicht: wer wie viel trainiert und woran es hakt')), icon('next', 18, 'chev'))));
+  };
+  refreshTasks().then(drawFamily);
   main.append(chips,
     h('div', { class: 'section-title pending-title' }, 'Wartet auf dich'), pendingEl,
+    h('div', { class: 'section-title' }, 'Familie & Training'), familyEl,
     h('div', { class: 'section-title title-row' }, h('span', {}, 'Rangliste'), h('a', { class: 'more-link', href: '#/rangliste' }, 'Alle zeigen', icon('next', 14))), rankEl,
     h('div', { class: 'section-title title-row' }, h('span', {}, 'Mitglieder'), h('a', { class: 'more-link', href: '#/online' }, 'Online-Lobby', icon('next', 14))), membersEl,
     tourn.el,
@@ -383,7 +400,7 @@ export function renderFriends(root) {
   const loadRank = () => getLeaderboard(group).then((r) => { rows = r; error = null; drawRank(); }).catch((e) => { error = e.message; drawRank(); });
   const loadPlayers = () => onlineApi.players().then((p) => { players = p; drawMembers(); }).catch(() => {});
   function load() {
-    getGroups().then((gs) => { groups = gs.filter((g) => g.member); if (group && !groups.some((g) => g.id === group)) group = null; drawChips(); drawInvite(); drawMembers(); }).catch(() => {});
+    getGroups().then((gs) => { groups = gs.filter((g) => g.member); if (group && !groups.some((g) => g.id === group)) group = null; drawChips(); drawInvite(); drawMembers(); drawFamily(); }).catch(() => {});
     loadRank(); loadPlayers(); refreshOnline();
   }
   drawChips(); drawPending(); drawRank(); drawMembers(); drawInvite();

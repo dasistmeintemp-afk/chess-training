@@ -14,7 +14,7 @@ const DAY = 86400000;
 const INTERVALS = [0, 1, 3, 7, 16, 35, 90];
 
 export function addMistakesFromGame(game) {
-  if (!game.analysis) return 0;
+  if (!game.analysis || game.local) return 0; // Zu-zweit-Partien: nicht ins eigene Fehler-Training
   const list = store.mistakes();
   const have = new Set(list.map((m) => m.fen));
   let n = 0;
