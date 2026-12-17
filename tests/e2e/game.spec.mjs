@@ -1,5 +1,5 @@
 // Partie gegen den Computer mit Coach, Aufgeben und Partieanalyse.
-import { test, expect, playMove } from './helpers.mjs';
+import { test, expect, playMove, settle } from './helpers.mjs';
 
 test('Partie spielen, aufgeben und analysieren', async ({ page }) => {
   await page.goto('/#/play');
@@ -40,4 +40,41 @@ test('Coach zeigt nie „undefined“, auch während er noch rechnet', async ({ 
     await expect(page.locator('.coach')).not.toContainText('undefined');
     await page.waitForTimeout(150);
   }
+});
+
+test('Rechtsklick-Pfeile folgen dem Bewegungsmuster der Figur; Vorzug gegen den Computer', async ({ page }) => {
+  await page.goto('/#/play');
+  await page.getByRole('button', { name: 'Partie starten' }).click();
+  const board = page.locator('cg-board').first();
+  await expect(board).toBeVisible();
+  await settle(page);
+  await board.scrollIntoViewIfNeeded();
+  const box = await board.boundingBox();
+  const s = box.width / 8;
+  const at = (sq) => [box.x + (sq.charCodeAt(0) - 97 + 0.5) * s, box.y + (8 - +sq[1] + 0.5) * s];
+  // Springer g1: rechte Maustaste gedrückt Richtung g3 ziehen → Muster sichtbar, Pfeil rastet auf f3/h3 ein
+  await page.mouse.move(...at('g1'));
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(...at('g3'), { steps: 6 });
+  await expect(page.locator('cg-board square.pattern')).toHaveCount(3); // e2, f3, h3
+  await page.mouse.up({ button: 'right' });
+  await expect(page.locator('cg-board square.pattern')).toHaveCount(0);
+  const arrows = page.locator('.cg-wrap svg.cg-shapes line');
+  await expect(arrows).toHaveCount(1);
+  // Pfeil endet über f3 oder h3, nicht über g3
+  // Pfeilspitze liegt über f3 oder h3 (eingerastet), nicht über g3
+  const tip = await arrows.first().evaluate((l) => { const svg = l.ownerSVGElement; const pt = svg.createSVGPoint(); pt.x = +l.getAttribute('x2'); pt.y = +l.getAttribute('y2'); const m = l.getScreenCTM(); const q = pt.matrixTransform(m); return [q.x, q.y]; });
+  const near = (sq) => { const [x, y] = at(sq); return Math.hypot(x - tip[0], y - tip[1]) < s * 0.6; };
+  expect(near('f3') || near('h3')).toBe(true);
+  expect(near('g3')).toBe(false);
+  // Linksklick löscht die Pfeile
+  await page.mouse.click(...at('d4'));
+  await expect(arrows).toHaveCount(0);
+
+  // Vorzug: e4 spielen, während der Computer überlegt schon d4 vormerken
+  await playMove(page, 'e2e4');
+  await playMove(page, 'd2d4');
+  await expect(page.locator('.movelist')).toContainText(/d4/, { timeout: 20_000 });
+  const n = await page.locator('.movelist .mv').count();
+  expect(n).toBeGreaterThanOrEqual(3);
 });

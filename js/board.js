@@ -14,6 +14,45 @@ export function destsOf(chess) {
   return dests;
 }
 
+const FILES = 'abcdefgh';
+const onBoard = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8;
+const keyOf = (f, r) => FILES[f] + (r + 1);
+
+/** Bewegungsmuster einer Figur (rein geometrisch, ohne Rücksicht auf andere Figuren). */
+export function patternSquares(key, piece) {
+  const f0 = FILES.indexOf(key[0]); const r0 = +key[1] - 1;
+  const out = new Set();
+  const ray = (df, dr, max = 7) => { for (let i = 1; i <= max; i++) { const f = f0 + df * i; const r = r0 + dr * i; if (!onBoard(f, r)) break; out.add(keyOf(f, r)); } };
+  const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]]; const ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  switch (piece?.type) {
+    case 'n': for (const [df, dr] of [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]) if (onBoard(f0 + df, r0 + dr)) out.add(keyOf(f0 + df, r0 + dr)); break;
+    case 'b': DIAG.forEach(([a, b]) => ray(a, b)); break;
+    case 'r': ORTHO.forEach(([a, b]) => ray(a, b)); break;
+    case 'q': [...DIAG, ...ORTHO].forEach(([a, b]) => ray(a, b)); break;
+    case 'k':
+      [...DIAG, ...ORTHO].forEach(([a, b]) => ray(a, b, 1));
+      if (f0 === 4 && r0 === (piece.color === 'w' ? 0 : 7)) { out.add(keyOf(2, r0)); out.add(keyOf(6, r0)); } // Rochade
+      break;
+    case 'p': {
+      const d = piece.color === 'w' ? 1 : -1;
+      if (onBoard(f0, r0 + d)) out.add(keyOf(f0, r0 + d));
+      if (r0 === (piece.color === 'w' ? 1 : 6)) out.add(keyOf(f0, r0 + 2 * d));
+      for (const df of [-1, 1]) if (onBoard(f0 + df, r0 + d)) out.add(keyOf(f0 + df, r0 + d)); // Schlagen
+      break;
+    }
+    default: // leeres Feld: Linien und Springerzüge wie bisher
+      [...DIAG, ...ORTHO].forEach(([a, b]) => ray(a, b));
+      for (const [df, dr] of [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]) if (onBoard(f0 + df, r0 + dr)) out.add(keyOf(f0 + df, r0 + dr));
+  }
+  return out;
+}
+
+/** Figur auf einem Feld aus der chessground-Stellung lesen. */
+function pieceAt(cg, key) {
+  const p = cg.state.pieces.get(key);
+  return p ? { type: { pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' }[p.role], color: p.color === 'white' ? 'w' : 'b' } : null;
+}
+
 export class Board {
   /**
    * @param {HTMLElement} container
@@ -36,8 +75,10 @@ export class Board {
       movable: { free: false, color: undefined, showDests: s.showLegal, events: { after: (o, d) => this._after(o, d) } },
       premovable: { enabled: false },
       draggable: { enabled: true, showGhost: true },
+      disableContextMenu: true,
       drawable: {
-        enabled: true,
+        // Rechtsklick-Pfeile zeichnet Board selbst (nur entlang der Bewegungsmuster der Figur)
+        enabled: false,
         visible: true,
         brushes: {
           green: { key: 'g', color: '#15781B', opacity: 0.8, lineWidth: 10 },
@@ -54,25 +95,106 @@ export class Board {
     // sonst werden Pfeile mit falschen Koordinaten gezeichnet.
     this.resizeObs = new ResizeObserver(() => { if (!this.wrap.offsetWidth) return; this.cg.state.dom.bounds.clear(); this.cg.redrawAll(); });
     this.resizeObs.observe(this.wrap);
+    this.userShapes = [];
+    this._bindDrawing();
   }
+
+  /** Rechtsklick: Kreis (Klick) oder Pfeil (Ziehen); von einer Figur aus rastet der Pfeil nur auf
+   *  Feldern ihres Bewegungsmusters ein, die beim Ziehen hervorgehoben werden.
+   *  Farben wie gewohnt: Shift/Strg = rot, Alt = blau, beides = gelb. Linksklick löscht alles. */
+  _bindDrawing() {
+    const BR = ['green', 'red', 'blue', 'yellow'];
+    let cur = null;
+    const bounds = () => this.cg.state.dom.bounds();
+    const asWhite = () => this.cg.state.orientation === 'white';
+    const keyAt = (x, y) => {
+      const b = bounds();
+      let f = Math.floor(((x - b.left) / b.width) * 8); let r = 7 - Math.floor(((y - b.top) / b.height) * 8);
+      if (!asWhite()) { f = 7 - f; r = 7 - r; }
+      return onBoard(f, r) ? keyOf(f, r) : null;
+    };
+    const center = (k) => {
+      const b = bounds(); let f = FILES.indexOf(k[0]); let r = +k[1] - 1;
+      if (!asWhite()) { f = 7 - f; r = 7 - r; }
+      return [b.left + (f + 0.5) * b.width / 8, b.top + (7 - r + 0.5) * b.height / 8];
+    };
+    const snap = (x, y) => {
+      const exact = keyAt(x, y);
+      if (exact && (exact === cur.orig || cur.targets.has(exact))) return exact;
+      // nächstes erlaubtes Feld (wie beim Einrasten auf Lichess)
+      let best = cur.orig; let bd = Infinity;
+      for (const k of [cur.orig, ...cur.targets]) { const [cx, cy] = center(k); const d = (cx - x) ** 2 + (cy - y) ** 2; if (d < bd) { bd = d; best = k; } }
+      return best;
+    };
+    const shapeOf = () => (cur.dest && cur.dest !== cur.orig ? { orig: cur.orig, dest: cur.dest, brush: cur.brush } : { orig: cur.orig, brush: cur.brush });
+    const show = () => this.cg.setShapes([...this.userShapes, shapeOf()]);
+    const highlight = (keys) => this.cg.set({ highlight: { custom: new Map([...keys].map((k) => [k, 'pattern'])) } });
+    this.el.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && !e.shiftKey && this.userShapes.length) { this.clearUserShapes(); return; }
+      if (e.button !== 2) return;
+      this.cg.state.dom.bounds.clear(); // Lage des Bretts frisch messen (nach Scrollen/Animationen)
+      const orig = keyAt(e.clientX, e.clientY);
+      if (!orig) return;
+      e.preventDefault(); e.stopPropagation();
+      const piece = pieceAt(this.cg, orig);
+      const modA = e.shiftKey || e.ctrlKey; const modB = e.altKey || e.metaKey;
+      cur = { orig, dest: orig, brush: BR[(modA ? 1 : 0) + (modB ? 2 : 0)], targets: patternSquares(orig, piece), piece };
+      if (piece) highlight(cur.targets);
+      try { this.el.setPointerCapture(e.pointerId); } catch { /* egal */ }
+      show();
+    }, true);
+    this.el.addEventListener('pointermove', (e) => {
+      if (!cur) return;
+      const d = snap(e.clientX, e.clientY);
+      if (d !== cur.dest) { cur.dest = d; show(); }
+    });
+    const end = () => {
+      if (!cur) return;
+      const sh = shapeOf();
+      const same = (x) => x.orig === sh.orig && x.dest === sh.dest;
+      const prev = this.userShapes.find(same);
+      this.userShapes = this.userShapes.filter((x) => !same(x));
+      if (!prev || prev.brush !== sh.brush) this.userShapes.push(sh); // gleiche Form nochmal = entfernen
+      cur = null;
+      highlight([]);
+      this.cg.setShapes(this.userShapes);
+    };
+    this.el.addEventListener('pointerup', end);
+    this.el.addEventListener('pointercancel', () => { cur = null; highlight([]); this.cg.setShapes(this.userShapes); });
+  }
+
+  clearUserShapes() { this.userShapes = []; this.cg.setShapes([]); }
 
   /** Stellung setzen. interactive: Farbe ('w'|'b'), die ziehen darf, oder null. */
   set(chess, { lastMove, interactive = null, shapes } = {}) {
+    const boardFen = chess.fen().split(' ')[0];
+    const fenChanged = this._boardFen !== undefined && boardFen !== this._boardFen;
+    this._boardFen = boardFen;
     this.chess = chess;
     const turn = chess.turn();
+    // Vorzug (Premove): ist der Gegner am Zug, darf man schon den nächsten Zug vormerken
+    const premove = !!(this.opts.premove && interactive && interactive !== turn && store.settings().premove !== false && !chess.isGameOver());
     this.cg.set({
       fen: chess.fen(),
       turnColor: COLOR[turn],
       lastMove: lastMove || undefined,
       check: chess.inCheck() ? COLOR[turn] : false,
+      ...(this.opts.premove ? { premovable: { enabled: premove } } : {}),
       movable: {
-        color: interactive && interactive === turn ? COLOR[turn] : undefined,
+        color: interactive && (interactive === turn || premove) ? COLOR[interactive] : undefined,
         dests: interactive && interactive === turn ? destsOf(chess) : new Map(),
       },
     });
     if (!lastMove) this.cg.set({ lastMove: undefined });
+    if (this.opts.premove && !interactive) this.cg.cancelPremove();
+    if (fenChanged && this.userShapes?.length) this.clearUserShapes();
     this.setShapes(shapes || []);
+    // vorgemerkten Zug ausführen, sobald man am Zug ist (ungültig gewordene Vorzüge verfallen still)
+    if (this.opts.premove && interactive === turn && this.cg.state.premovable.current) setTimeout(() => this.cg.playPremove(), 0);
   }
+
+  /** Vorgemerkten Zug verwerfen (z. B. beim Zurücknehmen). */
+  cancelPremove() { this.cg.cancelPremove(); }
 
   /** Freies Brett ohne Schachregeln (Kurs „Schach von null“): fen = Brettteil, dests = Map Feld -> Zielfelder für Weiß. */
   setFree({ fen, dests = new Map(), lastMove, shapes } = {}) {

@@ -1254,3 +1254,10 @@ kbd { font: 600 .72em/1 "Inter var", system-ui, sans-serif; padding: 4px 6px; bo
   /* große Karte als eigene Ebene, damit sie beim Scrollen nicht neu gemalt wird */
   .hero { transform: translateZ(0); }
 }
+
+/* Vorzüge (Premove) und Bewegungsmuster beim Rechtsklick-Zeichnen */
+cg-board square.current-premove { background-color: rgba(106, 169, 255, .45); }
+cg-board square.premove-dest { background: radial-gradient(rgba(106, 169, 255, .55) 19%, transparent 20%); }
+cg-board square.premove-dest:hover { background: rgba(106, 169, 255, .25); }
+cg-board square.oc.premove-dest { background: radial-gradient(transparent 0%, transparent 76%, rgba(106, 169, 255, .5) 77%); }
+cg-board square.pattern { background: radial-gradient(rgba(21, 120, 27, .55) 20%, rgba(21, 120, 27, .12) 22%); }

@@ -568,6 +568,7 @@ export function renderSettings(root) {
             h('button', { class: 'btn small ghost', onclick: () => { if (!store.settings().sound) toast('Töne sind ausgeschaltet'); if (k === 'win' || k === 'loss') sound.end(k); else sound[k](); } }, l))),
         row('Vibration', check('haptics'), 'Kurzes Feedback bei Zügen und Fehlern (Android)'),
         row('Automatisch zur Dame umwandeln', check('autoQueen', false)),
+        row('Vorzüge (Premove)', check('premove'), 'Während der Gegner überlegt, schon den nächsten Zug vormerken – er wird sofort ausgeführt, wenn du dran bist (falls dann noch erlaubt)'),
         row('Analysetiefe', select('analysisDepth', [[0, `Automatisch (${autoAnalysisDepth()})`], [12, 'Schnell (12)'], [15, 'Normal (15)'], [18, 'Tief (18)'], [21, 'Sehr tief (21)']], true), 'Für die genaue Partieanalyse im Hintergrund – die schnelle Übersicht kommt immer zuerst. „Automatisch“ rechnet auf starken Geräten tiefer.')),
       h('div', { class: 'section-title' }, 'Engine'),
       engineCard(),

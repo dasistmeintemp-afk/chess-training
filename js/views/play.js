@@ -251,7 +251,7 @@ export function renderGame(root) {
   const evalBar = new EvalBar();
   evalBar.setOrientation(userColor);
   const boardHost = h('div', { class: 'board-host' });
-  const board = new Board(boardHost, { orientation: userColor, onMove: onUserMove });
+  const board = new Board(boardHost, { orientation: userColor, onMove: onUserMove, premove: true });
   const clockTop = h('div', { class: 'clock' }); const clockBottom = h('div', { class: 'clock' });
   const moveList = new MoveList({ horizontal: true });
   const coachEl = h('div', { class: 'coach' });
@@ -350,7 +350,7 @@ export function renderGame(root) {
     shownGame.id = game.id; shownGame.n = game.moves.length;
     const c = chess();
     const last = game.moves.length ? [game.moves.at(-1).slice(0, 2), game.moves.at(-1).slice(2, 4)] : null;
-    board.set(c, { lastMove: last, interactive: game.result || thinking ? null : userColor, shapes: shapes || [...(candCollecting(c) ? cand.list.map((u) => arrow(u, 'blue')) : []), ...(hintState && hintState.fen === c.fen() && hintLevel > 0 && !candCollecting(c) ? hintState.shapes || [] : []), ...(showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? [arrow(threatInfo.uci, 'red')] : [])] });
+    board.set(c, { lastMove: last, interactive: game.result ? null : userColor, shapes: shapes || [...(candCollecting(c) ? cand.list.map((u) => arrow(u, 'blue')) : []), ...(hintState && hintState.fen === c.fen() && hintLevel > 0 && !candCollecting(c) ? hintState.shapes || [] : []), ...(showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? [arrow(threatInfo.uci, 'red')] : [])] });
     moveList.render(game.sans.map((s, i) => ({ san: s, cls: game.cls?.[i] })));
     renderCaptured(topBar.captured, c, botColor);
     renderCaptured(bottomBar.captured, c, userColor);
@@ -741,6 +741,7 @@ export function renderGame(root) {
 
   function takeback() {
     if (game.result) return;
+    board.cancelPremove();
     stopEngines();
     thinking = false;
     // bis zum letzten eigenen Zug zurück
