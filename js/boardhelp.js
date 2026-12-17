@@ -44,3 +44,36 @@ export function hangingSquares(chess, color) {
   }
   return out;
 }
+
+/** Eingetippten Zug finden: deutsche (Sf3, Lxb5, De8=D, 0-0) oder englische Kurzschrift (Nf3) oder
+ *  Feldangaben (e2e4). Liefert { move } (chess.js-Zug), { ambiguous: [...] } oder null. */
+export function findMove(chess, text) {
+  let t = String(text || '').trim().replace(/\s+/g, '');
+  if (!t) return null;
+  const legal = chess.moves({ verbose: true });
+  // Feldangaben e2e4 / e7e8q
+  const uci = t.toLowerCase().match(/^([a-h][1-8])-?([a-h][1-8])([qrbnd])?$/);
+  if (uci) {
+    const promo = uci[3] === 'd' ? 'q' : uci[3];
+    const m = legal.filter((x) => x.from === uci[1] && x.to === uci[2] && (!x.promotion || x.promotion === (promo || 'q')));
+    if (m.length) return { move: m[0] };
+  }
+  // Rochade
+  if (/^[0o]-?[0o]-?[0o]$/i.test(t)) { const m = legal.find((x) => x.flags.includes('q')); return m ? { move: m } : null; }
+  if (/^[0o]-?[0o]$/i.test(t)) { const m = legal.find((x) => x.flags.includes('k')); return m ? { move: m } : null; }
+  // deutsche Figurenbuchstaben → englische, Zusätze weg
+  const DE = { S: 'N', L: 'B', T: 'R', D: 'Q' };
+  t = t.replace(/^[SLTD]/, (c) => DE[c]).replace(/=?([SLTDQRBN])$/i, (_, c) => '=' + (DE[c.toUpperCase()] || c.toUpperCase()));
+  const norm = (san) => san.replace(/[+#x!?]/g, '');
+  const want = norm(t);
+  const exact = legal.filter((m) => norm(m.san) === want);
+  if (exact.length === 1) return { move: exact[0] };
+  // Bauernzug ohne Umwandlungsangabe (e8 → e8=Q)
+  const promo = legal.filter((m) => norm(m.san) === `${want}=Q`);
+  if (promo.length === 1) return { move: promo[0] };
+  // nur Zielfeld mit Figur (Sd2, wenn genau ein Springer dorthin kann)
+  const loose = legal.filter((m) => norm(m.san).replace(/^([NBRQK])[a-h1-8]?([a-h][1-8])/, '$1$2') === want);
+  if (loose.length === 1) return { move: loose[0] };
+  if (loose.length > 1) return { ambiguous: loose.map((m) => m.san) };
+  return null;
+}

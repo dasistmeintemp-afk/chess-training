@@ -157,6 +157,19 @@ function decorateTopbar() {
     h('a', { class: 'me-chip', href: me.token ? '#/konto' : '#/settings', 'data-tip': me.token ? `Angemeldet als ${me.name}` : 'Einstellungen' },
       h('span', { class: 'me-av' }, me.name ? me.name.slice(0, 1).toUpperCase() : icon('user', 16))));
   bar.append(actions);
+  // Brett-Seiten: Fokus-Modus (Z) – nur Brett, Uhren, Zugliste und Steuerung
+  if (root.querySelector('.game-layout')) {
+    actions.prepend(h('button', { class: 'icon-btn focus-toggle', type: 'button', 'data-key': 'z', 'aria-label': 'Fokus-Modus', 'data-tip': 'Fokus-Modus: alles außer dem Brett ausblenden', onclick: toggleFocus }, icon('eye', 20)));
+  }
+}
+
+/** Fokus-Modus an/aus; beim Seitenwechsel endet er von selbst. */
+function toggleFocus() {
+  const on = !document.body.classList.contains('focus-mode');
+  document.body.classList.toggle('focus-mode', on);
+  document.querySelector('.focus-exit')?.remove();
+  if (on) document.body.append(h('button', { class: 'focus-exit', type: 'button', 'data-key': 'z', 'data-tip': 'Fokus-Modus beenden', onclick: toggleFocus }, icon('eye', 16), 'Fokus', h('kbd', {}, 'Z')));
+  window.dispatchEvent(new Event('resize'));
 }
 
 /** Einstellungen am Computer: Inhaltsverzeichnis links, das beim Scrollen mitläuft. */
@@ -200,6 +213,7 @@ function render() {
     }
     window.scrollTo(0, 0);
     if (!document.startViewTransition) { void root.offsetWidth; root.classList.add('view-enter'); }
+    if (document.body.classList.contains('focus-mode')) toggleFocus();
     decorateTopbar();
     settingsToc();
     animateView(root);

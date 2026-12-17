@@ -6,7 +6,7 @@ import { openPalette } from './palette.js';
 
 const finePointer = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 const typing = (t) => t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
-const visible = (el) => el.offsetParent !== null && !el.closest('[hidden]') && !el.disabled;
+const visible = (el) => (el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0) && !el.closest('[hidden]') && !el.disabled;
 const labelOf = (el) => el.dataset.tip || el.getAttribute('aria-label') || el.textContent.trim();
 
 // ---------- Tooltips ----------
@@ -50,6 +50,10 @@ function openHelp() {
     seen.add(k); return true;
   }).map((el) => [el.dataset.key.split(' ')[0].toUpperCase(), labelOf(el)]);
   if (document.onkeydown) local.push(['← →', 'Züge vor und zurück']);
+  if (document.querySelector('cg-board')) {
+    if (document.onkeydown) local.push(['Mausrad', 'Über dem Brett: Züge vor und zurück']);
+    local.push(['Enter', 'Zug eintippen (z. B. Sf3, e4, 0-0) – wenn du am Zug bist']);
+  }
   if (document.querySelector('cg-board')) local.push(['Rechtsklick', 'Pfeil oder Kreis zeichnen – von einer Figur aus nur entlang ihrer Zugmöglichkeiten (Shift: rot, Alt: blau)']);
   const general = [[navigator.platform?.startsWith('Mac') ? '⌘ K' : 'Strg K', 'Schnellsuche: zu jeder Seite springen'], ['?', 'Diese Übersicht'], ['Esc', 'Dialog oder Menü schließen']];
   const rows = (list) => list.map(([k, l]) => h('div', { class: 'keys-row' }, h('span', {}, l), h('span', {}, ...k.split(' ').map((x) => h('kbd', {}, x)))));

@@ -732,7 +732,7 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
   .board-col {
     --x: 112px;
     flex: 0 0 auto; margin: 0; position: static; max-width: none;
-    width: clamp(360px, min(calc(100dvh - var(--x)), calc(100vw - var(--side-w) - 540px)), 880px);
+    width: calc(clamp(360px, min(calc(100dvh - var(--x)), calc(100vw - var(--side-w) - 540px)), 880px) * var(--board-scale, 1));
   }
   .board-col:has(> .controls) { --x: 184px; }
   .board-col:has(.playerbar) { --x: 196px; }
@@ -1271,3 +1271,32 @@ cg-board square.pattern { background: radial-gradient(rgba(21, 120, 27, .55) 20%
 cg-board square.hanging { background: radial-gradient(circle at 84% 16%, rgba(255, 92, 80, .95) 0 9%, transparent 10%), radial-gradient(rgba(255, 92, 80, .28), rgba(255, 92, 80, .12) 70%); box-shadow: inset 0 0 0 3px rgba(255, 92, 80, .7); }
 /* Zurückblättern in der Partie */
 .game-layout .browse-bar { margin: 6px 0 2px; }
+
+/* Zug eintippen (Enter) */
+.move-input { position: absolute; z-index: 12; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: min(340px, 90%); padding: 6px 8px 6px 6px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border2); box-shadow: 0 20px 40px -14px rgba(0, 0, 0, .7); animation: menuIn .25s var(--spring) both; }
+.move-input.ok { border-color: var(--accent); }
+.move-input.shake { animation: shake .35s; }
+.mi-input { flex: 1; min-width: 0; border: none; outline: none; background: var(--surface2); color: var(--text); font: 600 1.05em "Inter var", system-ui, sans-serif; padding: 9px 12px; border-radius: 11px; }
+.mi-status { font-size: .8em; color: var(--muted); white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.move-input.ok .mi-status { color: var(--accent); font-weight: 800; font-size: 1em; }
+
+/* Brettgröße ziehen (Computer) */
+.board-grip { display: none; }
+@media (min-width: 1024px) and (hover: hover) {
+  .board-grip { display: block; position: absolute; z-index: 9; right: -7px; bottom: -7px; width: 22px; height: 22px; border-radius: 7px; cursor: nwse-resize; opacity: 0; transition: opacity .2s;
+    background: linear-gradient(135deg, transparent 45%, var(--muted) 46% 52%, transparent 53% 62%, var(--muted) 63% 69%, transparent 70%); }
+  .board-wrap:hover .board-grip, body.resizing-board .board-grip { opacity: .9; }
+  body.resizing-board, body.resizing-board * { cursor: nwse-resize !important; user-select: none; }
+}
+.game-layout .board-col { transition: width .12s linear; }
+body.resizing-board .game-layout .board-col { transition: none; }
+
+/* Fokus-Modus (Z): nur Brett, Uhren, Zugliste, Steuerung */
+.focus-exit { display: none; }
+body.focus-mode .tabbar, body.focus-mode .topbar, body.focus-mode .coach, body.focus-mode .evalbar, body.focus-mode .opening-name, body.focus-mode .tip { display: none !important; }
+body.focus-mode { padding-left: 0 !important; --side-w: 0px; }
+body.focus-mode #app { padding-bottom: 16px; }
+body.focus-mode .game-layout { padding-top: 28px; }
+body.focus-mode .focus-exit { display: inline-flex; position: fixed; z-index: 60; top: 14px; right: 16px; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; border-radius: 99px; border: 1px solid var(--border2); background: var(--surface); color: var(--muted); font: 600 .85em "Inter var", system-ui, sans-serif; cursor: pointer; animation: fadeIn .3s ease both; }
+body.focus-mode .focus-exit:hover { color: var(--text); }
+@media (max-width: 899px) { body.focus-mode .game-layout.fit { height: calc(100dvh - 20px) !important; } }

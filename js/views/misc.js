@@ -557,6 +557,7 @@ export function renderSettings(root) {
         row('Figuren', select('pieceSet', [['cburnett', 'Klassisch'], ['merida', 'Merida'], ['chessnut', 'Chessnut (modern)'], ['spatial', 'Spatial (plastisch)']], false, () => { applyTheme(); drawPreview(); })),
         boardPreview,
         row('Animationen', select('animation', [[0, 'Aus'], [150, 'Schnell'], [250, 'Normal'], [400, 'Langsam']], true)),
+        row('Figurensymbole in Zuglisten', check('figurines', false), 'Zeigt ♘f3 statt Sf3 – leichter lesbar, auch für Kinder'),
         row('Koordinaten anzeigen', check('coords')),
         row('Legale Züge anzeigen', check('showLegal'))),
       h('div', { class: 'section-title' }, 'Spiel'),

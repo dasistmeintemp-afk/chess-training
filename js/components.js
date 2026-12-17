@@ -1,5 +1,5 @@
 // Wiederverwendbare UI-Bausteine: Kopfzeile, Bewertungsbalken, Zugliste, Graph, Spielerleiste.
-import { h, sanDe, CLS, clsBadge, icon } from './ui.js';
+import { h, sanDe, CLS, clsBadge, icon, moveText } from './ui.js';
 import { winPctWhite, formatScore } from './engine.js';
 
 export function header(title, { back = '#/', right = null } = {}) {
@@ -43,7 +43,7 @@ export class MoveList {
       frag.append(h('span', {
         class: 'mv' + (i === current ? ' current' : ''),
         onclick: this.onSelect ? () => this.onSelect(i) : null,
-      }, sanDe(m.san), showBadge ? clsBadge(m.cls) : null));
+      }, h('span', { class: 'mv-san' }, moveText(m.san)), showBadge ? clsBadge(m.cls) : null));
       if (color === 'b') no++;
       color = color === 'w' ? 'b' : 'w';
     });

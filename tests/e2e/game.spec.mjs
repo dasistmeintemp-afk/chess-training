@@ -112,3 +112,50 @@ test('Partie: zurückblättern, Coach-Zug als Pfeil, hängende Figuren', async (
   await page.getByRole('button', { name: 'Zur aktuellen Stellung' }).click();
   await expect(page.locator('.browse-bar')).toBeHidden();
 });
+
+test('Zug eintippen, Mausrad, Figurensymbole, Fokus-Modus, Brettgröße', async ({ page }, info) => {
+  test.skip(info.project.name === 'handy', 'Maus und Tastatur');
+  await page.addInitScript(() => localStorage.setItem('sct.settings', JSON.stringify({ figurines: true })));
+  await page.goto('/#/play');
+  await page.getByRole('button', { name: 'Partie starten' }).click();
+  await settle(page);
+  await page.mouse.move(700, 450);
+  // Enter → Zug eintippen (deutsche Kurzschrift)
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.move-input')).toBeVisible();
+  await page.keyboard.type('Sf3');
+  await expect(page.locator('.move-input')).toHaveClass(/ok/);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.movelist .mv').first()).toHaveText('♘f3'); // Figurensymbol statt „Sf3“
+  await expect(page.locator('.movelist .mv')).toHaveCount(2, { timeout: 30_000 });
+  // Mausrad über dem Brett: zurückblättern
+  const board = page.locator('.board-wrap').first();
+  const b = await board.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.wheel(0, -120);
+  await expect(page.locator('.browse-bar')).toBeVisible();
+  await page.mouse.wheel(0, 120);
+  await expect(page.locator('.browse-bar')).toBeHidden();
+  // Fokus-Modus mit Z
+  await page.keyboard.press('z');
+  await expect(page.locator('.tabbar')).toBeHidden();
+  await expect(page.locator('.coach')).toBeHidden();
+  await page.keyboard.press('z');
+  await expect(page.locator('.tabbar')).toBeVisible();
+  // Brettgröße: Ecke nach links oben ziehen → Brett kleiner, Doppelklick → zurück
+  await settle(page);
+  const before = (await board.boundingBox()).width;
+  await board.hover();
+  const grip = page.locator('.board-grip');
+  const g = await grip.boundingBox();
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(g.x - 150, g.y - 150, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const after = (await board.boundingBox()).width;
+  expect(after).toBeLessThan(before - 80);
+  await grip.dblclick();
+  await page.waitForTimeout(300);
+  expect(Math.abs((await board.boundingBox()).width - before)).toBeLessThan(4);
+});

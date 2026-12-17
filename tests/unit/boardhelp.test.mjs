@@ -34,3 +34,24 @@ test('Hängende Figuren: angegriffen und ungedeckt', () => {
   // Startstellung: nichts hängt
   assert.deepEqual(hangingSquares(new Chess(), 'w'), []);
 });
+
+test('Züge eintippen: deutsch, englisch, Felder, Rochade, Umwandlung, Mehrdeutigkeit', async () => {
+  const { findMove } = await import('../../js/boardhelp.js');
+  const c = new Chess();
+  assert.equal(findMove(c, 'Sf3').move.san, 'Nf3');
+  assert.equal(findMove(c, 'Nf3').move.san, 'Nf3');
+  assert.equal(findMove(c, 'e4').move.san, 'e4');
+  assert.equal(findMove(c, 'e2e4').move.san, 'e4');
+  assert.equal(findMove(c, 'Sf6'), null);
+  const castle = new Chess('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1');
+  assert.equal(findMove(castle, '0-0').move.san, 'O-O');
+  assert.equal(findMove(castle, 'O-O-O').move.san, 'O-O-O');
+  const promo = new Chess('8/4P1k1/8/8/8/8/8/4K3 w - - 0 1');
+  assert.equal(findMove(promo, 'e8D').move.promotion, 'q');
+  assert.equal(findMove(promo, 'e8=S').move.promotion, 'n');
+  assert.equal(findMove(promo, 'e8').move.promotion, 'q');
+  // zwei Springer können nach d2: „Sd2“ ist mehrdeutig, „Sbd2“ eindeutig
+  const two = new Chess('4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1');
+  assert.ok(findMove(two, 'Sd2').ambiguous);
+  assert.equal(findMove(two, 'Sbd2').move.from, 'b1');
+});

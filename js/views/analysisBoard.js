@@ -1,7 +1,7 @@
 // Freies Analysebrett: Variantenbaum, Live-Engine (3 Varianten), FEN/PGN-Import und -Export.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, icon, toast, modal, sanDe, playMoveSound, keyed } from '../ui.js';
+import { h, icon, toast, modal, sanDe, playMoveSound, keyed, moveText } from '../ui.js';
 import { header, EvalBar } from '../components.js';
 import { getEngine, formatScore } from '../engine.js';
 import { pvToSan, uciToSan, describeMove, sentence, uciToMove } from '../explain.js';
@@ -162,7 +162,7 @@ export function renderAnalysisBoard(root, fenParam) {
       if (t.type === 'open') { const v = h('div', { class: 'var' }); top.append(v); stack.push(v); continue; }
       if (t.type === 'close') { stack.pop(); continue; }
       if (t.num) top.append(h('span', { class: 'mno' }, t.num));
-      top.append(h('span', { class: 'mv' + (t.node === cur ? ' current' : ''), onclick: () => go(t.node) }, sanDe(t.node.san)));
+      top.append(h('span', { class: 'mv' + (t.node === cur ? ' current' : ''), onclick: () => go(t.node) }, moveText(t.node.san)));
     }
     const curEl = treeEl.querySelector('.current'); // nur die Liste scrollen, nicht die Seite
     if (curEl) { const top = curEl.offsetTop - treeEl.offsetTop; if (top < treeEl.scrollTop || top > treeEl.scrollTop + treeEl.clientHeight - 30) treeEl.scrollTop = top - 40; }

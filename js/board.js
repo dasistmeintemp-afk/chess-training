@@ -14,7 +14,7 @@ export function destsOf(chess) {
   return dests;
 }
 
-import { patternSquares, onBoard, keyOf, FILES } from './boardhelp.js';
+import { patternSquares, onBoard, keyOf, FILES, findMove } from './boardhelp.js';
 
 /** Rochade auch per „König auf den eigenen Turm ziehen“ erlauben (Zielfeld = Turmfeld). */
 function withRookCastling(chess, dests) {
@@ -83,6 +83,9 @@ export class Board {
     this.lLayer.setAttribute('viewBox', '0 0 8 8');
     this.wrap.append(this.lLayer);
     this._bindDrawing();
+    this._bindWheel();
+    this._bindTyping();
+    this._bindResize();
   }
 
   /** Rechtsklick: Kreis (Klick) oder Pfeil (Ziehen); von einer Figur aus rastet der Pfeil nur auf
@@ -148,6 +151,94 @@ export class Board {
     };
     this.el.addEventListener('pointerup', end);
     this.el.addEventListener('pointercancel', () => { cur = null; highlight([]); this._preview = null; this._renderShapes(); });
+  }
+
+  /** Mausrad über dem Brett blättert durch die Züge (wie ← →), wo die Ansicht das anbietet. */
+  _bindWheel() {
+    let acc = 0;
+    this.wrap.addEventListener('wheel', (e) => {
+      const nav = document.onkeydown;
+      if (!nav || e.ctrlKey) return; // ohne Zugnavigation scrollt die Seite ganz normal
+      e.preventDefault();
+      acc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (Math.abs(acc) < 40) return; // Touchpads liefern viele kleine Schritte: erst ab einer gewissen Strecke blättern
+      const key = acc > 0 ? 'ArrowRight' : 'ArrowLeft';
+      acc = 0;
+      nav.call(document, { key, target: document.body, preventDefault() {}, stopPropagation() {} });
+    }, { passive: false });
+  }
+
+  /** Enter öffnet ein Eingabefeld: Zug eintippen (Sf3, e4, 0-0, e2e4) und mit Enter ausführen. */
+  _bindTyping() {
+    const canMove = () => this.chess && this.cg.state.movable.color && this.cg.state.movable.dests?.size && this.wrap.isConnected && this.wrap.offsetParent !== null;
+    this._onKey = (e) => {
+      if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.closest?.('input, textarea, select, button, a, [contenteditable]') || document.querySelector('.modal-wrap, .pal-wrap, .xsel-menu') || !canMove()) return;
+      e.preventDefault();
+      this.openMoveInput();
+    };
+    document.addEventListener('keydown', this._onKey);
+  }
+
+  openMoveInput() {
+    if (this._moveBox) { this._moveBox.querySelector('input').focus(); return; }
+    const status = h('span', { class: 'mi-status' });
+    const input = h('input', { class: 'mi-input', placeholder: 'Zug eintippen – z. B. Sf3, e4, 0-0', 'aria-label': 'Zug eintippen', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+    const box = h('div', { class: 'move-input' }, input, status);
+    const close = () => { box.remove(); this._moveBox = null; };
+    const check = () => {
+      if (!this.chess) return null;
+      const r = findMove(this.chess, input.value);
+      const mine = r?.move && COLOR[r.move.color] === this.cg.state.movable.color && this.chess.turn() === r.move.color;
+      status.textContent = !input.value.trim() ? '' : r?.ambiguous ? `mehrdeutig: ${r.ambiguous.join(', ')}` : mine ? '✓' : '–';
+      box.classList.toggle('ok', !!mine);
+      return mine ? r.move : null;
+    };
+    input.addEventListener('input', check);
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation(); // keine Tastenkürzel, solange getippt wird
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const m = check();
+      if (!m) { box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake'); return; }
+      close();
+      this.cg.move(m.from, m.to);
+      if (this.opts.onMove) this.opts.onMove({ from: m.from, to: m.to, promotion: m.promotion });
+    });
+    input.addEventListener('blur', () => setTimeout(() => { if (this._moveBox === box && document.activeElement !== input) close(); }, 150));
+    this.wrap.append(box);
+    this._moveBox = box;
+    input.focus();
+  }
+
+  /** Computer: Brettgröße per Ziehen an der unteren rechten Ecke (Doppelklick = zurücksetzen). */
+  _bindResize() {
+    const grip = h('div', { class: 'board-grip', title: 'Ziehen: Brett größer/kleiner · Doppelklick: zurücksetzen' });
+    this.wrap.append(grip);
+    const root = document.documentElement;
+    const apply = (v) => { root.style.setProperty('--board-scale', String(v)); };
+    apply(store.settings().boardScale || 1);
+    grip.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const startW = this.wrap.getBoundingClientRect().width;
+      const start = parseFloat(getComputedStyle(root).getPropertyValue('--board-scale')) || 1;
+      const x0 = e.clientX; const y0 = e.clientY;
+      grip.setPointerCapture(e.pointerId);
+      document.body.classList.add('resizing-board');
+      const move = (ev) => {
+        const d = Math.max(ev.clientX - x0, ev.clientY - y0);
+        apply(Math.max(0.5, Math.min(1, start * (startW + d) / startW)).toFixed(3));
+      };
+      const up = () => {
+        grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up);
+        document.body.classList.remove('resizing-board');
+        store.saveSettings({ ...store.settings(), boardScale: parseFloat(getComputedStyle(root).getPropertyValue('--board-scale')) || 1 });
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up);
+    });
+    grip.addEventListener('dblclick', () => { apply(1); store.saveSettings({ ...store.settings(), boardScale: 1 }); });
   }
 
   /** Felder dauerhaft markieren: Map Feld → CSS-Klasse (z. B. 'hanging'). */
@@ -304,7 +395,7 @@ export class Board {
     });
   }
 
-  destroy() { this.resizeObs.disconnect(); this.cg.destroy(); this.wrap.remove(); }
+  destroy() { document.removeEventListener('keydown', this._onKey); this.resizeObs.disconnect(); this.cg.destroy(); this.wrap.remove(); }
 }
 
 /** Pfeil-Shape von einem UCI-Zug. */

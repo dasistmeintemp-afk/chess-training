@@ -108,6 +108,13 @@ export function sanDe(san) {
   if (!san) return '';
   return san.replace(/^[NBRQK]/, (c) => DE[c]).replace(/=([NBRQ])/, (_, c) => '=' + DE[c]);
 }
+/** Zug für Zuglisten: deutsche Buchstaben oder – in den Einstellungen wählbar – Figurensymbole (♘f3). */
+const FIG = { N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔' };
+export function moveText(san) {
+  if (!san) return '';
+  if (!store.settings().figurines) return sanDe(san);
+  return san.replace(/^[NBRQK]/, (c) => FIG[c]).replace(/=([NBRQ])/, (_, c) => '=' + FIG[c]);
+}
 export const PIECE_NAME = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' };
 export const PIECE_ACC = { p: 'den Bauern', n: 'den Springer', b: 'den Läufer', r: 'den Turm', q: 'die Dame', k: 'den König' };
 export const PIECE_VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
