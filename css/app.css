@@ -977,7 +977,7 @@ kbd { font: 600 .72em/1 "Inter var", system-ui, sans-serif; padding: 4px 6px; bo
     transition: width .38s var(--ease), box-shadow .38s var(--ease), background .3s;
   }
   :root[data-theme="light"] .tabbar { background: rgba(250, 249, 246, .9); }
-  body:not(.nav-pinned) .tabbar:hover { width: var(--side-open); transition-delay: .08s; box-shadow: 40px 0 80px -30px rgba(0, 0, 0, .65); }
+  body:not(.nav-pinned) .tabbar:hover { width: var(--side-open); transition-delay: .18s; box-shadow: 40px 0 80px -30px rgba(0, 0, 0, .65); }
   :root[data-theme="light"] body:not(.nav-pinned) .tabbar:hover { box-shadow: 40px 0 80px -30px rgba(30, 40, 20, .25); }
   body.nav-pinned .tabbar { width: var(--side-open); }
   body.no-tabs .tabbar, body.no-tabs .tabbar[class] { transform: none; }
@@ -999,7 +999,7 @@ kbd { font: 600 .72em/1 "Inter var", system-ui, sans-serif; padding: 4px 6px; bo
   /* Beschriftungen blenden beim Aufklappen nacheinander ein */
   .nav-text, .nav-kbd { opacity: 0; transform: translateX(-8px); transition: opacity .18s, transform .3s var(--ease); }
   .tabbar:hover .nav-text, .tabbar:hover .nav-kbd, body.nav-pinned .nav-text, body.nav-pinned .nav-kbd { opacity: 1; transform: none; }
-  .tabbar:hover .nav-text { transition-delay: .07s; }
+  .tabbar:hover .nav-text { transition-delay: .2s; }
   .nav-kbd { display: inline-block; margin-left: auto; }
   .tab .dot { position: absolute; top: 5px; left: 31px; right: auto; margin: 0; box-shadow: 0 0 0 2px var(--bg); transition: left .35s var(--ease); }
   .tabbar:hover .tab .dot, body.nav-pinned .tab .dot { left: calc(100% - 34px); top: 14px; }
@@ -1263,3 +1263,11 @@ cg-board square.oc.premove-dest { background: radial-gradient(transparent 0%, tr
 cg-board square.pattern { background: radial-gradient(rgba(21, 120, 27, .55) 20%, rgba(21, 120, 27, .12) 22%); }
 /* Springer-Pfeile als „L“ (js/board.js) – liegt wie die übrigen Pfeile über den Figuren */
 .board-wrap > svg.knight-arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; overflow: visible; }
+
+/* Züge im Coach-Text: Darüberfahren zeigt den Zug als Pfeil */
+.mv-ref { font-weight: 700; border-bottom: 2px dotted currentColor; cursor: pointer; border-radius: 4px; padding: 0 2px; margin: 0 -2px; transition: background .15s, color .15s; }
+.mv-ref:hover, .mv-ref.on { background: rgba(106, 169, 255, .2); color: var(--blue); border-bottom-style: solid; }
+/* Hängende eigene Figuren (angegriffen, nicht gedeckt) */
+cg-board square.hanging { background: radial-gradient(circle at 84% 16%, rgba(255, 92, 80, .95) 0 9%, transparent 10%), radial-gradient(rgba(255, 92, 80, .28), rgba(255, 92, 80, .12) 70%); box-shadow: inset 0 0 0 3px rgba(255, 92, 80, .7); }
+/* Zurückblättern in der Partie */
+.game-layout .browse-bar { margin: 6px 0 2px; }

@@ -79,6 +79,7 @@ const ASSETS = [
   'js/app.js',
   'js/analysis.js',
   'js/board.js',
+  'js/boardhelp.js',
   'js/bots.js',
   'js/components.js',
   'js/endgames.js',

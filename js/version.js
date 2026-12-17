@@ -7,6 +7,10 @@ export const CHANGELOG = [
     version: '2.25.0',
     date: '2026-12-17',
     items: [
+      'Partie gegen den Computer: Züge in der Zugliste anklicken (oder ← →) zeigt frühere Stellungen; „Zur aktuellen Stellung“ oder → bis zum Ende führt zurück',
+      'Rochade auch durch Ziehen des Königs auf den eigenen Turm (z. B. e1 auf h1)',
+      'Züge im Coach-Text (bester Zug, Alternativen, Buchzug, Drohung) erscheinen beim Darüberfahren oder Antippen als Pfeil auf dem Brett',
+      'Coach markiert eigene Figuren, die angegriffen und nicht gedeckt sind (roter Punkt) – abschaltbar über das Zahnrad im Coach',
       'Springer-Pfeile werden als „L“ gezeichnet (zwei Felder, dann eins zur Seite) – eigene Pfeile und die Hinweis-Pfeile des Coachs',
       'Rechtsklick-Pfeile folgen dem Bewegungsmuster der Figur: Beim Ziehen werden ihre möglichen Felder markiert und der Pfeil rastet nur dort ein (Springer im L, Läufer diagonal …). Klick ohne Ziehen zeichnet einen Kreis, Shift = rot, Alt = blau, Linksklick löscht alles',
       'Vorzüge (Premove) auch gegen den Computer: Während er überlegt, kannst du deinen nächsten Zug vormerken – er wird sofort gespielt, wenn du dran bist. Abschaltbar unter Einstellungen → Spiel',

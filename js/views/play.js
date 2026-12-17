@@ -1,6 +1,7 @@
 // Spiel gegen den Computer – mit optionalem Coach (Eröffnungswahl, Tipps, Erklärungen).
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
+import { hangingSquares } from '../boardhelp.js';
 import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, CLS, clsBadge, PIECE_ACC, COLOR_NAME, icon, avatar, userAvatar, haptic } from '../ui.js';
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
 import { BOTS, getBot, botMove, adaptiveBot, STYLES } from '../bots.js';
@@ -240,12 +241,22 @@ export function renderGame(root) {
   let botNote = null;
   let hintState = null; // { fen, ucis, html, shapes }
   let hintLevel = 0;
+  let viewPly = null; // Zurückblättern: gezeigter Halbzug (null = aktuelle Stellung)
+  let showHanging = store.settings().coachHanging !== false;
 
   const chess = () => {
     const c = new Chess(game.startFen);
     for (const u of game.moves) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
     return c;
   };
+  /** Stellung nach Halbzug n (−1 = Startstellung). */
+  const chessAt = (n) => {
+    const c = new Chess(game.startFen);
+    for (const u of game.moves.slice(0, n + 1)) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+    return c;
+  };
+  /** Zug im Coach-Text, der beim Darüberfahren als Pfeil aufs Brett kommt. */
+  const ref = (uci, label) => `<span class="mv-ref" data-uci="${uci}">${label}</span>`;
 
   // ---- Layout ----
   const evalBar = new EvalBar();
@@ -253,7 +264,7 @@ export function renderGame(root) {
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, { orientation: userColor, onMove: onUserMove, premove: true });
   const clockTop = h('div', { class: 'clock' }); const clockBottom = h('div', { class: 'clock' });
-  const moveList = new MoveList({ horizontal: true });
+  const moveList = new MoveList({ horizontal: true, onSelect: (i) => browse(i) });
   const coachEl = h('div', { class: 'coach' });
   const statusEl = h('div', { class: 'status' });
   const openingEl = h('div', { class: 'opening-name' });
@@ -269,11 +280,13 @@ export function renderGame(root) {
   const bottomBar = playerBar(userAvatar(true), 'Du', COLOR_NAME[userColor], game.time ? clockBottom : null);
 
   const moveStrip = h('div', { class: 'move-strip' }, moveList.el);
+  const browseEl = h('div', { class: 'browse-bar', hidden: true });
   const movesCard = h('div', { class: 'card moves-card' });
   const boardCol = h('div', { class: 'board-col' },
     moveStrip,
     topBar,
     h('div', { class: 'board-row' }, game.help ? evalBar.el : null, boardHost),
+    browseEl,
     bottomBar,
     controls);
   const sideCol = h('div', { class: 'side-col' }, game.help ? coachEl : h('div', { class: 'card' }, openingEl, statusEl), movesCard);
@@ -292,6 +305,23 @@ export function renderGame(root) {
   };
   arrange();
   wide.onchange = () => { arrange(); if (!destroyed) redraw(); };
+
+  // ← → blättern durch die Partie (Ende = aktuelle Stellung)
+  document.onkeydown = (e) => {
+    if (e.target.closest?.('input, textarea, select') || document.querySelector('.modal-wrap')) return;
+    const cur = viewPly ?? game.moves.length - 1;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); browse(cur - 1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); browse(cur + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); browse(-1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); browse(Infinity); }
+  };
+  // Züge im Coach-Text: Darüberfahren (oder Antippen) zeigt den Zug als Pfeil
+  let refBase = null;
+  const showRef = (el) => { if (refBase === null) refBase = (board._shapes || []).slice(); board.setShapes([...refBase.filter((x) => x.brush !== 'blue' || !x.ref), { ...arrow(el.dataset.uci, 'blue'), ref: true }]); el.classList.add('on'); };
+  const hideRef = () => { if (refBase !== null) { board.setShapes(refBase); refBase = null; } coachEl.querySelectorAll('.mv-ref.on').forEach((x) => x.classList.remove('on')); };
+  coachEl.addEventListener('pointerover', (e) => { const el = e.target.closest('.mv-ref'); if (el && e.pointerType === 'mouse') showRef(el); });
+  coachEl.addEventListener('pointerout', (e) => { if (e.target.closest('.mv-ref') && !e.relatedTarget?.closest?.('.mv-ref')) hideRef(); });
+  coachEl.addEventListener('click', (e) => { const el = e.target.closest('.mv-ref'); if (!el) return; if (el.classList.contains('on')) hideRef(); else { hideRef(); showRef(el); } });
 
   function updateClocks() {
     if (!game.time) return;
@@ -346,12 +376,36 @@ export function renderGame(root) {
     return { uci: m.from + m.to + (m.promotion || ''), san: m.san, expl };
   }
 
+  function browse(n) {
+    const last = game.moves.length - 1;
+    viewPly = n >= last ? null : Math.max(-1, n);
+    redraw();
+  }
+
   function redraw(shapes) {
     shownGame.id = game.id; shownGame.n = game.moves.length;
+    if (viewPly !== null && viewPly >= game.moves.length - 1) viewPly = null;
+    if (viewPly !== null) {
+      // Zurückgeblättert: nur ansehen, nicht ziehen
+      const vc = chessAt(viewPly);
+      const mv = viewPly >= 0 ? game.moves[viewPly] : null;
+      board.set(vc, { lastMove: mv ? [mv.slice(0, 2), mv.slice(2, 4)] : null, interactive: null });
+      board.setMarks();
+      moveList.render(game.sans.map((s, i) => ({ san: s, cls: game.cls?.[i] })), viewPly);
+      browseEl.hidden = false;
+      browseEl.replaceChildren(h('span', {}, viewPly < 0 ? 'Startstellung' : `Du siehst Zug ${Math.floor(viewPly / 2) + 1}${viewPly % 2 ? '…' : '.'} ${sanDe(game.sans[viewPly])}`),
+        h('button', { class: 'btn small', 'aria-label': 'Zug zurück', onclick: () => browse(viewPly - 1) }, icon('back', 16)),
+        h('button', { class: 'btn small', 'aria-label': 'Zug vor', onclick: () => browse(viewPly + 1) }, icon('next', 16)),
+        h('button', { class: 'btn small primary', onclick: () => browse(Infinity) }, 'Zur aktuellen Stellung'));
+      return;
+    }
+    browseEl.hidden = true;
     const c = chess();
     const last = game.moves.length ? [game.moves.at(-1).slice(0, 2), game.moves.at(-1).slice(2, 4)] : null;
     board.set(c, { lastMove: last, interactive: game.result ? null : userColor, shapes: shapes || [...(candCollecting(c) ? cand.list.map((u) => arrow(u, 'blue')) : []), ...(hintState && hintState.fen === c.fen() && hintLevel > 0 && !candCollecting(c) ? hintState.shapes || [] : []), ...(showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? [arrow(threatInfo.uci, 'red')] : [])] });
     moveList.render(game.sans.map((s, i) => ({ san: s, cls: game.cls?.[i] })));
+    // hängende eigene Figuren markieren (nur mit Coach)
+    board.setMarks(new Map(game.help && showHanging && !game.result ? hangingSquares(c, userColor).map((sq) => [sq, 'hanging']) : []));
     renderCaptured(topBar.captured, c, botColor);
     renderCaptured(bottomBar.captured, c, userColor);
     topBar.classList.toggle('thinking', thinking);
@@ -394,6 +448,7 @@ export function renderGame(root) {
     const toggles = h('div', { class: 'coach-toggles' + (coachSettings ? '' : ' hidden') },
       h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: autoHint, onchange: (e) => { autoHint = e.target.checked; hintLevel = autoHint ? 2 : 0; redraw(); if (autoHint) showHint(false); } }), ' Tipps'),
       h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: showThreat, onchange: (e) => { showThreat = e.target.checked; store.saveSettings({ ...store.settings(), coachThreats: showThreat }); if (showThreat) detectThreat(); else redraw(); } }), ' Drohungen'),
+      h('label', { class: 'small', title: 'Eigene Figuren markieren, die angegriffen und nicht gedeckt sind' }, h('input', { type: 'checkbox', checked: showHanging, onchange: (e) => { showHanging = e.target.checked; store.saveSettings({ ...store.settings(), coachHanging: showHanging }); redraw(); } }), ' Hängende Figuren'),
       h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: candMode, onchange: (e) => { candMode = e.target.checked; store.saveSettings({ ...store.settings(), coachCandidates: candMode }); cand = { fen: null, list: [], done: false, html: '' }; redraw(); } }), ' Kandidaten'));
     const head = h('div', { class: 'coach-head' }, h('div', { class: 'title' }, icon('cap', 18), openingEl.childNodes.length ? openingEl : 'Coach'), statusEl,
       h('button', { class: 'icon-btn coach-gear' + (coachSettings ? ' on' : ''), title: 'Coach-Einstellungen', onclick: () => { coachSettings = !coachSettings; redraw(); } }, icon('settings', 18)));
@@ -526,7 +581,7 @@ export function renderGame(root) {
     if (gain >= 15) {
       const reasons = describeMove(nfen, nul.best);
       const mate = nul.score.mate !== undefined && ((opp === 'w' && nul.score.mate > 0) || (opp === 'b' && nul.score.mate < 0));
-      threatInfo = { fen, uci: nul.best, html: `⚠️ <b>Drohung:</b> ${bot.name} will <b>${sanDe(uciToSan(nfen, nul.best))}</b> spielen${mate ? ' – mit Matt!' : reasons.length ? ' – ' + sentence(reasons, 2).replace(/^./, (x) => x.toLowerCase()) : '.'}` };
+      threatInfo = { fen, uci: nul.best, html: `⚠️ <b>Drohung:</b> ${bot.name} will <b>${ref(nul.best, sanDe(uciToSan(nfen, nul.best)))}</b> spielen${mate ? ' – mit Matt!' : reasons.length ? ' – ' + sentence(reasons, 2).replace(/^./, (x) => x.toLowerCase()) : '.'}` };
     } else threatInfo = { fen, uci: null, html: '✓ Keine akute Drohung – du kannst deinen eigenen Plan verfolgen.' };
     redraw();
   }
@@ -541,7 +596,7 @@ export function renderGame(root) {
       hintState = {
         fen,
         html1: `Buchzug der Eröffnung: Ziehe mit ${PIECE_ACC[c.get(bm.uci.slice(0, 2)).type]} von ${bm.uci.slice(0, 2)}.`,
-        html: `<div class="msg-head">📖 Buchzug: ${sanDe(bm.san)}</div>${bm.expl}`,
+        html: `<div class="msg-head">📖 Buchzug: ${ref(bm.uci, sanDe(bm.san))}</div>${bm.expl}`,
         shapes: [arrow(bm.uci, 'blue')],
       };
       if (!game.help) toast(`Buchzug: ${sanDe(bm.san)}`);
@@ -557,12 +612,12 @@ export function renderGame(root) {
     if (!best) return;
     const san = sanDe(uciToSan(fen, best.pv[0]));
     const reasons = describeMove(fen, best.pv[0]);
-    const alt = e.lines.slice(1).filter((l) => Math.abs(winDiff(l.score, best.score)) < 8).map((l) => sanDe(uciToSan(fen, l.pv[0])));
+    const alt = e.lines.slice(1).filter((l) => Math.abs(winDiff(l.score, best.score)) < 8).map((l) => ref(l.pv[0], sanDe(uciToSan(fen, l.pv[0]))));
     const piece = c.get(best.pv[0].slice(0, 2));
     hintState = {
       fen,
       html1: `Tipp: Schau dir ${PIECE_ACC[piece.type]} auf ${best.pv[0].slice(0, 2)} an.${threatText(c)}`,
-      html: `<div class="msg-head">★ Bester Zug: ${san} <span class="muted small">${formatScore(best.score)}</span></div>${reasons.length ? 'Warum? ' + sentence(reasons) : 'Verbessert die Stellung laut Engine am meisten.'}`
+      html: `<div class="msg-head">★ Bester Zug: ${ref(best.pv[0], san)} <span class="muted small">${formatScore(best.score)}</span></div>${reasons.length ? 'Warum? ' + sentence(reasons) : 'Verbessert die Stellung laut Engine am meisten.'}`
         + `<br><span class="muted">Plan: ${pvToSan(fen, best.pv, 6)}</span>`
         + (alt.length ? `<br><span class="muted">Ebenfalls gut: ${alt.join(', ')}</span>` : '')
         + threatText(c),
@@ -742,6 +797,7 @@ export function renderGame(root) {
   function takeback() {
     if (game.result) return;
     board.cancelPremove();
+    viewPly = null;
     stopEngines();
     thinking = false;
     // bis zum letzten eigenen Zug zurück

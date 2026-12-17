@@ -79,3 +79,36 @@ test('Rechtsklick-Pfeile folgen dem Bewegungsmuster der Figur; Vorzug gegen den 
   const n = await page.locator('.movelist .mv').count();
   expect(n).toBeGreaterThanOrEqual(3);
 });
+
+test('Rochade durch Ziehen des Königs auf den Turm (Analysebrett)', async ({ page }) => {
+  await page.goto('/#/analysis');
+  await settle(page);
+  for (const u of ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6']) { await playMove(page, u); await page.waitForTimeout(150); }
+  await playMove(page, 'e1h1'); // König auf den eigenen Turm
+  await expect(page.locator('.side-col')).toContainText('O-O');
+  await expect(page.locator('cg-board piece.king.white')).toHaveCount(1);
+});
+
+test('Partie: zurückblättern, Coach-Zug als Pfeil, hängende Figuren', async ({ page }) => {
+  await page.goto('/#/play');
+  await page.getByRole('button', { name: 'Partie starten' }).click();
+  await settle(page);
+  // Coach-Tipp „Bester Zug …“: Darüberfahren zeigt einen blauen Pfeil
+  const ref = page.locator('.coach .mv-ref').first();
+  await expect(ref).toBeVisible({ timeout: 30_000 });
+  await ref.hover();
+  await expect(ref).toHaveClass(/on/);
+  await expect(page.locator('.cg-wrap svg.cg-shapes [marker-end*="arrowhead-b"], svg.knight-arrows [marker-end*="lh-blue"]').first()).toBeAttached();
+  await page.mouse.move(5, 5);
+  // Zug spielen, Antwort abwarten, dann zurückblättern
+  await playMove(page, 'e2e4');
+  await expect(page.locator('.movelist .mv')).toHaveCount(2, { timeout: 30_000 });
+  await page.locator('.movelist .mv').first().click();
+  await expect(page.locator('.browse-bar')).toContainText('Du siehst Zug 1. e4');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.browse-bar')).toBeHidden();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.browse-bar')).toBeVisible();
+  await page.getByRole('button', { name: 'Zur aktuellen Stellung' }).click();
+  await expect(page.locator('.browse-bar')).toBeHidden();
+});

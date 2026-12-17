@@ -33,6 +33,11 @@ export async function tapSquare(page, sq) {
     throw new Error(`Kein Brett auf der Seite: ${JSON.stringify(where)}`);
   });
   await board.scrollIntoViewIfNeeded();
+  // Computer: Steht die Maus noch auf der Seitenleiste, ist sie ausgeklappt und verdeckt die a-Linie →
+  // Maus aufs Brett und warten, bis die Leiste wieder schmal ist
+  const bb = await board.boundingBox();
+  await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+  await page.waitForFunction(() => innerWidth < 1024 || (document.querySelector('.tabbar')?.getBoundingClientRect().width ?? 0) < 120 || document.body.classList.contains('nav-pinned'), null, { timeout: 5000 }).catch(() => {});
   // nicht unter der festen Kopfzeile tippen
   const head = await page.locator('.topbar').first().boundingBox().catch(() => null);
   const top = (await board.boundingBox()).y;
@@ -49,6 +54,11 @@ export async function playMove(page, uci) {
   await tapSquare(page, uci.slice(0, 2));
   await page.waitForTimeout(120);
   await tapSquare(page, uci.slice(2, 4));
+  // Umwandlung: Figur im Auswahlfenster wählen (Reihenfolge Dame, Turm, Läufer, Springer)
+  if (uci[4]) {
+    const promo = page.locator('.promo-btn');
+    if (await promo.first().isVisible({ timeout: 1500 }).catch(() => false)) await promo.nth('qrbn'.indexOf(uci[4])).click();
+  }
 }
 
 /** Aktuelles Puzzle (Nummer steht unter der Aufgabe). */

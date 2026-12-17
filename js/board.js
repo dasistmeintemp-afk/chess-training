@@ -14,37 +14,17 @@ export function destsOf(chess) {
   return dests;
 }
 
-const FILES = 'abcdefgh';
-const onBoard = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8;
-const keyOf = (f, r) => FILES[f] + (r + 1);
+import { patternSquares, onBoard, keyOf, FILES } from './boardhelp.js';
 
-/** Bewegungsmuster einer Figur (rein geometrisch, ohne Rücksicht auf andere Figuren). */
-export function patternSquares(key, piece) {
-  const f0 = FILES.indexOf(key[0]); const r0 = +key[1] - 1;
-  const out = new Set();
-  const ray = (df, dr, max = 7) => { for (let i = 1; i <= max; i++) { const f = f0 + df * i; const r = r0 + dr * i; if (!onBoard(f, r)) break; out.add(keyOf(f, r)); } };
-  const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]]; const ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  switch (piece?.type) {
-    case 'n': for (const [df, dr] of [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]) if (onBoard(f0 + df, r0 + dr)) out.add(keyOf(f0 + df, r0 + dr)); break;
-    case 'b': DIAG.forEach(([a, b]) => ray(a, b)); break;
-    case 'r': ORTHO.forEach(([a, b]) => ray(a, b)); break;
-    case 'q': [...DIAG, ...ORTHO].forEach(([a, b]) => ray(a, b)); break;
-    case 'k':
-      [...DIAG, ...ORTHO].forEach(([a, b]) => ray(a, b, 1));
-      if (f0 === 4 && r0 === (piece.color === 'w' ? 0 : 7)) { out.add(keyOf(2, r0)); out.add(keyOf(6, r0)); } // Rochade
-      break;
-    case 'p': {
-      const d = piece.color === 'w' ? 1 : -1;
-      if (onBoard(f0, r0 + d)) out.add(keyOf(f0, r0 + d));
-      if (r0 === (piece.color === 'w' ? 1 : 6)) out.add(keyOf(f0, r0 + 2 * d));
-      for (const df of [-1, 1]) if (onBoard(f0 + df, r0 + d)) out.add(keyOf(f0 + df, r0 + d)); // Schlagen
-      break;
-    }
-    default: // leeres Feld: Linien und Springerzüge wie bisher
-      [...DIAG, ...ORTHO].forEach(([a, b]) => ray(a, b));
-      for (const [df, dr] of [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]) if (onBoard(f0 + df, r0 + dr)) out.add(keyOf(f0 + df, r0 + dr));
+/** Rochade auch per „König auf den eigenen Turm ziehen“ erlauben (Zielfeld = Turmfeld). */
+function withRookCastling(chess, dests) {
+  for (const m of chess.moves({ verbose: true })) {
+    if (m.piece !== 'k' || !/[kq]/.test(m.flags)) continue;
+    const rookSq = (m.flags.includes('k') ? 'h' : 'a') + m.from[1];
+    const r = chess.get(rookSq);
+    if (r && r.type === 'r' && r.color === m.color) dests.get(m.from).push(rookSq);
   }
-  return out;
+  return dests;
 }
 
 /** Figur auf einem Feld aus der chessground-Stellung lesen. */
@@ -134,7 +114,7 @@ export class Board {
     };
     const shapeOf = () => (cur.dest && cur.dest !== cur.orig ? { orig: cur.orig, dest: cur.dest, brush: cur.brush } : { orig: cur.orig, brush: cur.brush });
     const show = () => { this._preview = shapeOf(); this._renderShapes(); };
-    const highlight = (keys) => this.cg.set({ highlight: { custom: new Map([...keys].map((k) => [k, 'pattern'])) } });
+    const highlight = (keys) => { this._pattern = new Map([...keys].map((k) => [k, 'pattern'])); this._applyMarks(); };
     this.el.addEventListener('pointerdown', (e) => {
       if (e.button === 0 && !e.shiftKey && this.userShapes.length) { this.clearUserShapes(); return; }
       if (e.button !== 2) return;
@@ -168,6 +148,15 @@ export class Board {
     };
     this.el.addEventListener('pointerup', end);
     this.el.addEventListener('pointercancel', () => { cur = null; highlight([]); this._preview = null; this._renderShapes(); });
+  }
+
+  /** Felder dauerhaft markieren: Map Feld → CSS-Klasse (z. B. 'hanging'). */
+  setMarks(marks = new Map()) { this._marks = marks; this._applyMarks(); }
+
+  _applyMarks() {
+    const custom = new Map(this._marks || []);
+    for (const [k, v] of this._pattern || []) custom.set(k, custom.has(k) ? `${custom.get(k)} ${v}` : v);
+    this.cg.set({ highlight: { custom } });
   }
 
   clearUserShapes() { this.userShapes = []; this._renderShapes(); }
@@ -233,7 +222,7 @@ export class Board {
       ...(this.opts.premove ? { premovable: { enabled: premove } } : {}),
       movable: {
         color: interactive && (interactive === turn || premove) ? COLOR[interactive] : undefined,
-        dests: interactive && interactive === turn ? destsOf(chess) : new Map(),
+        dests: interactive && interactive === turn ? withRookCastling(chess, destsOf(chess)) : new Map(),
       },
     });
     if (!lastMove) this.cg.set({ lastMove: undefined });
@@ -290,6 +279,9 @@ export class Board {
   async _after(orig, dest) {
     if (!this.chess) { if (this.opts.onMove) this.opts.onMove({ from: orig, to: dest }); return; }
     const piece = this.chess.get(orig);
+    // König auf den eigenen Turm gezogen = Rochade (e1→h1 wird e1→g1)
+    const target = this.chess.get(dest);
+    if (piece?.type === 'k' && target?.type === 'r' && target.color === piece.color) dest = (dest[0] === 'h' ? 'g' : 'c') + dest[1];
     let promotion;
     if (piece && piece.type === 'p' && (dest[1] === '8' || dest[1] === '1')) {
       promotion = store.settings().autoQueen ? 'q' : await this.pickPromotion(piece.color);
