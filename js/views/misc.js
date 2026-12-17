@@ -12,6 +12,8 @@ import { achievementStatus, newAchievements } from '../achievements.js';
 import { revealAchievements } from '../celebrate.js';
 import { fetchLichess, fetchChessCom, saveImported, SITE_NAME } from '../gameimport.js';
 import { pullAnalyses } from '../serveranalysis.js';
+import { pushSupport, pushState, enablePush, disablePush } from '../notify.js';
+import { pushApi } from '../sync.js';
 import { APP_VERSION } from '../version.js';
 import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
 import { getEngine, canMultiThread, autoAnalysisDepth } from '../engine.js';
@@ -273,6 +275,29 @@ export function renderTraining(root) {
 const GAME_KIND = (g) => (g.local ? 'local' : g.external ? 'extern' : g.imported ? 'import' : g.online || String(g.botId || '').startsWith('online:') ? 'online' : 'bot');
 const GAME_FILTERS = [['all', 'Alle'], ['bot', 'Computer'], ['online', 'Online'], ['local', 'Zu zweit'], ['extern', 'Lichess & chess.com'], ['import', 'Importiert']];
 
+/** Einstellungen: Benachrichtigungen (Web Push vom eigenen Server). */
+function notifyCard() {
+  const status = h('div', { class: 'muted small' });
+  const toggle = h('input', { type: 'checkbox' });
+  const testBtn = h('button', { class: 'btn small', hidden: true, onclick: async () => { try { const r = await pushApi.test(); toast(r.sent ? 'Test gesendet – gleich sollte eine Meldung kommen (bei geschlossener oder verdeckter App)' : 'Kein Gerät erreicht – bitte aus- und wieder einschalten.', 4500); } catch (e) { toast(e.message); } } }, 'Test senden');
+  const draw = async () => {
+    const sup = pushSupport();
+    const st = await pushState().catch(() => 'off');
+    toggle.checked = st === 'on'; toggle.disabled = !sup.ok || st === 'denied';
+    testBtn.hidden = st !== 'on';
+    status.textContent = !sup.ok ? sup.why : st === 'denied' ? 'Im Browser blockiert – in den Website-Einstellungen erlauben.' : st === 'on' ? 'An: Herausforderungen, „Du bist am Zug“ (wenn du nicht gerade in der App bist), neue Turnierpartien und Aufgaben.' : 'Aus.';
+  };
+  toggle.addEventListener('change', async () => {
+    toggle.disabled = true;
+    try { if (toggle.checked) await enablePush(); else await disablePush(); } catch (e) { toast(e.message, 5000); }
+    draw();
+  });
+  draw();
+  return h('section', { class: 'card' },
+    h('label', { class: 'switch-row' }, h('div', {}, h('b', {}, 'Benachrichtigungen'), status), toggle),
+    h('div', { class: 'row-btns' }, testBtn));
+}
+
 /** Karte „Eigene Partien holen“: Lichess- oder chess.com-Name eingeben, letzte Partien importieren. */
 function importCard(onDone) {
   const st = store.settings();
@@ -346,7 +371,7 @@ export function renderGames(root) {
 
 let chartSeq = 0;
 /** Liniendiagramm: weiche Kurve mit Farbverlauf, zeichnet sich beim Öffnen, Werte beim Darüberfahren. */
-function lineChart(points, { min, max, fmt = (v) => v, label }) {
+export function lineChart(points, { min, max, fmt = (v) => v, label }) {
   if (points.length < 2) return h('p', { class: 'muted small' }, 'Noch zu wenige Daten für ein Diagramm.');
   const W = 600; const H = 180; const P = 34;
   const lo = min ?? Math.min(...points.map((p) => p.v)) - 20; const hi = max ?? Math.max(...points.map((p) => p.v)) + 20;
@@ -610,6 +635,7 @@ export function renderSettings(root) {
       engineCard(),
       h('div', { class: 'section-title' }, 'Synchronisierung'),
       syncCard(),
+      notifyCard(),
       h('section', { class: 'card' },
         row('Fortschritt mit Gruppen-Admins teilen', check('shareProgress'), 'Gruppen-Admins (z. B. Eltern) sehen in der Eltern-Ansicht deine Aktivität der letzten 14 Tage, Fehler-Training, Genauigkeit und häufigste Fehler. Ausgeschaltet sehen sie nur die Zahlen aus der Rangliste.')),
       h('div', { class: 'section-title' }, 'Daten'),

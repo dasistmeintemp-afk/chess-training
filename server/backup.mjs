@@ -9,7 +9,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 
 const NAME_RE = /^schachtrainer-\d{4}-\d{2}-\d{2}-\d{6}(-[a-z-]+)?\.json\.gz$/;
 // nur diese Dateien gehören zum Backup (und dürfen beim Wiederherstellen geschrieben werden)
-const FILE_RE = /^(accounts\.json|settings\.json|tournaments\.json|tasks\.json|users\/[0-9a-f]{16}\.json|online\/[0-9a-f]{16}\.json)$/;
+const FILE_RE = /^(accounts\.json|settings\.json|tournaments\.json|tasks\.json|vapid\.json|push\.json|users\/[0-9a-f]{16}\.json|online\/[0-9a-f]{16}\.json)$/;
 
 export function createBackups({ dataDir }) {
   const KEEP = Math.max(0, Math.min(365, Number.parseInt(process.env.BACKUP_KEEP ?? '14', 10) || 0));
@@ -19,7 +19,7 @@ export function createBackups({ dataDir }) {
   function collect() {
     const files = {};
     const add = (rel) => { if (FILE_RE.test(rel)) { try { files[rel] = readFileSync(join(dataDir, rel), 'utf8'); } catch { /* fehlt */ } } };
-    for (const f of ['accounts.json', 'settings.json', 'tournaments.json', 'tasks.json']) add(f);
+    for (const f of ['accounts.json', 'settings.json', 'tournaments.json', 'tasks.json', 'vapid.json', 'push.json']) add(f);
     for (const sub of ['users', 'online']) { try { for (const f of readdirSync(join(dataDir, sub))) add(`${sub}/${f}`); } catch { /* fehlt */ } }
     return files;
   }

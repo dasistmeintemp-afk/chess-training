@@ -154,6 +154,10 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
   `BACKUP_KEEP` (Standard 14, `0` = aus). In der Verwaltung: jetzt sichern, herunterladen, wiederherstellen (der aktuelle
   Stand wird vorher gesichert; danach startet der Server neu – Docker startet ihn wieder). Backups enthalten die
   Passwort-Hashes – heruntergeladene Kopien also sicher aufbewahren.
+- **Benachrichtigungen (Web Push):** Der Server schickt Meldungen bei Herausforderungen, „Du bist am Zug“, neuen
+  Turnierpartien und Aufgaben – verschlüsselt über den Push-Dienst des Browsers (eigene Schlüssel in `DATA_DIR/vapid.json`).
+  Braucht https (z. B. über Cloudflare). `PUSH_SUBJECT` = Kontakt für die Push-Dienste (z. B. `mailto:du@beispiel.de`).
+  Funktioniert im Browser und als installierte Web-App (iPhone ab iOS 16.4 nur vom Home-Bildschirm), noch nicht in der Android-App.
 - **Verwaltung → Server:** Konten (online/heute/Woche), Partien, Turniere, Engine-Auslastung, Speicherplatz, Systemlast.
 - `TRUST_PROXY=auto` (Standard): Die Client-Adresse aus `CF-Connecting-IP`/`X-Forwarded-For` gilt nur, wenn die
   Anfrage von einem Proxy im eigenen Netz kommt (z. B. cloudflared) – so lässt sich die Sperre gegen das

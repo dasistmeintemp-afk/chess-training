@@ -5,7 +5,7 @@ const sfx = Math.random().toString(36).slice(2, 6);
 async function signedIn(browser, baseURL, request, name, invite, existing = false) {
   let res = await request.post('/api/register', { data: { name, password: 'geheim1234', invite } });
   if (res.status() === 409 && existing) res = await request.post('/api/login', { data: { name, password: 'geheim1234' } });
-  expect(res.ok()).toBeTruthy();
+  expect(res.ok(), `${name}: ${res.status()} ${await res.text()}`).toBeTruthy();
   const { token } = await res.json();
   const page = await (await browser.newContext()).newPage();
   page.errors = [];

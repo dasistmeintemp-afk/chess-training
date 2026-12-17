@@ -24,6 +24,7 @@ import { renderOnline, renderOnlineGame } from './views/online.js';
 import { renderLocalSetup, renderLocalGame } from './views/local.js';
 import { renderTasks, renderTask, openTaskCount, refreshTasks } from './views/tasks.js';
 import { renderGroupProgress } from './views/progress.js';
+import { renderOnlineStats, renderDuel } from './views/onlinestats.js';
 import { renderCounters, renderCounter } from './views/counters.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
@@ -33,6 +34,7 @@ import { openPalette, initPalette } from './palette.js';
 import { initSelects } from './select.js';
 import { initShortcuts } from './shortcuts.js';
 import { initCelebrations } from './celebrate.js';
+import { refreshPush } from './notify.js';
 import { initStorage, store } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
 import { setupSync, onSyncChange, syncState } from './sync.js';
@@ -52,6 +54,8 @@ const routes = [
   [/^aufgabe\/([0-9a-f]{16})$/, renderTask, 'friends', false],
   [/^fortschritt\/([0-9a-f]{12})$/, renderGroupProgress, 'friends', true],
   [/^online$/, renderOnline, 'play', true],
+  [/^online\/statistik$/, renderOnlineStats, 'play', true],
+  [/^duell\/([0-9a-f]{16})$/, renderDuel, 'play', true],
   [/^online\/([0-9a-f]{16})$/, renderOnlineGame, 'play', false],
   [/^review\/(.+)$/, renderReview, 'train', false],
   [/^puzzles(?:\/(\w+))?$/, (r, t) => renderPuzzles(r, 'rated', t || 'all'), 'puzzles', true],
@@ -299,6 +303,9 @@ setupSync(() => {
   }
   if (['', 'stats', 'freunde', 'train', 'program', 'path', 'lessons', 'games', 'settings', 'traps', 'repertoire', 'mistakes', 'openings', 'endgames'].includes(r)) render();
 });
+// Benachrichtigungen: Abo beim Server auffrischen; Klick auf eine Meldung öffnet die passende Seite
+refreshPush();
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'open' && e.data.url) location.href = e.data.url; });
 // Aufgaben der Familie: offene Aufgaben auf dem Freunde-Tab zählen (beim Start, alle 5 Minuten, beim Zurückkehren)
 const syncTasks = () => refreshTasks().then(() => drawTabs(lastTab)).catch(() => {});
 syncTasks();

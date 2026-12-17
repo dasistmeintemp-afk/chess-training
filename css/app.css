@@ -1342,3 +1342,43 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
 .member-notes .ico { color: var(--muted); vertical-align: -2px; }
 .member-weak .ico { color: var(--danger); }
 .member-tip { margin: 0; }
+
+/* Online: Wertungen, Duell, Statistik, Zuschauen, Reaktionen */
+.my-ratings { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 10px 14px; margin: 0 0 8px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
+.my-ratings .mr { display: inline-flex; flex-direction: column; line-height: 1.15; }
+.my-ratings .mr b { font-family: var(--display); font-size: 1.15em; }
+.my-ratings .chev { margin-left: auto; }
+.player-row a.grow { color: inherit; }
+.player-row a.grow:hover b { color: var(--accent); }
+.rating-tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 14px; }
+.rating-tiles .stat-tile b { font-family: var(--display); font-size: 1.6em; }
+.wdl-row { display: grid; grid-template-columns: 120px 1fr 48px; align-items: center; gap: 10px; padding: 5px 0; font-size: .9em; }
+.wdl-big { height: 22px; line-height: 22px; border-radius: 99px; }
+.wdl-big .w { background: var(--cta); color: var(--cta-ink); }
+.wdl-big .d { background: var(--surface3); color: var(--text2); }
+.wdl-big .b { background: var(--danger); color: #fff; }
+.wdl-pct { text-align: right; font-variant-numeric: tabular-nums; }
+.wdl-legend .lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-left: 8px; }
+.wdl-legend .lg.w { background: var(--cta); } .wdl-legend .lg.d { background: var(--surface3); } .wdl-legend .lg.b { background: var(--danger); }
+.duel-hero { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; text-align: center; padding: 22px 16px; background: radial-gradient(120% 140% at 50% 0%, rgba(166, 224, 90, .1), transparent 60%), var(--surface); }
+.duel-side { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.duel-side .avatar { width: 56px; height: 56px; font-size: 1.5em; }
+.duel-num { font-family: var(--display); font-weight: 800; font-size: 2.6em; letter-spacing: -.04em; line-height: 1; display: flex; gap: 10px; justify-content: center; }
+.duel-num span { color: var(--muted); }
+.duel-streak { margin-top: 6px; font-weight: 700; color: var(--whistle); }
+.duel-form { display: flex; justify-content: center; gap: 5px; margin: -4px 0 12px; }
+.duel-form span { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: .78em; }
+.duel-form .f-w { background: var(--cta); color: var(--cta-ink); } .duel-form .f-d { background: var(--surface3); color: var(--text2); } .duel-form .f-l { background: var(--danger); color: #fff; }
+.duel-actions { justify-content: center; margin-bottom: 14px; }
+.duel-ratings { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 22px; align-items: center; }
+.duel-ratings > :nth-child(3n+2), .duel-ratings > :nth-child(3n) { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--display); font-weight: 700; }
+.watch-tag { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: .8em; color: var(--blue); }
+.react-bar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0 2px; }
+.react-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); font-size: 1.15em; cursor: pointer; transition: transform .25s var(--spring), background .15s; }
+.react-btn:hover { transform: scale(1.15); background: var(--surface2); }
+.react-btn:active { transform: scale(.9); }
+.playerbar { position: relative; }
+.react-bubble { position: absolute; left: 44px; top: -22px; z-index: 6; padding: 4px 10px; border-radius: 14px 14px 14px 4px; background: var(--surface); border: 1px solid var(--border2); font-size: 1.4em; box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .6); animation: reactIn 3.2s var(--ease) both; pointer-events: none; }
+@keyframes reactIn { 0% { opacity: 0; transform: translateY(8px) scale(.6); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+/* viele Knöpfe im Dialog: umbrechen statt zu schmalen Kreisen quetschen */
+.modal-buttons .btn { flex: 1 1 150px; }

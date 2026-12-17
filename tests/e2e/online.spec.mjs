@@ -26,7 +26,7 @@ test('Herausforderung, Partie mit Uhr bis zum Matt, Analyse danach', async ({ re
   await ben.goto('/#/online');
   await expect(ben.locator('main')).toContainText('Keine offenen Herausforderungen');
   await anna.goto('/#/online');
-  await anna.locator('.player-row', { hasText: `Ben-${suffix}` }).click();
+  await anna.locator('.player-row', { hasText: `Ben-${suffix}` }).getByRole('button', { name: 'Herausfordern' }).click();
   await anna.locator('.modal .tc-btn', { hasText: '10 Min' }).click();
   await anna.locator('.modal .seg button', { hasText: 'Weiß' }).click();
   await anna.locator('.modal .btn.primary').click();
@@ -83,7 +83,7 @@ test('Fernschach: Remis anbieten und annehmen', async ({ request, browser, baseU
   const c = await account(request, browser, baseURL, `Clara-${suffix}`);
   const d = await account(request, browser, baseURL, `Dora-${suffix}`);
   await c.goto('/#/online');
-  await c.locator('.player-row', { hasText: `Dora-${suffix}` }).click();
+  await c.locator('.player-row', { hasText: `Dora-${suffix}` }).getByRole('button', { name: 'Herausfordern' }).click();
   await c.locator('.modal .tc-btn', { hasText: '3 Tage' }).click();
   await c.locator('.modal .seg button', { hasText: 'Schwarz' }).click();
   await c.locator('.modal .btn.primary').click();
@@ -115,7 +115,7 @@ test('Vorzug, Zurücknehmen (ungewertet) und Revanche', async ({ request, browse
   const f = await account(request, browser, baseURL, `Fritz-${suffix}`);
   await f.goto('/#/online');
   await e.goto('/#/online');
-  await e.locator('.player-row', { hasText: `Fritz-${suffix}` }).click();
+  await e.locator('.player-row', { hasText: `Fritz-${suffix}` }).getByRole('button', { name: 'Herausfordern' }).click();
   await e.locator('.modal .tc-btn', { hasText: '15 | 10' }).click();
   await e.locator('.modal .seg button', { hasText: 'Weiß' }).click();
   await e.locator('.modal input[type=checkbox]').uncheck();

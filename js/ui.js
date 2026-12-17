@@ -89,7 +89,10 @@ export function applyTheme() {
 /** Modaler Dialog. buttons: [{label, value, class}] -> Promise<value> */
 export function modal(title, body, buttons = [{ label: 'OK', value: true, class: 'primary' }], opts = {}) {
   return new Promise((resolve) => {
-    const close = (v) => { wrap.remove(); resolve(v); };
+    // Seitenwechsel (z. B. Zurück-Taste) schließt den Dialog, statt die neue Seite zu verdecken
+    const onNav = () => close(null);
+    const close = (v) => { removeEventListener('hashchange', onNav); wrap.remove(); resolve(v); };
+    addEventListener('hashchange', onNav);
     const wrap = h('div', { class: 'modal-wrap', onclick: (e) => { if (e.target === wrap && opts.dismissable !== false) close(null); } },
       h('div', { class: 'modal' },
         opts.icon ? h('div', { class: 'result-ico ' + (opts.iconClass || 'g-green') }, icon(opts.icon, 32)) : null,

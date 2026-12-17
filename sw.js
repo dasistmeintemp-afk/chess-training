@@ -1,5 +1,5 @@
 // Service Worker: speichert die komplette App inkl. Engine für die Offline-Nutzung.
-const VERSION = 'v2.26.0'; // gleich wie APP_VERSION in js/version.js
+const VERSION = 'v2.27.0'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
 const FULL_CACHE = 'engine-full-19'; // gleich wie in js/fullengine.js
 const ASSETS = [
@@ -130,11 +130,13 @@ const ASSETS = [
   'js/views/woodpecker.js',
   'js/views/family.js',
   'js/views/online.js',
+  'js/views/onlinestats.js',
   'js/views/counters.js',
   'js/counters.js',
   'js/counter-evals.js',
   'js/celebrate.js',
   'js/motion.js',
+  'js/notify.js',
   'js/online.js',
   'js/palette.js',
   'js/select.js',
@@ -194,4 +196,29 @@ self.addEventListener('fetch', (e) => {
       return new Response('Offline', { status: 503 });
     }
   }));
+});
+
+// ---------- Benachrichtigungen (Web Push vom eigenen Server, siehe server/push.mjs) ----------
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data?.text() }; }
+  e.waitUntil((async () => {
+    // Ist die App gerade sichtbar offen, zeigt sie es selbst – keine doppelte Meldung
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (wins.some((w) => w.visibilityState === 'visible' && w.focused)) return;
+    await self.registration.showNotification(d.title || 'CoaChess', {
+      body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url || '#/' },
+      icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'de',
+    });
+  })());
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(`./${e.notification.data?.url || '#/'}`, self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const w = wins.find((x) => x.url.startsWith(self.registration.scope));
+    if (w) { await w.focus(); try { await w.navigate(url); } catch { w.postMessage({ type: 'open', url }); } return; }
+    await self.clients.openWindow(url);
+  })());
 });

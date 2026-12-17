@@ -37,6 +37,7 @@
 //   Server-Engine: GET /api/engine · POST /api/engine/eval (siehe engine.mjs; ENGINE_THREADS, ENGINE_HASH_MB …)
 //   Server-Analysen: /api/analysis… (siehe analysis.mjs) · Turniere: /api/tournaments… (siehe tournaments.mjs)
 //   Aufgaben: /api/tasks… (siehe tasks.mjs) · Eltern-Ansicht: GET /api/groups/<id>/progress (Gruppen-Admins)
+//   Benachrichtigungen (Web Push): /api/push/… (siehe push.mjs; PUSH_SUBJECT=mailto:… als Kontakt für die Push-Dienste)
 //   Verwaltung: GET /api/admin/stats · GET/POST /api/admin/backups · GET /api/admin/backups/<name> · POST …/<name>/restore
 //   BACKUP_KEEP=14  so viele tägliche Backups in DATA_DIR/backups behalten (0 = keine automatischen)
 import http from 'node:http';
@@ -50,6 +51,7 @@ import { createEngineService } from './engine.mjs';
 import { createAnalysisService } from './analysis.mjs';
 import { createTournaments } from './tournaments.mjs';
 import { createTasks } from './tasks.mjs';
+import { createPush } from './push.mjs';
 import { createBackups } from './backup.mjs';
 import os from 'node:os';
 
@@ -284,6 +286,7 @@ async function api(req, res, path) {
   if (path.startsWith('/api/analysis') && await analysis.handle(req, res, path, user)) return;
   if (path.startsWith('/api/tournaments') && await tournaments.handle(req, res, path, user)) return;
   if (path.startsWith('/api/tasks') && await tasks.handle(req, res, path, user)) return;
+  if (path.startsWith('/api/push/') && await push.handle(req, res, path, user)) return;
 
   // ---------- Datenschutz: eigene Daten herunterladen, Konto löschen ----------
   if (path === '/api/me/export' && req.method === 'GET') {
@@ -300,6 +303,7 @@ async function api(req, res, path) {
     online.forget(user.id);
     analysis.forget(user.id);
     tasks.forget(user.id);
+    push.forget(user.id);
     accounts.users = accounts.users.filter((u) => u.id !== user.id);
     accounts.tokens = accounts.tokens.filter((t) => t.user !== user.id);
     saveAccounts();
@@ -484,14 +488,18 @@ async function api(req, res, path) {
 
 const engineService = createEngineService({ send, readBody });
 let analysis = null; let tournaments = null;
+const safeRead = (f, d) => { try { return readJson(f, d); } catch (e) { console.error(`${f} beschädigt: ${e.message}`); return d; } };
+const push = createPush({ dataDir: DATA_DIR, readJson: safeRead, writeJson, send, readBody });
+const notify = (uid, msg) => { push.notify(uid, msg).catch(() => {}); };
 const online = await createOnline({
+  notify,
   dataDir: DATA_DIR, publicDir: PUBLIC_DIR, getAccounts: () => accounts, saveAccounts, writeJson, send, readBody,
   shareGroup, groupsOf, groupById,
   onFinish: (g) => { analysis?.onlineFinished(g); tournaments?.gameFinished(g); },
 });
 analysis = createAnalysisService({ dataDir: DATA_DIR, writeJson, send, readBody, engine: engineService, onlineGame: (id) => online.getGame(id) });
 tournaments = createTournaments({ dataDir: DATA_DIR, readJson: (f, d) => { try { return readJson(f, d); } catch (e) { console.error(`${f} beschädigt: ${e.message}`); return d; } }, writeJson, send, readBody, online, getAccounts: () => accounts, groupsOf, groupById, isGroupAdmin });
-const tasks = createTasks({ dataDir: DATA_DIR, readJson: (f, d) => { try { return readJson(f, d); } catch (e) { console.error(`${f} beschädigt: ${e.message}`); return d; } }, writeJson, send, readBody, getAccounts: () => accounts, shareGroup });
+const tasks = createTasks({ dataDir: DATA_DIR, readJson: safeRead, writeJson, send, readBody, getAccounts: () => accounts, shareGroup, notify });
 const backups = createBackups({ dataDir: DATA_DIR });
 const STARTED = Date.now();
 let APP_VERSION = '?';

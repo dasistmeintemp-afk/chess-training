@@ -14,7 +14,7 @@ const MAX_TO = 20;
 const MAX_PER_DAY = 40;
 const MAX_KEEP = 300; // je Absender
 
-export function createTasks({ dataDir, readJson, writeJson, send, readBody, getAccounts, shareGroup }) {
+export function createTasks({ dataDir, readJson, writeJson, send, readBody, getAccounts, shareGroup, notify = () => {} }) {
   const FILE = join(dataDir, 'tasks.json');
   const data = readJson(FILE, { tasks: [] });
   if (!Array.isArray(data.tasks)) data.tasks = [];
@@ -59,6 +59,7 @@ export function createTasks({ dataDir, readJson, writeJson, send, readBody, getA
       const mine = data.tasks.filter((x) => x.from === user.id).sort((a, b2) => b2.created - a.created);
       if (mine.length > MAX_KEEP) { const drop = new Set(mine.slice(MAX_KEEP).map((x) => x.id)); data.tasks = data.tasks.filter((x) => !drop.has(x.id)); }
       save();
+      for (const id of to) notify(id, { title: 'Neue Aufgabe', body: `${nameOf(user.id)}: ${title}`, url: `#/aufgabe/${t.id}`, tag: `t-${t.id}` });
       return send(res, 200, view(t, user)), true;
     }
     const m = /^\/api\/tasks\/([0-9a-f]{16})(?:\/(result))?$/.exec(path);

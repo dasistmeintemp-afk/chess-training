@@ -351,6 +351,15 @@ export const onlineApi = {
   game: (id, rev) => apiJson(`/online/game/${id}${q('rev', rev)}`, { timeout: 40000 }),
   challenge: (body) => apiJson('/online/challenge', { method: 'POST', body }),
   act: (id, action, body = {}) => apiJson(`/online/game/${id}/${action}`, { method: 'POST', body }),
+  live: () => apiJson('/online/live'),
+  stats: (user) => apiJson(`/online/stats${user ? `?user=${encodeURIComponent(user)}` : ''}`),
+  react: (id, e) => apiJson(`/online/game/${id}/react`, { method: 'POST', body: { e } }),
+};
+export const pushApi = {
+  key: () => apiJson('/push/key'),
+  subscribe: (subscription) => apiJson('/push/subscribe', { method: 'POST', body: { subscription } }),
+  unsubscribe: (endpoint) => apiJson('/push/unsubscribe', { method: 'POST', body: { endpoint } }),
+  test: () => apiJson('/push/test', { method: 'POST', body: {} }),
 };
 
 // ---------- Turniere und Server-Verwaltung ----------

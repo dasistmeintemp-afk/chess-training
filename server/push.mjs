@@ -1,0 +1,118 @@
+// Benachrichtigungen per Web Push (auch wenn die App zu ist) – ohne Fremdpakete.
+// Verschlüsselung nach RFC 8291 (aes128gcm), Absenderausweis nach RFC 8292 (VAPID, ES256).
+// Die Schlüssel des Servers liegen in DATA_DIR/vapid.json, die Abos in DATA_DIR/push.json.
+//
+// API (angemeldet):
+//   GET  /api/push/key                         -> { key }  (öffentlicher VAPID-Schlüssel, base64url)
+//   POST /api/push/subscribe { subscription }  -> { ok }   (PushSubscription.toJSON() des Browsers)
+//   POST /api/push/unsubscribe { endpoint }    -> { ok }
+//   POST /api/push/test                        -> { sent }
+//
+// PUSH_SUBJECT=mailto:… oder https://…  Kontakt für die Push-Dienste (Standard: mailto:admin@example.com)
+import { join } from 'node:path';
+import { createECDH, createCipheriv, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto';
+
+const b64u = (buf) => Buffer.from(buf).toString('base64url');
+const fromB64u = (s) => Buffer.from(String(s), 'base64url');
+const MAX_SUBS = 10; // je Konto (Geräte/Browser)
+
+/** Nutzdaten für ein Abo verschlüsseln (RFC 8291 / RFC 8188, ein Datensatz). */
+export function encryptPayload(payload, p256dh, auth, { salt = randomBytes(16), ecdh = null } = {}) {
+  const uaPublic = fromB64u(p256dh); const authSecret = fromB64u(auth);
+  if (uaPublic.length !== 65 || authSecret.length !== 16) throw new Error('Ungültiges Abo');
+  const as = ecdh || createECDH('prime256v1');
+  if (!ecdh) as.generateKeys();
+  const asPublic = as.getPublicKey();
+  const shared = as.computeSecret(uaPublic);
+  const keyInfo = Buffer.concat([Buffer.from('WebPush: info\0'), uaPublic, asPublic]);
+  const ikm = Buffer.from(hkdfSync('sha256', shared, authSecret, keyInfo, 32));
+  const cek = Buffer.from(hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const plain = Buffer.concat([Buffer.from(payload), Buffer.from([2])]); // 0x02 = letzter Datensatz
+  const cipher = createCipheriv('aes-128-gcm', cek, nonce);
+  const body = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+  const header = Buffer.alloc(21);
+  salt.copy(header, 0); header.writeUInt32BE(4096, 16); header[20] = asPublic.length;
+  return Buffer.concat([header, asPublic, body]);
+}
+
+/** VAPID-Kopfzeile (JWT, ES256) für den Push-Dienst eines Endpunkts. */
+export function vapidHeader(endpoint, keys, subject, now = Date.now()) {
+  const aud = new URL(endpoint).origin;
+  const head = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const claims = b64u(JSON.stringify({ aud, exp: Math.floor(now / 1000) + 12 * 3600, sub: subject }));
+  const sig = sign('sha256', Buffer.from(`${head}.${claims}`), { key: keys.privateKey, dsaEncoding: 'ieee-p1363' });
+  return `vapid t=${head}.${claims}.${b64u(sig)}, k=${keys.publicB64}`;
+}
+
+export function createPush({ dataDir, readJson, writeJson, send, readBody, subject = process.env.PUSH_SUBJECT || 'mailto:admin@example.com' }) {
+  const KEYS = join(dataDir, 'vapid.json'); const SUBS = join(dataDir, 'push.json');
+  let stored = readJson(KEYS, null);
+  if (!stored?.privateJwk) {
+    const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    stored = { privateJwk: privateKey.export({ format: 'jwk' }), created: Date.now() };
+    writeJson(KEYS, stored, true);
+  }
+  const privateKey = createPrivateKey({ key: stored.privateJwk, format: 'jwk' });
+  const jwk = stored.privateJwk;
+  const publicRaw = Buffer.concat([Buffer.from([4]), fromB64u(jwk.x), fromB64u(jwk.y)]);
+  const keys = { privateKey, publicB64: b64u(publicRaw) };
+  const subs = readJson(SUBS, {});
+  const saveSubs = () => writeJson(SUBS, subs, true);
+
+  async function deliver(sub, payload) {
+    const body = encryptPayload(JSON.stringify(payload), sub.keys.p256dh, sub.keys.auth);
+    const r = await fetch(sub.endpoint, {
+      method: 'POST', body, signal: AbortSignal.timeout(10000),
+      headers: { TTL: '86400', Urgency: 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: vapidHeader(sub.endpoint, keys, subject) },
+    });
+    return r.status;
+  }
+
+  /** Nachricht an alle Geräte eines Kontos; abgelaufene Abos (404/410) fliegen raus. */
+  async function notify(uid, msg) {
+    const list = subs[uid];
+    if (!list?.length) return 0;
+    let sent = 0; let changed = false;
+    await Promise.all(list.map(async (sub) => {
+      try {
+        const st = await deliver(sub, msg);
+        if (st === 404 || st === 410) { sub.gone = true; changed = true; } else if (st < 300) sent++;
+        else console.error(`Push an ${new URL(sub.endpoint).host}: ${st}`);
+      } catch (e) { console.error('Push:', e.message); }
+    }));
+    if (changed) { subs[uid] = list.filter((s) => !s.gone); saveSubs(); }
+    return sent;
+  }
+
+  async function handle(req, res, path, user) {
+    if (!path.startsWith('/api/push/')) return false;
+    if (path === '/api/push/key' && req.method === 'GET') return send(res, 200, { key: keys.publicB64 }), true;
+    if (path === '/api/push/subscribe' && req.method === 'POST') {
+      const b = await readBody(req, 4096);
+      const s = b.subscription || {};
+      let url; try { url = new URL(String(s.endpoint)); } catch { url = null; }
+      // nur https (PUSH_ALLOW_HTTP=1 ausschließlich für die Tests mit einem lokalen Push-Dienst)
+      if (!url || (url.protocol !== 'https:' && !(process.env.PUSH_ALLOW_HTTP === '1' && url.protocol === 'http:')) || !s.keys?.p256dh || !s.keys?.auth) return send(res, 400, { error: 'Ungültiges Abo.' }), true;
+      try { encryptPayload('x', s.keys.p256dh, s.keys.auth); } catch { return send(res, 400, { error: 'Ungültiges Abo.' }), true; }
+      const list = (subs[user.id] || []).filter((x) => x.endpoint !== s.endpoint);
+      list.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, created: Date.now() });
+      subs[user.id] = list.slice(-MAX_SUBS);
+      saveSubs();
+      return send(res, 200, { ok: true }), true;
+    }
+    if (path === '/api/push/unsubscribe' && req.method === 'POST') {
+      const b = await readBody(req, 4096);
+      subs[user.id] = (subs[user.id] || []).filter((x) => x.endpoint !== String(b.endpoint || ''));
+      saveSubs();
+      return send(res, 200, { ok: true }), true;
+    }
+    if (path === '/api/push/test' && req.method === 'POST') {
+      const sent = await notify(user.id, { title: 'CoaChess', body: 'Benachrichtigungen funktionieren 👍', url: '#/', tag: 'test' });
+      return send(res, 200, { sent }), true;
+    }
+    return send(res, 404, { error: 'Unbekannt' }), true;
+  }
+
+  return { handle, notify, forget: (uid) => { delete subs[uid]; saveSubs(); }, count: () => Object.values(subs).reduce((n, l) => n + l.length, 0) };
+}

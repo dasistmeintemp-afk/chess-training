@@ -1,8 +1,21 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.26.0';
+export const APP_VERSION = '2.27.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.27.0',
+    date: '2026-12-17',
+    items: [
+      'Online-Wertungen je Bedenkzeit: Blitz, Schnellschach und Fernschach getrennt (die Gesamtwertung bleibt)',
+      'Online-Statistik: Wertungsverlauf, Bilanz nach Farbe und Bedenkzeit, häufigste Gegner, deine Eröffnungen',
+      'Duell-Seite: Bilanz gegen eine Person, letzte Ergebnisse, Serie, Wertungen im Vergleich und alle gemeinsamen Partien',
+      'Benachrichtigungen (Einstellungen → Benachrichtigungen): Herausforderung, „Du bist am Zug“, neue Turnierpartie, neue Aufgabe – auch wenn die App zu ist (im Browser bzw. als installierte Web-App)',
+      'Zuschauen: laufende Partien deiner Gruppe live mitverfolgen',
+      'Reaktionen in Online-Partien: 👍 🤝 😮 😅 🔥 💪 🙈 👏 – erscheinen beim Gegner als Sprechblase',
+      'Dialoge schließen sich beim Seitenwechsel (z. B. Zurück-Taste) und verdecken die neue Seite nicht mehr',
+    ],
+  },
   {
     version: '2.26.0',
     date: '2026-12-17',
