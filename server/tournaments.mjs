@@ -6,7 +6,6 @@
 //   POST /api/tournaments { group, name, days, double, rated } -> Turnier (Anmeldung offen, Ersteller ist dabei)
 //   GET  /api/tournaments/<id>                  -> Turnier mit Tabelle und Partien
 //   POST /api/tournaments/<id>/join|leave|start|cancel
-import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 const MIN_PLAYERS = 2;
@@ -36,11 +35,11 @@ export function roundRobin(ids, double = false) {
   return rounds;
 }
 
-export function createTournaments({ dataDir, readJson, writeJson, send, readBody, online, getAccounts, groupsOf, groupById, isGroupAdmin }) {
-  const FILE = join(dataDir, 'tournaments.json');
-  const data = readJson(FILE, { tournaments: [] });
+export function createTournaments({ storage, send, readBody, online, getAccounts, groupsOf, groupById, isGroupAdmin }) {
+  const FILE = 'tournaments.json';
+  const data = storage.readSafe(FILE, { tournaments: [] });
   if (!Array.isArray(data.tournaments)) data.tournaments = [];
-  const save = () => writeJson(FILE, data, true);
+  const save = () => storage.write(FILE, data, { backup: true });
   const userById = (id) => getAccounts().users.find((u) => u.id === id);
   const nameOf = (id) => { const u = userById(id); return u ? u.displayName || u.name : 'Gelöschtes Konto'; };
   const byId = (id) => data.tournaments.find((t) => t.id === id);

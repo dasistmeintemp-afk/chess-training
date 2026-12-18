@@ -9,7 +9,6 @@
 //   POST /api/push/test                        -> { sent }
 //
 // PUSH_SUBJECT=mailto:… oder https://…  Kontakt für die Push-Dienste (Standard: mailto:admin@example.com)
-import { join } from 'node:path';
 import { createECDH, createCipheriv, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto';
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -49,20 +48,23 @@ export function vapidHeader(endpoint, keys, subject, now = Date.now()) {
   return `vapid t=${head}.${claims}.${b64u(sig)}, k=${keys.publicB64}`;
 }
 
-export function createPush({ dataDir, readJson, writeJson, send, readBody, subject = process.env.PUSH_SUBJECT || 'mailto:admin@example.com' }) {
-  const KEYS = join(dataDir, 'vapid.json'); const SUBS = join(dataDir, 'push.json');
-  let stored = readJson(KEYS, null);
+/**
+ * @param {{ storage: import('./storage.mjs').Storage, send: Function, readBody: Function, subject?: string }} deps
+ */
+export function createPush({ storage, send, readBody, subject = process.env.PUSH_SUBJECT || 'mailto:admin@example.com' }) {
+  const KEYS = 'vapid.json'; const SUBS = 'push.json';
+  let stored = storage.readSafe(KEYS, null);
   if (!stored?.privateJwk) {
     const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
     stored = { privateJwk: privateKey.export({ format: 'jwk' }), created: Date.now() };
-    writeJson(KEYS, stored, true);
+    storage.write(KEYS, stored, { backup: true });
   }
   const privateKey = createPrivateKey({ key: stored.privateJwk, format: 'jwk' });
   const jwk = stored.privateJwk;
   const publicRaw = Buffer.concat([Buffer.from([4]), fromB64u(jwk.x), fromB64u(jwk.y)]);
   const keys = { privateKey, publicB64: b64u(publicRaw) };
-  const subs = readJson(SUBS, {});
-  const saveSubs = () => writeJson(SUBS, subs, true);
+  const subs = storage.readSafe(SUBS, {});
+  const saveSubs = () => storage.write(SUBS, subs, { backup: true });
 
   async function deliver(sub, payload) {
     const u = new URL(sub.endpoint);

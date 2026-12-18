@@ -17,7 +17,6 @@
 //   GET  /api/online/stats?user=<id>             -> Wertungen je Bedenkzeit, Verlauf (nur eigener) und beendete Partien
 //        (eigene: alle; bei anderen nur die gemeinsamen Partien – fürs Duell)
 // Wertungen: eine Gesamtwertung (onlineRating) und je Bedenkzeit (onlineRatings.blitz|rapid|corr).
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -38,20 +37,18 @@ export function categoryOf(tc) {
 }
 
 /**
- * @param {{ dataDir: string, publicDir: string, getAccounts: Function, saveAccounts: Function, writeJson: Function, send: Function, readBody: Function,
+ * @param {{ storage: import('./storage.mjs').Storage, publicDir: string, getAccounts: Function, saveAccounts: Function, send: Function, readBody: Function,
  *   shareGroup?: Function, groupsOf?: Function, groupById?: Function, onFinish?: Function, notify?: Function }} deps
  */
-export async function createOnline({ dataDir, publicDir, getAccounts, saveAccounts, writeJson, send, readBody, shareGroup = () => true, groupsOf = () => [], groupById = () => null, onFinish = () => {}, notify = () => {} }) {
+export async function createOnline({ storage, publicDir, getAccounts, saveAccounts, send, readBody, shareGroup = () => true, groupsOf = () => [], groupById = () => null, onFinish = () => {}, notify = () => {} }) {
   const { Chess } = await import(pathToFileURL(join(publicDir, 'js', 'vendor', 'chess.js')).href);
-  const dir = join(dataDir, 'online');
-  mkdirSync(dir, { recursive: true });
-  const file = (id) => join(dir, `${id}.json`);
+  const key = (id) => `online/${id}.json`;
 
   /** @type {Map<string, any>} */
   const games = new Map();
-  for (const f of readdirSync(dir)) {
-    if (!/^[0-9a-f]{16}\.json$/.test(f)) continue;
-    try { const g = JSON.parse(readFileSync(join(dir, f), 'utf8')); if (g?.id) games.set(g.id, g); } catch (e) { console.error(`Online-Partie ${f} beschädigt: ${e.message}`); }
+  for (const k of storage.list('online')) {
+    if (!/^online\/[0-9a-f]{16}\.json$/.test(k)) continue;
+    try { const g = storage.read(k, null); if (g?.id) games.set(g.id, g); } catch (e) { console.error(`Online-Partie ${k} beschädigt: ${e.message}`); }
   }
 
   const lastSeen = new Map();       // Konto -> Zeitpunkt
@@ -79,7 +76,7 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
   }
   function save(g) {
     g.rev = (g.rev || 0) + 1;
-    writeJson(file(g.id), g);
+    storage.write(key(g.id), g);
     const notify = new Set([g.white, g.black].filter(Boolean));
     // offene Herausforderung: alle aus der Gruppe sehen sie (und dass sie weg ist)
     if (g.open && (g.status === 'challenge' || g.moves.length === 0)) for (const u of getAccounts().users) if (groupsOf(u).includes(g.open)) notify.add(u.id);

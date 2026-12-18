@@ -8,8 +8,6 @@
 //   GET  /api/analysis                      -> [{ id, status, depth, progress, updated }]  (eigene + Online-Partien)
 //   GET  /api/analysis/<id>                 -> { id, status, depth, startFen, moves, evals: [{ best, lines: [{ scoreStm, pv, depth }] }] }
 //   POST /api/analysis { id, startFen, moves } -> { id, status }   (id einer Online-Partie: „online-<id>“, Züge kommen vom Server)
-import { mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
 const int = (v, min, max, def) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : def; };
@@ -19,30 +17,31 @@ const MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
 const MAX_PER_USER = 300;   // gespeicherte Analysen pro Konto (älteste fallen weg)
 const MAX_QUEUED = 30;      // wartende Analysen pro Konto
 
-export function createAnalysisService({ dataDir, writeJson, send, readBody, engine, onlineGame }) {
+/**
+ * @param {{ storage: import('./storage.mjs').Storage, send: Function, readBody: Function, engine: any, onlineGame: Function }} deps
+ */
+export function createAnalysisService({ storage, send, readBody, engine, onlineGame }) {
   const DEPTH = int(process.env.ANALYSIS_DEPTH, 8, 30, 20);
   const MS = int(process.env.ANALYSIS_MS, 200, 30000, 4000);
-  const dir = join(dataDir, 'analysis');
-  mkdirSync(dir, { recursive: true });
-  const fileOf = (key) => join(dir, `${createHash('sha256').update(key).digest('hex').slice(0, 32)}.json`);
+  const fileOf = (key) => `analysis/${createHash('sha256').update(key).digest('hex').slice(0, 32)}.json`;
   const ownKey = (uid, id) => `u:${uid}:${id}`;
   const onlineKey = (gid) => `o:${gid}`;
 
   /** Übersicht im Speicher (ohne Bewertungen): key -> { key, id, owners, status, depth, progress, created, updated, plies } */
   const meta = new Map();
-  for (const f of readdirSync(dir)) {
+  for (const f of storage.list('analysis')) {
     if (!f.endsWith('.json')) continue;
     try {
-      const d = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+      const d = storage.read(f, null);
       if (d?.key) meta.set(d.key, { key: d.key, id: d.id, owners: d.owners, status: d.status === 'running' ? 'queued' : d.status, depth: d.depth, progress: d.status === 'done' ? 1 : 0, created: d.created, updated: d.updated, plies: d.moves?.length || 0 });
     } catch { /* beschädigt: ignorieren */ }
   }
-  const load = (key) => { try { return JSON.parse(readFileSync(fileOf(key), 'utf8')); } catch { return null; } };
+  const load = (key) => storage.readSafe(fileOf(key), null);
   const store = (doc) => {
-    writeJson(fileOf(doc.key), doc);
+    storage.write(fileOf(doc.key), doc);
     meta.set(doc.key, { key: doc.key, id: doc.id, owners: doc.owners, status: doc.status, depth: doc.depth, progress: doc.status === 'done' ? 1 : doc.progress || 0, created: doc.created, updated: doc.updated, plies: doc.moves.length });
   };
-  const remove = (key) => { meta.delete(key); try { unlinkSync(fileOf(key)); } catch { /* weg */ } };
+  const remove = (key) => { meta.delete(key); storage.remove(fileOf(key)); };
 
   /** Analyse anstoßen (bereits vorhandene mit gleicher Zugfolge und Tiefe bleiben). */
   function enqueue({ key, id, owners, startFen = START, moves }) {

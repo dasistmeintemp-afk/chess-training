@@ -6,7 +6,6 @@
 //   POST   /api/tasks { to: [uid], fen, title, note } -> Aufgabe   (nur an Mitglieder gemeinsamer Gruppen)
 //   POST   /api/tasks/<id>/result { solved, tries, move }        (nur Empfänger)
 //   DELETE /api/tasks/<id>                                       (nur Absender)
-import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { validFen } from './engine.mjs';
 
@@ -15,13 +14,13 @@ const MAX_PER_DAY = 40;
 const MAX_KEEP = 300; // je Absender
 
 /**
- * @param {{ dataDir: string, readJson: Function, writeJson: Function, send: Function, readBody: Function, getAccounts: Function, shareGroup: Function, notify?: Function }} deps
+ * @param {{ storage: import('./storage.mjs').Storage, send: Function, readBody: Function, getAccounts: Function, shareGroup: Function, notify?: Function }} deps
  */
-export function createTasks({ dataDir, readJson, writeJson, send, readBody, getAccounts, shareGroup, notify = () => {} }) {
-  const FILE = join(dataDir, 'tasks.json');
-  const data = readJson(FILE, { tasks: [] });
+export function createTasks({ storage, send, readBody, getAccounts, shareGroup, notify = () => {} }) {
+  const FILE = 'tasks.json';
+  const data = storage.readSafe(FILE, { tasks: [] });
   if (!Array.isArray(data.tasks)) data.tasks = [];
-  const save = () => writeJson(FILE, data, true);
+  const save = () => storage.write(FILE, data, { backup: true });
   const userById = (id) => getAccounts().users.find((u) => u.id === id);
   const nameOf = (id) => { const u = userById(id); return u ? u.displayName || u.name : 'Gelöschtes Konto'; };
 
