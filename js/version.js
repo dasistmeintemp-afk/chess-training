@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.27.3';
+export const APP_VERSION = '2.28.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.28.0',
+    date: '2026-12-18',
+    items: [
+      'Schnellerer Start: Seiten werden erst geladen, wenn du sie öffnest',
+      'Puzzles laden viel schneller – nur die Aufgaben rund um deine Wertung statt aller 21.000 auf einmal',
+      'Neu im Repertoire: „Aus deinen Partien“ – auf Knopfdruck zeigt die App, welche Eröffnungen du wirklich spielst, wo du die Linie verlässt und wie es läuft; übernommen wird nur, was du auswählst',
+      'Server: Daten liegen jetzt in einer Datenbank (SQLite); die bisherigen Dateien werden beim ersten Start automatisch übernommen',
+    ],
+  },
   {
     version: '2.27.3',
     date: '2026-12-18',
