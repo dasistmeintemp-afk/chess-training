@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.27.1';
+export const APP_VERSION = '2.27.2';
 
 export const CHANGELOG = [
+  {
+    version: '2.27.2',
+    date: '2026-12-18',
+    items: [
+      'Unter der Haube aufgeräumt: Server in klare Module aufgeteilt, Spielregeln als eigener, geprüfter Baustein',
+      'Automatische Prüfungen von Code-Stil und Typen; deutlich mehr Tests für Zugbewertung und Erklärungen',
+      'Zu zweit: Remis durch Wiederholung heißt jetzt wie überall „dreifache Stellungswiederholung“',
+    ],
+  },
   {
     version: '2.27.1',
     date: '2026-12-18',
