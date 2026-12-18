@@ -22,6 +22,7 @@ test('alle JS-Dateien und Daten der App sind offline verfügbar', () => {
   const notCached = js.filter((f) => !assets.includes(f));
   for (const f of readdirSync('sounds', { recursive: true })) if (String(f).endsWith('.mp3')) assert.ok(assets.includes(join('sounds', String(f))), `Klang nicht offline: ${f}`);
   assert.deepEqual(notCached, []);
+  for (const f of readdirSync('data')) if (/^puzzles-(r\d{4}|index)\.json$/.test(f)) assert.ok(assets.includes(`data/${f}`), `Puzzle-Teil nicht offline: ${f}`);
   for (const f of ['engine/stockfish.js', 'engine/stockfish.wasm', 'engine/stockfish-mt.js', 'engine/stockfish-mt.wasm', 'index.html']) assert.ok(assets.includes(f), f);
 });
 

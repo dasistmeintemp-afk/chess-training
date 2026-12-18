@@ -7,7 +7,7 @@
   "scripts": {
     "vendor": "node tools/copy-vendor.mjs",
     "puzzles": "node tools/generate-puzzles.mjs",
-    "check-data": "node tools/check-data.mjs",
+    "check-data": "node tools/check-data.mjs && node tools/split-puzzles.mjs --check",
     "rate-puzzles": "node tools/rate-puzzles.mjs",
     "serve": "npx --yes http-server -p 8080 -c-1 .",
     "test": "npm run test:unit && npm run test:e2e",

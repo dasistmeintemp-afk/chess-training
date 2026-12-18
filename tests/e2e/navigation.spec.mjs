@@ -49,6 +49,6 @@ test('Start lädt nur die Startseite; andere Seiten erst beim Öffnen', async ({
   await page.waitForTimeout(500); // vor dem Vorladen im Leerlauf (nach 2,5 s)
   expect([...views]).toEqual(['home']);
   await page.goto('/#/stats');
-  await expect(page.locator('main').first()).toBeVisible();
-  expect(views.has('stats')).toBe(true);
+  await expect(page.locator('.topbar')).toContainText('Statistik');
+  await expect.poll(() => views.has('stats')).toBe(true);
 });

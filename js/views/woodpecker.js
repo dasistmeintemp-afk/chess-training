@@ -5,7 +5,8 @@ import { Board } from '../board.js';
 import { h, icon, sound, toast, modal } from '../ui.js';
 import { header, progressBar } from '../components.js';
 import { store, readJSON, safeSetItem } from '../storage.js';
-import { loadPuzzles, solveSequence } from './puzzles.js';
+import { solveSequence } from './puzzles.js';
+import { loadPuzzleRange } from '../puzzles.js';
 import { reviewFailed } from '../puzzlereview.js';
 
 const KEY = 'sct.woodpecker';
@@ -30,9 +31,9 @@ function fmtDur(ms) {
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 
 async function createSet(size, level) {
-  const all = await loadPuzzles();
   const rating = store.puzzleState().rating;
   const [lo, hi] = LEVELS[level].range;
+  const all = await loadPuzzleRange(Math.max(400, rating + lo - 600), Math.min(2700, rating + hi + 600));
   let pool = [];
   // Bereich notfalls erweitern, bis genug Puzzles da sind
   for (let widen = 0; widen <= 600 && pool.length < size; widen += 100) {
@@ -192,6 +193,6 @@ export function renderWoodpeckerRun(root) {
     });
   }
 
-  loadPuzzles().then((p) => { if (destroyed) return; all = p; tickAt = Date.now(); nextPuzzle(); }).catch(() => toast('Puzzles konnten nicht geladen werden'));
+  loadPuzzleRange(set.minR ?? -Infinity, set.maxR ?? Infinity).then((p) => { if (destroyed) return; all = p; tickAt = Date.now(); nextPuzzle(); }).catch(() => toast('Puzzles konnten nicht geladen werden'));
   return () => { destroyed = true; clearInterval(clock); document.removeEventListener('visibilitychange', onVis); persist(); board.destroy(); };
 }

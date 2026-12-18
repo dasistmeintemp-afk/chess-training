@@ -8,28 +8,9 @@ import { uciToMove, pvToSan, explainSolution, explainWrongMove } from '../explai
 import { evalPosition } from '../analysis.js';
 import { formatScore, getEngine } from '../engine.js';
 import { reviewFailed, reviewResult, dueReviews, REVIEW_DAYS } from '../puzzlereview.js';
+import { THEMES, hasTheme, loadPuzzles, loadPuzzleRange, puzzleIndex, puzzlesById } from '../puzzles.js';
 
-let PUZZLES = null;
-export async function loadPuzzles() {
-  if (PUZZLES) return PUZZLES;
-  // eigene Puzzles (Meisterpartien) + Auswahl aus der Lichess-Puzzle-Datenbank (CC0)
-  const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-  const [own, lichess] = await Promise.all([get('data/puzzles.json'), get('data/puzzles-lichess.json')]);
-  PUZZLES = [...own, ...lichess];
-  return PUZZLES;
-}
-
-export const THEMES = {
-  all: 'Alle Themen', review: 'Wiederholen', mate: 'Matt', mateIn1: 'Matt in 1', mateIn2: 'Matt in 2', mateIn3: 'Matt in 3+', backRank: 'Grundreihe', fork: 'Gabel', pin: 'Fesselung', skewer: 'Spieß', discovered: 'Abzug', hanging: 'Hängende Figur schlagen',
-  sacrifice: 'Opfer', material: 'Materialgewinn', check: 'Mit Schach', endgame: 'Endspiel', middlegame: 'Mittelspiel', opening: 'Frühe Partiephase', promotion: 'Umwandlung',
-};
-
-function hasTheme(p, t) {
-  if (t === 'all') return true;
-  if (t === 'mate') return p.themes.some((x) => x.startsWith('mateIn'));
-  if (t === 'mateIn3') return p.themes.some((x) => /^mateIn[345]$/.test(x));
-  return p.themes.includes(t);
-}
+export { loadPuzzles, THEMES };
 
 /** Bewertung in Worten (Score aus Sicht von Weiß). */
 function verdict(sc) {
@@ -139,10 +120,10 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   const themeSel = h('select', { class: 'select', onchange: (e) => { theme = e.target.value; next(); } },
     Object.entries(THEMES).map(([k, v]) => h('option', { value: k, selected: k === theme }, v)));
   // Anzahl je Thema nachtragen, sobald die Puzzles geladen sind
-  loadPuzzles().then((all) => {
+  puzzleIndex().then((idx) => {
     for (const o of themeSel.options) {
       if (o.value === 'review') { const n = dueReviews().length; o.textContent = `Wiederholen (${n} fällig)`; o.disabled = !n && theme !== 'review'; continue; }
-      const n = all.filter((x) => hasTheme(x, o.value)).length; o.textContent = `${THEMES[o.value]} (${n})`; o.disabled = !n;
+      const n = idx.themes[o.value] || 0; o.textContent = `${THEMES[o.value]} (${n})`; o.disabled = !n;
     }
   });
   const rushBar = h('div', { class: 'rush-bar' });
@@ -163,19 +144,19 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   }
 
   async function next() {
-    const all = await loadPuzzles();
-    if (destroyed) return;
-    if (!all.length) { info.innerHTML = '<p>Keine Puzzles gefunden.</p>'; return; }
+    // Nur die Teile rund um die gesuchte Wertung laden; erst wenn dort nichts passt, mehr
     let pool;
     if (mode === 'rush') {
       const target = 500 + rush.solved * 70;
-      pool = all.filter((p) => Math.abs(p.rating - target) < 150 && !rush.seen.has(p.id));
-      if (pool.length < 3) pool = all.filter((p) => !rush.seen.has(p.id) && p.rating >= target - 300);
+      const near = await loadPuzzleRange(target - 300, target + 300);
+      if (destroyed) return;
+      pool = near.filter((p) => Math.abs(p.rating - target) < 150 && !rush.seen.has(p.id));
+      if (pool.length < 3) pool = (await loadPuzzleRange(target - 300, Infinity)).filter((p) => !rush.seen.has(p.id) && p.rating >= target - 300);
     } else {
       // Fällige Wiederholungen: als eigenes Thema oder eingestreut (etwa jedes dritte Puzzle)
       const due = dueReviews();
-      const byId = new Map(all.map((p) => [p.id, p]));
-      const duePz = due.map((id) => byId.get(id)).filter(Boolean);
+      const duePz = due.length && (theme === 'review' || theme === 'all') ? await puzzlesById(due) : [];
+      if (destroyed) return;
       if (theme === 'review' || (theme === 'all' && duePz.length && (Math.random() < 0.34 || duePz.length >= 10))) {
         if (duePz.length) {
           current = duePz[0]; isReview = true; reviewOutcome = null; attemptCounted = false;
@@ -184,12 +165,14 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         }
         if (theme === 'review') { info.innerHTML = '<p><b>Keine Wiederholungen fällig.</b> Verpatzte Puzzles kommen nach 1, 3, 7 und 16 Tagen wieder.</p>'; return; }
       }
-      const cand = all.filter((p) => hasTheme(p, theme) && state.done[p.id] !== 1);
       for (const w of [120, 250, 450, 9999]) {
-        pool = cand.filter((p) => Math.abs(p.rating - state.rating) <= w);
+        const near = await loadPuzzleRange(state.rating - w, state.rating + w);
+        if (destroyed) return;
+        pool = near.filter((p) => hasTheme(p, theme) && state.done[p.id] !== 1 && Math.abs(p.rating - state.rating) <= w);
         if (pool.length >= 3) break;
       }
-      if (!pool.length) pool = all.filter((p) => hasTheme(p, theme));
+      if (!pool.length) pool = (await loadPuzzles()).filter((p) => hasTheme(p, theme));
+      if (destroyed) return;
     }
     if (!pool.length) { info.innerHTML = '<p>Alle Puzzles in dieser Kategorie gelöst!</p>'; return; }
     current = pool[Math.floor(Math.random() * pool.length)];

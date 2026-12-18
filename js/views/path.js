@@ -4,7 +4,8 @@ import { Board } from '../board.js';
 import { h, icon, sound, toast, loading } from '../ui.js';
 import { header, progressBar } from '../components.js';
 import { STAGES, stageStatus, currentStage, saveExam } from '../path.js';
-import { loadPuzzles, solveSequence } from './puzzles.js';
+import { solveSequence } from './puzzles.js';
+import { loadPuzzles, loadPuzzleRange } from '../puzzles.js';
 import { currentStrength } from '../program.js';
 import { store } from '../storage.js';
 
@@ -59,7 +60,7 @@ export function renderPathExam(root, stageId) {
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, boardHost)),
       h('div', { class: 'side-col' }, h('div', { class: 'card' }, label, bar.el), info)));
   let list = []; let i = 0; let ok = 0;
-  loadPuzzles().then((all) => {
+  loadPuzzleRange(st.exam.min, st.exam.max - 1).then((all) => {
     if (destroyed) return;
     const done = store.puzzleState().done || {};
     const inRange = all.filter((p) => p.rating >= st.exam.min && p.rating < st.exam.max);

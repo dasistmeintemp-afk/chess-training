@@ -4,7 +4,7 @@ import { Board } from '../board.js';
 import { h, icon, sanDe, sound, playMoveSound, haptic, COLOR_NAME } from '../ui.js';
 import { header } from '../components.js';
 import { store, safeSetItem, readJSON } from '../storage.js';
-import { loadPuzzles } from './puzzles.js';
+import { loadPuzzleRange } from '../puzzles.js';
 import { uciToMove } from '../explain.js';
 
 const KEY = 'sct.calc';
@@ -51,7 +51,8 @@ export function renderCalc(root) {
 
   async function next() {
     sel = null; job = null;
-    const all = await loadPuzzles();
+    const r = store.puzzleState().rating;
+    const all = await loadPuzzleRange(r - 300, r + 300);
     if (destroyed) return;
     if (mode === 'calc') startCalc(all); else startVisual(all);
   }

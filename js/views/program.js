@@ -6,7 +6,8 @@ import { header, progressBar, accColor } from '../components.js';
 import { store } from '../storage.js';
 import { LESSONS } from '../lessons.js';
 import { loadProgram, saveProgram, resetProgram, weekProgress, currentStrength, weekReport, SKILLS, AREAS } from '../program.js';
-import { loadPuzzles, solveSequence } from './puzzles.js';
+import { solveSequence } from './puzzles.js';
+import { loadPuzzleRange } from '../puzzles.js';
 import { nullMoveFen } from './threats.js';
 
 const SELF = [
@@ -154,7 +155,7 @@ export function renderPlacement(root) {
 
   // 2) Taktik (adaptiv)
   async function stepTactic() {
-    const all = await loadPuzzles();
+    const all = await loadPuzzleRange(res.tactic.est - 400, res.tactic.est + 400);
     if (destroyed) return;
     boardCol.style.display = '';
     if (res.tactic.n >= TACTIC_N || !all.length) { stepThreats(); return; }
