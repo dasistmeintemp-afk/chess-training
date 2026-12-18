@@ -67,6 +67,11 @@ export async function login(server, name, password, invite = null) {
 }
 export async function logout() {
   const s = syncState();
+  // Benachrichtigungen dieses Geräts gehören zum Konto: beim Abmelden austragen
+  try {
+    const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+    if (sub && s.token) { await call(s, '/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
+  } catch { /* egal */ }
   try { if (s.token) await call(s, '/logout', { method: 'POST' }); } catch { /* offline – egal */ }
   localStorage.removeItem(BASE_KEY);
   saveState({ server: s.server });

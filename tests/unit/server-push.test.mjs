@@ -101,3 +101,24 @@ test('Statistik, Zuschauen und Reaktionen', async () => {
   const won = st.list.find((x) => x.id === g.id);
   assert.equal(won.score, 1); assert.equal(won.color, 'b'); assert.equal(won.opp.name, 'Papa'); assert.ok(won.after > 1200);
 });
+
+test('Sicherheit: nur Push-Dienste der Browser, ein Gerät = ein Konto, Test gebremst', async () => {
+  const papa = await login('Papa'); const lena = await login('Lena');
+  const ua = createECDH('prime256v1'); ua.generateKeys();
+  const keys = { p256dh: ua.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') };
+  for (const endpoint of ['https://192.168.1.10/admin', 'https://unraid.local/api', 'https://fcm.googleapis.com.evil.example/x', 'https://fcm.googleapis.com:8443/x', 'http://fcm.googleapis.com/x']) {
+    assert.equal((await post('/api/push/subscribe', { subscription: { endpoint, keys } }, papa)).status, 400, endpoint);
+  }
+  for (const endpoint of ['https://fcm.googleapis.com/fcm/send/abc', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/QF', 'https://wns2-db5p.notify.windows.com/w/?token=x']) {
+    assert.equal((await post('/api/push/subscribe', { subscription: { endpoint, keys } }, papa)).status, 200, endpoint);
+  }
+  // dasselbe Gerät meldet sich mit Lenas Konto an: bei Papa fällt es raus
+  assert.equal((await post('/api/push/subscribe', { subscription: { endpoint: 'https://web.push.apple.com/QF', keys } }, lena)).status, 200);
+  const subsFile = JSON.parse((await import('node:fs')).readFileSync(join(dir, 'push.json'), 'utf8'));
+  assert.ok(!subsFile.aaaaaaaaaaaaaaaa.some((x) => x.endpoint === 'https://web.push.apple.com/QF'), 'nicht mehr bei Papa');
+  assert.ok(subsFile.bbbbbbbbbbbbbbbb.some((x) => x.endpoint === 'https://web.push.apple.com/QF'), 'jetzt bei Lena');
+  const { isPushHost } = await import('../../server/push.mjs');
+  assert.ok(isPushHost('fcm.googleapis.com') && !isPushHost('evil-fcm.googleapis.com.example'));
+  assert.equal((await post('/api/push/test', {}, papa)).status, 200);
+  assert.equal((await post('/api/push/test', {}, papa)).status, 429, 'zweiter Test sofort danach gebremst');
+});

@@ -41,7 +41,7 @@ export function renderTasks(root) {
       (d.sent || []).length ? h('div', { class: 'list' }, d.sent.map((t) => h('div', { class: 'list-item task-sent' },
         h('div', { class: 'grow' }, h('b', {}, t.title), h('div', { class: 'muted small' }, fmtDate(t.created)),
           h('div', { class: 'task-results' }, t.to.map((r) => h('span', { class: 'task-person' }, r.name, ' ', status(r.result))))),
-        h('button', { class: 'icon-btn', 'aria-label': 'Aufgabe löschen', onclick: async () => { if (await modal('Aufgabe löschen?', `<p>„${t.title}“ verschwindet auch bei den Empfängern.</p>`, [{ label: 'Löschen', value: true, class: 'danger' }, { label: 'Abbrechen', value: false }])) { await taskApi.remove(t.id).catch((e) => toast(e.message)); draw(await refreshTasks() || d); } } }, icon('trash', 18)))))
+        h('button', { class: 'icon-btn', 'aria-label': 'Aufgabe löschen', onclick: async () => { if (await modal('Aufgabe löschen?', h('p', {}, `„${t.title}“ verschwindet auch bei den Empfängern.`), [{ label: 'Löschen', value: true, class: 'danger' }, { label: 'Abbrechen', value: false }])) { await taskApi.remove(t.id).catch((e) => toast(e.message)); draw(await refreshTasks() || d); } } }, icon('trash', 18)))))
         : h('p', { class: 'muted' }, 'Stellung im Analysebrett aufbauen und „Als Aufgabe schicken“ wählen.'),
       h('a', { class: 'btn', href: '#/analysis' }, icon('plus', 18), 'Neue Aufgabe im Analysebrett'));
   };

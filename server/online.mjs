@@ -336,7 +336,7 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
     let me = g && colorOf(g, user.id);
     const action = m[2];
     // Zuschauen: Mitglieder gemeinsamer Gruppen dürfen laufende und beendete Partien ansehen (nur lesen)
-    if (g && !me && !action && req.method === 'GET' && (g.status === 'active' || g.status === 'finished') && watchable(g, user)) {
+    if (g && !me && !action && req.method === 'GET' && (g.status === 'active' || (g.status === 'finished' && Date.now() - (g.ended || 0) < 30 * 60000)) && watchable(g, user)) {
       checkTime(g);
       const rev = q.has('rev') ? +q.get('rev') : NaN;
       waitFor(gameWaiters, g.id, res, () => g.rev !== rev, () => { if (!res.writableEnded) send(res, 200, view(g, user.id)); });

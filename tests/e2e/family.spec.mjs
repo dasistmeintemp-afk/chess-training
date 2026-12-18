@@ -44,21 +44,25 @@ test('Einladen per Link, Beitreten, Rangliste und neuer Code', async ({ browser 
   await expect(admin.locator('.rank-list')).toContainText('Admin-E2E (du)');
   await expect(admin.locator('.rank-list')).toContainText('Kind-E2E');
 
-  // Verwaltung: Konten sichtbar; neuer Code macht den alten Link ungültig
+  // Verwaltung: Konten sichtbar; neuer Code macht den alten Link ungültig.
+  // Geprüft an einer eigenen Gruppe – den gemeinsamen Code der „Familie“ brauchen andere Tests gleichzeitig.
   await admin.goto('/#/verwaltung');
   await expect(fam.locator('.admin-user', { hasText: 'Kind-E2E' })).toBeVisible();
-  await fam.locator('details').evaluate((d) => { d.open = true; });
-  await fam.getByRole('button', { name: 'Neuen Code erzeugen' }).click();
+  const own = `Codetest-${Date.now() % 100000}`;
+  await admin.evaluate(async (name) => { const m = await import('/js/sync.js'); await m.createGroup(name); }, own);
+  await admin.reload();
+  const grp = admin.locator('.group-card', { hasText: own });
+  await grp.locator('details').evaluate((d) => { d.open = true; });
+  const oldLink = (await grp.locator('.invite-link').textContent()).trim();
+  await grp.getByRole('button', { name: 'Neuen Code erzeugen' }).click();
   await admin.locator('.modal button.primary').click();
-  await expect(fam.locator('.invite-link')).not.toHaveText(link);
+  await expect(grp.locator('.invite-link')).not.toHaveText(oldLink);
   const late = await newPage(browser);
-  await late.goto(link.replace(/^https?:\/\/[^/]+/, ''));
+  await late.goto(oldLink.replace(/^https?:\/\/[^/]+/, ''));
   await late.locator('input[placeholder^="Dein Name"]').fill('Zu-Spaet');
   await late.locator('input[type=password]').fill('geheim1234');
   await late.getByRole('button', { name: 'Konto erstellen' }).click();
   await expect(late.locator('main')).toContainText('Einladungscode stimmt nicht');
-  // für andere Tests den ursprünglichen Code wiederherstellen
-  await admin.evaluate(async (code) => { const m = await import('/js/sync.js'); await m.adminNewInvite(false, code); }, INVITE);
 });
 
 test('Datenschutz: Seite ohne Anmeldung, Daten herunterladen und Konto löschen', async ({ page, request }) => {

@@ -302,6 +302,7 @@ export class Board {
     const fenChanged = this._boardFen !== undefined && boardFen !== this._boardFen;
     this._boardFen = boardFen;
     this.chess = chess;
+    this.wrap.dataset.fen = chess.fen(); // gezeigte Stellung (Tests warten darauf statt auf feste Zeiten)
     const turn = chess.turn();
     // Vorzug (Premove): ist der Gegner am Zug, darf man schon den nächsten Zug vormerken
     const premove = !!(this.opts.premove && interactive && interactive !== turn && store.settings().premove !== false && !chess.isGameOver());

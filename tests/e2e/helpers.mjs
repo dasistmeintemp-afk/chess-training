@@ -61,6 +61,25 @@ export async function playMove(page, uci) {
   }
 }
 
+/** Warten, bis das Brett genau diese Stellung zeigt (z. B. nach der Antwort des Gegners). */
+export async function waitForFen(page, fen, timeout = 15_000) {
+  const board = fen.split(' ').slice(0, 2).join(' ');
+  await page.waitForFunction((b) => [...document.querySelectorAll('.board-wrap')].some((w) => (w.dataset.fen || '').startsWith(b)), board, { timeout });
+}
+/** Puzzle-Lösung spielen: eigene Züge, nach jedem auf die Antwort des Gegners warten. */
+export async function playSolution(page, pz, from = 1) {
+  const { Chess } = await import('chess.js');
+  const c = new Chess(pz.fen);
+  for (let i = 0; i < pz.moves.length; i++) {
+    const u = pz.moves[i];
+    if (i >= from && i % 2 === 1) {
+      await waitForFen(page, c.fen());
+      await playMove(page, u);
+    }
+    c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+  }
+}
+
 /** Aktuelles Puzzle (Nummer steht unter der Aufgabe). */
 export async function currentPuzzle(page) {
   await expect(page.locator('.side-col')).toContainText('Puzzle #');

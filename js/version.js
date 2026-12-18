@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.27.0';
+export const APP_VERSION = '2.27.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.27.1',
+    date: '2026-12-18',
+    items: [
+      'Sicherheit: Benachrichtigungen gehen nur noch an die Push-Dienste der Browser – der Server lässt sich nicht mehr dazu bringen, Anfragen an andere Adressen (z. B. im Heimnetz) zu schicken',
+      'Abmelden trägt die Benachrichtigungen dieses Geräts aus; meldet sich jemand anderes auf demselben Gerät an, bekommt nur noch er die Meldungen',
+      'Gelöschte Konten verlieren auch Aufgaben und Benachrichtigungs-Abos, gesperrte bekommen keine Meldungen mehr',
+      'Zuschauen bei beendeten Partien anderer nur noch kurz nach dem Ende',
+    ],
+  },
   {
     version: '2.27.0',
     date: '2026-12-17',

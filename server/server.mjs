@@ -368,7 +368,7 @@ async function api(req, res, path) {
       }
       const b = await readBody(req, MAX_AUTH_BYTES);
       target.blocked = !!b.blocked;
-      if (target.blocked) accounts.tokens = accounts.tokens.filter((t) => t.user !== target.id);
+      if (target.blocked) { accounts.tokens = accounts.tokens.filter((t) => t.user !== target.id); push.forget(target.id); }
       saveAccounts();
       return send(res, 200, { blocked: target.blocked });
     }
@@ -378,6 +378,8 @@ async function api(req, res, path) {
       if (!accounts.users.some((u) => u.id === m[1])) return send(res, 404, { error: 'Konto nicht gefunden.' });
       online.forget(m[1]);
       analysis.forget(m[1]);
+      tasks.forget(m[1]);
+      push.forget(m[1]);
       accounts.users = accounts.users.filter((u) => u.id !== m[1]);
       accounts.tokens = accounts.tokens.filter((t) => t.user !== m[1]);
       saveAccounts();

@@ -1,12 +1,10 @@
 // Puzzles: lösen, falscher Zug mit Widerlegung, Weiterspielen.
-import { test, expect, playMove, currentPuzzle } from './helpers.mjs';
+import { test, expect, playMove, currentPuzzle, playSolution, waitForFen } from './helpers.mjs';
+import { Chess } from 'chess.js';
 
-async function solve(page, pz) {
-  for (let i = 1; i < pz.moves.length; i += 2) {
-    await page.waitForTimeout(900); // Gegnerzug abwarten
-    await playMove(page, pz.moves[i]);
-  }
-}
+const solve = (page, pz) => playSolution(page, pz);
+/** Stellung nach dem ersten Gegnerzug (dann ist man selbst dran) */
+const afterSetup = (pz) => { const c = new Chess(pz.fen); c.move({ from: pz.moves[0].slice(0, 2), to: pz.moves[0].slice(2, 4), promotion: pz.moves[0][4] }); return c.fen(); };
 
 test('Puzzle richtig lösen', async ({ page }) => {
   await page.goto('/#/puzzles');
@@ -31,7 +29,7 @@ test('falscher Zug: Widerlegung ansehen, dann richtig lösen', async ({ page }) 
     }, { fen: pz.fen, first: pz.moves[0], sol: pz.moves[1] });
   }
   expect(wrong, 'Puzzle mit falschem Zug gefunden').toBeTruthy();
-  await page.waitForTimeout(900);
+  await waitForFen(page, afterSetup(pz));
   await playMove(page, wrong);
   await expect(page.locator('.puzzle-msg')).toContainText('ist nicht die Lösung');
   await page.getByRole('button', { name: 'Ab hier weiterspielen' }).click();
@@ -39,8 +37,7 @@ test('falscher Zug: Widerlegung ansehen, dann richtig lösen', async ({ page }) 
   await expect(page.locator('.explore-eval')).toContainText(/Bewertung|Matt|Remis/, { timeout: 30_000 });
   await page.locator('.explore button', { hasText: 'Beenden' }).click();
   await page.getByRole('button', { name: 'Nochmal versuchen' }).click();
-  await playMove(page, pz.moves[1]);
-  for (let i = 3; i < pz.moves.length; i += 2) { await page.waitForTimeout(900); await playMove(page, pz.moves[i]); }
+  await playSolution(page, pz);
   await expect(page.locator('.puzzle-msg')).toContainText('Gelöst');
 });
 

@@ -15,6 +15,10 @@ import { createECDH, createCipheriv, createPrivateKey, generateKeyPairSync, hkdf
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const fromB64u = (s) => Buffer.from(String(s), 'base64url');
 const MAX_SUBS = 10; // je Konto (Geräte/Browser)
+// Nur die Push-Dienste der Browser (Chrome/Edge/Firefox/Safari): Sonst könnte jemand mit Konto eine beliebige
+// Adresse eintragen und den Server Anfragen an Geräte im Heimnetz schicken lassen (SSRF).
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /^[a-z0-9-]+\.notify\.windows\.com$/];
+export const isPushHost = (host) => PUSH_HOSTS.some((re) => re.test(String(host).toLowerCase()));
 
 /** Nutzdaten für ein Abo verschlüsseln (RFC 8291 / RFC 8188, ein Datensatz). */
 export function encryptPayload(payload, p256dh, auth, { salt = randomBytes(16), ecdh = null } = {}) {
@@ -61,6 +65,8 @@ export function createPush({ dataDir, readJson, writeJson, send, readBody, subje
   const saveSubs = () => writeJson(SUBS, subs, true);
 
   async function deliver(sub, payload) {
+    const u = new URL(sub.endpoint);
+    if (!(u.protocol === 'https:' && !u.port && isPushHost(u.hostname)) && !(process.env.PUSH_ALLOW_HTTP === '1' && ['127.0.0.1', 'localhost'].includes(u.hostname))) return 410;
     const body = encryptPayload(JSON.stringify(payload), sub.keys.p256dh, sub.keys.auth);
     const r = await fetch(sub.endpoint, {
       method: 'POST', body, signal: AbortSignal.timeout(10000),
@@ -85,6 +91,7 @@ export function createPush({ dataDir, readJson, writeJson, send, readBody, subje
     return sent;
   }
 
+  const lastTest = new Map();
   async function handle(req, res, path, user) {
     if (!path.startsWith('/api/push/')) return false;
     if (path === '/api/push/key' && req.method === 'GET') return send(res, 200, { key: keys.publicB64 }), true;
@@ -93,8 +100,10 @@ export function createPush({ dataDir, readJson, writeJson, send, readBody, subje
       const s = b.subscription || {};
       let url; try { url = new URL(String(s.endpoint)); } catch { url = null; }
       // nur https (PUSH_ALLOW_HTTP=1 ausschließlich für die Tests mit einem lokalen Push-Dienst)
-      if (!url || (url.protocol !== 'https:' && !(process.env.PUSH_ALLOW_HTTP === '1' && url.protocol === 'http:')) || !s.keys?.p256dh || !s.keys?.auth) return send(res, 400, { error: 'Ungültiges Abo.' }), true;
+      const testMode = process.env.PUSH_ALLOW_HTTP === '1' && url?.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname);
+      if (!url || !(testMode || (url.protocol === 'https:' && !url.port && isPushHost(url.hostname))) || !s.keys?.p256dh || !s.keys?.auth) return send(res, 400, { error: 'Ungültiges Abo (nur Push-Dienste der Browser).' }), true;
       try { encryptPayload('x', s.keys.p256dh, s.keys.auth); } catch { return send(res, 400, { error: 'Ungültiges Abo.' }), true; }
+      for (const uid of Object.keys(subs)) if (uid !== user.id) subs[uid] = subs[uid].filter((x) => x.endpoint !== s.endpoint);
       const list = (subs[user.id] || []).filter((x) => x.endpoint !== s.endpoint);
       list.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, created: Date.now() });
       subs[user.id] = list.slice(-MAX_SUBS);
@@ -108,6 +117,8 @@ export function createPush({ dataDir, readJson, writeJson, send, readBody, subje
       return send(res, 200, { ok: true }), true;
     }
     if (path === '/api/push/test' && req.method === 'POST') {
+      if (Date.now() - (lastTest.get(user.id) || 0) < 10000) return send(res, 429, { error: 'Bitte kurz warten.' }), true;
+      lastTest.set(user.id, Date.now());
       const sent = await notify(user.id, { title: 'CoaChess', body: 'Benachrichtigungen funktionieren 👍', url: '#/', tag: 'test' });
       return send(res, 200, { sent }), true;
     }

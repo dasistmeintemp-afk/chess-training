@@ -145,14 +145,14 @@ export function renderLocalGame(root) {
   async function offerDraw() {
     if (g.result || g.moves.length < 2) return;
     const turn = chess().turn(); const other = turn === 'w' ? 'b' : 'w';
-    const ok = await modal('Remis?', `<p>${g.players[turn]} bietet Remis an. Nimmt ${g.players[other]} an?</p>`, [{ label: 'Remis annehmen', value: true, class: 'primary' }, { label: 'Weiterspielen', value: false }]);
+    const ok = await modal('Remis?', h('p', {}, `${g.players[turn]} bietet Remis an. Nimmt ${g.players[other]} an?`), [{ label: 'Remis annehmen', value: true, class: 'primary' }, { label: 'Weiterspielen', value: false }]);
     if (ok) finish('1/2-1/2', 'Remis vereinbart');
   }
 
   async function resign() {
     if (g.result) return;
     const turn = chess().turn();
-    const ok = await modal('Aufgeben?', `<p>${g.players[turn]} (am Zug) gibt die Partie auf.</p>`, [{ label: 'Aufgeben', value: true, class: 'danger' }, { label: 'Weiterspielen', value: false }]);
+    const ok = await modal('Aufgeben?', h('p', {}, `${g.players[turn]} (am Zug) gibt die Partie auf.`), [{ label: 'Aufgeben', value: true, class: 'danger' }, { label: 'Weiterspielen', value: false }]);
     if (ok) finish(turn === 'w' ? '0-1' : '1-0', `${g.players[turn]} gibt auf`);
   }
 

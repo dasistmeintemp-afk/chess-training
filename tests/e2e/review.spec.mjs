@@ -1,9 +1,7 @@
 // Puzzle-Wiederholung und Woodpecker-Methode.
-import { test, expect, playMove, currentPuzzle, PUZZLES } from './helpers.mjs';
+import { test, expect, playMove, currentPuzzle, PUZZLES, playSolution } from './helpers.mjs';
 
-async function solveFrom(page, pz) {
-  for (let i = 1; i < pz.moves.length; i += 2) { await page.waitForTimeout(900); await playMove(page, pz.moves[i]); }
-}
+const solveFrom = (page, pz) => playSolution(page, pz);
 
 test('verpatztes Puzzle kommt zur Wiederholung und rückt nach richtiger Lösung weiter', async ({ page }) => {
   await page.goto('/#/puzzles');
