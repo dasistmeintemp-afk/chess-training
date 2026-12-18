@@ -8,7 +8,7 @@ import { uciToMove, pvToSan, explainSolution, explainWrongMove } from '../explai
 import { evalPosition } from '../analysis.js';
 import { formatScore, getEngine } from '../engine.js';
 import { reviewFailed, reviewResult, dueReviews, REVIEW_DAYS } from '../puzzlereview.js';
-import { THEMES, loadPuzzles, loadPuzzleRange, puzzleIndex, puzzlesById, pickRated, markSeen, recentSeen } from '../puzzles.js';
+import { THEMES, loadPuzzles, loadPuzzleRange, puzzleIndex, pickRated, markSeen, recentSeen, serverPoolStatus, takeFromPool, refillPool, rememberShown, anyPuzzlesById } from '../puzzles.js';
 
 export { loadPuzzles, THEMES };
 
@@ -120,10 +120,12 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   const themeSel = h('select', { class: 'select', onchange: (e) => { theme = e.target.value; next(); } },
     Object.entries(THEMES).map(([k, v]) => h('option', { value: k, selected: k === theme }, v)));
   // Anzahl je Thema nachtragen, sobald die Puzzles geladen sind
-  puzzleIndex().then((idx) => {
+  // Anzahl je Thema: mit Server-Vorrat dessen Zahlen (die Puzzles der App sind darin enthalten)
+  Promise.all([puzzleIndex(), serverPoolStatus().catch(() => null)]).then(([idx, srv]) => {
+    const counts = srv?.enabled && srv.themes?.all ? srv.themes : idx.themes;
     for (const o of themeSel.options) {
       if (o.value === 'review') { const n = dueReviews().length; o.textContent = `Wiederholen (${n} fällig)`; o.disabled = !n && theme !== 'review'; continue; }
-      const n = idx.themes[o.value] || 0; o.textContent = `${THEMES[o.value]} (${n})`; o.disabled = !n;
+      const n = Math.max(counts[o.value] || 0, idx.themes[o.value] || 0); o.textContent = `${THEMES[o.value]} (${n.toLocaleString('de-DE')})`; o.disabled = !n;
     }
   });
   const rushBar = h('div', { class: 'rush-bar' });
@@ -162,7 +164,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     } else {
       // Fällige Wiederholungen: als eigenes Thema oder eingestreut (etwa jedes dritte Puzzle)
       const due = dueReviews();
-      const duePz = due.length && (theme === 'review' || theme === 'all') ? await puzzlesById(due) : [];
+      const duePz = due.length && (theme === 'review' || theme === 'all') ? await anyPuzzlesById(due) : [];
       if (stale()) return;
       if (theme === 'review' || (theme === 'all' && duePz.length && (Math.random() < 0.34 || duePz.length >= 10))) {
         if (duePz.length) {
@@ -172,10 +174,19 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
         }
         if (theme === 'review') { info.innerHTML = '<p><b>Keine Wiederholungen fällig.</b> Verpatzte Puzzles kommen nach 1, 3, 7 und 16 Tagen wieder.</p>'; return; }
       }
+      // zuerst der Vorrat vom eigenen Server (wenn vorhanden), sonst die Puzzles der App;
       // nie gespielte zuerst, nicht kürzlich gezeigte danach; verpatzte nur über die Wiederholung
-      const pick = await pickRated({ rating: state.rating, theme, done: state.done, seen: recentSeen() });
+      const want = { rating: state.rating, theme, done: state.done, seen: recentSeen() };
+      let fromServer = takeFromPool(want);
+      if (!fromServer && (await serverPoolStatus().catch(() => null))?.enabled && navigator.onLine !== false) {
+        await Promise.race([refillPool(state.rating, theme), new Promise((r) => setTimeout(r, 2500))]);
+        if (stale()) return;
+        fromServer = takeFromPool(want);
+      }
+      const pick = fromServer ? null : await pickRated(want);
       if (stale()) return;
-      pool = pick ? [pick.puzzle] : [];
+      pool = fromServer ? [fromServer] : pick ? [pick.puzzle] : [];
+      refillPool(state.rating, theme).catch(() => {}); // im Hintergrund nachfüllen
     }
     if (!pool.length) { info.innerHTML = '<p>Keine Puzzles in dieser Kategorie gefunden.</p>'; return; }
     current = pool[Math.floor(Math.random() * pool.length)];
@@ -187,6 +198,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   function start() {
     const p = current;
     markSeen(p.id);
+    rememberShown(p);
     info.innerHTML = '';
     const msg = h('div', { class: 'puzzle-msg' });
     const userColor = new Chess(p.fen).turn() === 'w' ? 'b' : 'w';

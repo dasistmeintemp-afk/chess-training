@@ -9,7 +9,7 @@ import qrcode from '../vendor/qrcode.js';
 import {
   onlineApi, syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, inviteLink, syncNow, adminOperator,
   getGroups, createGroup, joinGroup, groupDetail, updateGroup, deleteGroup, setGroupAdmin, removeGroupMember, adminResetPassword, adminBlock,
-  adminStats, adminBackupCreate, adminBackupRestore, adminBackupDownload,
+  adminStats, adminBackupCreate, adminBackupRestore, adminBackupDownload, puzzleApi,
 } from '../sync.js';
 
 const fmtDur = (ms) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = s % 60; return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
@@ -179,6 +179,7 @@ export function renderAdmin(root) {
             tile('Daten', mb(s.data.total), `Fortschritt ${mb(s.data.users)} · Partien ${mb(s.data.online)} · Analysen ${mb(s.data.analysis)} · Backups ${mb(s.data.backups)}`),
             tile('System', `${s.system.cpus} Kerne · Last ${s.system.load[0]}`, `Speicher frei ${mb(s.system.memFree)} von ${mb(s.system.memTotal)} · App ${mb(s.system.rss)} · läuft seit ${dur(s.uptime)} · Version ${s.version}`)),
           h('div', { class: 'row-btns' }, h('button', { class: 'btn small', onclick: draw }, icon('refresh', 16), 'Aktualisieren'))),
+        puzzleCard(s.puzzles),
         h('div', { class: 'section-title' }, 'Backups'),
         h('section', { class: 'card' },
           h('p', { class: 'muted small', style: 'margin-top:0' }, s.backups.keep ? `Jeden Tag automatisch, die letzten ${s.backups.keep} bleiben (Ordner „backups“ im Datenordner). Enthält Konten, Fortschritt, Online-Partien und Turniere. Zusätzlich eine Kopie herunterladen und woanders aufbewahren schadet nie.` : 'Automatische Backups sind ausgeschaltet (BACKUP_KEEP=0).'),
@@ -192,6 +193,27 @@ export function renderAdmin(root) {
             } }, 'Wiederherstellen')))
             : [h('p', { class: 'muted small' }, 'Noch kein Backup.')])));
     }).catch((err) => box.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'muted small' }, err.message))));
+    /** Puzzle-Vorrat: aus der Lichess-Datenbank laden oder ergänzen (Download ~250 MB, nur auf Knopfdruck) */
+    let poll = null;
+    function puzzleCard(p) {
+      clearTimeout(poll);
+      if (!p) return h('section', { class: 'card' }, h('h3', {}, icon('puzzle', 18), 'Puzzle-Vorrat'), h('p', { class: 'muted small' }, 'Braucht SQLite auf dem Server (Node 22.13 oder neuer).'));
+      const run = p.importing && !p.importing.finished;
+      if (run) poll = setTimeout(draw, 3000); // Fortschritt verfolgen
+      const fmt = (n) => Number(n || 0).toLocaleString('de-DE');
+      return h('section', { class: 'card puzzle-pool' },
+        h('h3', {}, icon('puzzle', 18), 'Puzzle-Vorrat'),
+        h('p', { class: 'muted small' }, p.enabled
+          ? `${fmt(p.count)} Puzzles auf dem Server (${mb(p.bytes)}). Angemeldete bekommen daraus Aufgaben, die sie noch nicht kennen; die App hält davon immer einen Stapel für unterwegs bereit. Ohne Verbindung gibt es weiter die 68.800 Puzzles der App.`
+          : 'Noch kein Vorrat. Der Server kann die Lichess-Puzzle-Datenbank (frei nutzbar) laden: gut bewertete, oft gespielte Aufgaben – rund 3,6 Millionen. Download etwa 300 MB, Platzbedarf etwa 0,9 GB, Dauer etwa 20–30 Minuten; der Server bleibt dabei nutzbar.'),
+        run ? h('p', { class: 'small' }, h('span', { class: 'spinner' }), ` Lädt … ${fmt(p.importing.read)} gelesen, ${fmt(p.importing.added)} übernommen`)
+          : p.importing?.error ? h('p', { class: 'small', style: { color: 'var(--danger)' } }, `Letzter Versuch fehlgeschlagen: ${p.importing.error}`)
+            : p.updated ? h('p', { class: 'muted small' }, `Zuletzt aktualisiert: ${fmtDate(p.updated)}`) : null,
+        run ? null : h('div', { class: 'row-btns' }, h('button', { class: 'btn small primary', onclick: async () => {
+          if (!p.enabled && !(await confirmBox('Puzzle-Vorrat laden?', 'Der Server lädt die Lichess-Puzzle-Datenbank (etwa 300 MB) und legt rund 3,6 Millionen Aufgaben in DATA_DIR/puzzles.sqlite ab (etwa 0,9 GB). Das dauert etwa 20–30 Minuten; der Server bleibt dabei nutzbar. Die Datenbank gehört nicht zu den Backups – sie lässt sich jederzeit neu laden.', 'Laden', 'primary'))) return;
+          try { await puzzleApi.startImport(); toast('Puzzle-Vorrat wird geladen …'); draw(); } catch (err) { toast(err.message); }
+        } }, icon('download', 16), p.enabled ? 'Neue Puzzles ergänzen' : 'Vorrat laden')));
+    }
     draw();
     return h('div', {}, h('div', { class: 'section-title' }, 'Server'), box);
   }

@@ -11,7 +11,7 @@ const STATE_KEY = 'sct.sync';
 const BASE_KEY = 'sct.syncbase';
 // Gerätebezogen, wird nicht synchronisiert
 // (die laufende Partie 'sct.current' wird mitgenommen: am Handy anfangen, am PC weiterspielen)
-const EXCLUDE = new Set([STATE_KEY, BASE_KEY, 'sct.seenVersion', 'sct.settings', 'sct.games', 'sct.board']);
+const EXCLUDE = new Set([STATE_KEY, BASE_KEY, 'sct.seenVersion', 'sct.settings', 'sct.games', 'sct.board', 'sct.puzzlepool']);
 
 // ---------- Zustand ----------
 const isApp = () => location.hostname === 'appassets.androidplatform.net';
@@ -395,6 +395,14 @@ export const taskApi = {
   remove: (id) => apiJson(`/tasks/${id}`, { method: 'DELETE' }),
 };
 export const groupProgress = (gid) => apiJson(`/groups/${gid}/progress`);
+/** Puzzle-Vorrat auf dem Server (server/puzzles.mjs) */
+export const puzzleApi = {
+  status: () => apiJson('/puzzles/status', { timeout: 8000 }),
+  next: (rating, theme, n) => apiJson(`/puzzles/next?rating=${Math.round(rating)}&theme=${encodeURIComponent(theme)}&n=${n}`, { timeout: 10000 }),
+  played: (ids) => apiJson('/puzzles/played', { method: 'POST', body: { ids }, timeout: 20000 }),
+  byId: (ids) => apiJson(`/puzzles/byid?ids=${ids.join(',')}`, { timeout: 10000 }),
+  startImport: () => apiJson('/admin/puzzles/import', { method: 'POST', body: {} }),
+};
 export const adminStats = () => apiJson('/admin/stats');
 export const adminBackupCreate = () => apiJson('/admin/backups', { method: 'POST', body: {} });
 export const adminBackupRestore = (name) => apiJson(`/admin/backups/${encodeURIComponent(name)}/restore`, { method: 'POST', body: {} });

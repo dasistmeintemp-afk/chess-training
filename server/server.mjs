@@ -62,6 +62,7 @@ import { createTournaments } from './tournaments.mjs';
 import { createTasks } from './tasks.mjs';
 import { createPush } from './push.mjs';
 import { createBackups } from './backup.mjs';
+import { createPuzzleService } from './puzzles.mjs';
 
 // ---------- Einstellungen ----------
 const here = dirname(fileURLToPath(import.meta.url));
@@ -83,9 +84,11 @@ const LIMITS = {
 const STORAGE = (env.STORAGE || 'sqlite').toLowerCase() === 'json' ? 'json' : 'sqlite';
 /** @type {(import('./storage.mjs').Storage & { close?: () => void })|null} */
 let chosen = null;
+/** node:sqlite (auch für den Puzzle-Vorrat), falls verfügbar */
+let sqlite = null;
+try { sqlite = await loadSqlite(); } catch (e) { console.error(`SQLite nicht verfügbar (${e.message})`); }
 if (STORAGE === 'sqlite') {
-  let sqlite = null;
-  try { sqlite = await loadSqlite(); } catch (e) { console.error(`SQLite nicht verfügbar (${e.message}) – verwende JSON-Dateien.`); }
+  if (!sqlite) console.error('SQLite nicht verfügbar – verwende JSON-Dateien.');
   if (sqlite) {
     const db = createSqliteStorage(join(DATA_DIR, 'coachess.sqlite'), sqlite);
     try {
@@ -130,9 +133,14 @@ analysis = createAnalysisService({ storage, send, readBody, engine: engineServic
 tournaments = createTournaments({ storage, send, readBody, online, getAccounts, groupsOf, groupById, isGroupAdmin });
 const tasks = createTasks({ storage, send, readBody, getAccounts, shareGroup, notify });
 const backups = createBackups({ dataDir: DATA_DIR, storage });
+// Puzzle-Vorrat (eigene Datenbank DATA_DIR/puzzles.sqlite; braucht SQLite). Geladen wird er erst auf Knopfdruck in der Verwaltung.
+// PUZZLE_SOURCE_FILE: statt des Downloads eine lokale lichess_db_puzzle.csv.zst lesen (Tests, Server ohne Internet)
+const puzzles = sqlite ? createPuzzleService({
+  dataDir: DATA_DIR, publicDir: PUBLIC_DIR, sqlite, send, readBody, isAdmin: accounts.isAdmin, sourceFile: env.PUZZLE_SOURCE_FILE || undefined,
+}) : null;
 
 /** Alles, was andere Module über ein Konto wissen, vergessen (Konto löschen) */
-const forgetUser = (uid) => { online.forget(uid); analysis.forget(uid); tasks.forget(uid); push.forget(uid); };
+const forgetUser = (uid) => { online.forget(uid); analysis.forget(uid); tasks.forget(uid); push.forget(uid); puzzles?.forget(uid); };
 
 const STARTED = Date.now();
 let APP_VERSION = '?';
@@ -155,6 +163,7 @@ function stats() {
     groups: accounts.data.groups.length, games: online.stats(), tournaments: tournaments.stats(),
     engine: engineService.stats(), analysis: analysis.stats(), data: dataUsage,
     backups: { keep: backups.keep, list: backups.list().slice(0, 20) },
+    puzzles: puzzles ? { ...puzzles.status(), bytes: dirSize(join(DATA_DIR, 'puzzles.sqlite')) } : null,
   };
 }
 
@@ -169,9 +178,10 @@ router
   .mount('/api/tournaments', tournaments.handle)
   .mount('/api/tasks', tasks.handle)
   .mount('/api/push/', push.handle);
+if (puzzles) router.mount('/api/puzzles', puzzles.handle).mount('/api/admin/puzzles', puzzles.handle);
 accountRoutes(router, {
   accounts, limiter, limits: LIMITS, forgetUser,
-  exportExtras: (uid) => ({ onlineGames: online.exportFor(uid), tasks: tasks.exportFor(uid) }),
+  exportExtras: (uid) => ({ onlineGames: online.exportFor(uid), tasks: tasks.exportFor(uid), ...(puzzles ? puzzles.exportFor(uid) : {}) }),
 });
 adminRoutes(router, { accounts, backups, limits: LIMITS, forgetUser, revokePush: push.forget, stats, restart: () => setTimeout(() => process.exit(0), 500) });
 groupRoutes(router, { accounts, limiter, limits: LIMITS, taskStats: tasks.statsFor });
@@ -196,7 +206,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 // Sauber beenden (docker stop / Update): keine neuen Anfragen, laufende abschließen
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { engineService.close(); server.close(() => { storage.close?.(); process.exit(0); }); setTimeout(() => process.exit(0), 3000).unref(); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { engineService.close(); server.close(() => { storage.close?.(); puzzles?.close(); process.exit(0); }); setTimeout(() => process.exit(0), 3000).unref(); });
 
 // Zeitlimits gegen hängende Verbindungen (Long-Polling dauert höchstens 25 s)
 server.headersTimeout = 20000;

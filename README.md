@@ -154,6 +154,11 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
   in Node eingebaut). Beim ersten Start nach dem Update übernimmt der Server die bisherigen JSON-Dateien automatisch und legt
   die Originale nach `DATA_DIR/json-archiv` (nichts wird gelöscht). Ist `accounts.json` beschädigt, startet er nicht und
   verändert nichts. `STORAGE=json` schaltet zurück auf einzelne JSON-Dateien (dann aus `json-archiv` zurückkopieren).
+- **Puzzle-Vorrat:** In der Verwaltung lädt der Server auf Knopfdruck die Lichess-Puzzle-Datenbank (CC0, etwa 300 MB
+  Download) nach `DATA_DIR/puzzles.sqlite`: rund 3,6 Millionen gut bewertete Aufgaben (etwa 0,9 GB, Import 20–30 Minuten
+  in einem eigenen Thread). Angemeldete bekommen daraus Puzzles, die sie noch nicht kennen; die App hält davon einen Stapel
+  auf dem Gerät bereit und hat ohne Verbindung weiter ihre eigenen 68.800 Puzzles. „Neue Puzzles ergänzen“ holt später
+  Neues dazu. Auswahl: `PUZZLE_MIN_PLAYS` (Standard 200), `PUZZLE_MIN_POP` (Standard 80). Nicht Teil der Backups.
 - **Backups:** täglich nach `DATA_DIR/backups` (gzip-JSON mit Konten, Fortschritt, Online-Partien, Turnieren),
   `BACKUP_KEEP` (Standard 14, `0` = aus). In der Verwaltung: jetzt sichern, herunterladen, wiederherstellen (der aktuelle
   Stand wird vorher gesichert; danach startet der Server neu – Docker startet ihn wieder). Backups enthalten die

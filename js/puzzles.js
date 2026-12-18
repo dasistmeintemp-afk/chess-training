@@ -4,6 +4,7 @@
 // meist zwei, drei Teile rund um die eigene Wertung statt aller 21.000 Puzzles.
 // Erzeugt werden die Teile mit: node tools/split-puzzles.mjs (aus data/puzzles.json und data/puzzles-lichess.json)
 import { readJSON, safeSetItem } from './storage.js';
+import { puzzleApi, syncState } from './sync.js';
 
 export const THEMES = {
   all: 'Alle Themen', review: 'Wiederholen', mate: 'Matt', mateIn1: 'Matt in 1', mateIn2: 'Matt in 2', mateIn3: 'Matt in 3+', backRank: 'Grundreihe', fork: 'Gabel', pin: 'Fesselung', skewer: 'Spieß', discovered: 'Abzug', hanging: 'Hängende Figur schlagen',
@@ -127,4 +128,123 @@ export async function prefetchPuzzles(rating, spread = 250) {
     if (parts.has(b.file)) continue;
     try { await fetch(b.file, { priority: 'low' }); } catch { return; } // offline: später erneut
   }
+}
+
+// ---------- Vorrat vom eigenen Server ----------
+// Angemeldet und der Server hat einen Puzzle-Vorrat (Verwaltung → Puzzle-Vorrat): die App hält einen Stapel
+// Server-Puzzles rund um die Wertung auf dem Gerät bereit (auch offline nutzbar) und meldet gespielte Puzzles
+// zurück, damit der Server keine schickt, die man schon kennt. Ohne Server oder Verbindung: die Puzzles der App.
+const POOL_KEY = 'sct.puzzlepool'; // nur dieses Gerät (wird nicht synchronisiert)
+const POOL_TARGET = 60;   // so viele Server-Puzzles auf Vorrat
+const POOL_LOW = 20;      // darunter wird nachgeladen
+const CACHE_MAX = 1200;   // gezeigte Server-Puzzles merken (für Wiederholungen offline)
+const STATUS_MS = 10 * 60000;
+
+/** @returns {{ queue: any[], cache: Record<string, any>, outbox: number[], status: any, statusAt: number, uploaded: boolean }} */
+export const loadPool = () => ({ queue: [], cache: {}, outbox: [], status: null, statusAt: 0, uploaded: false, ...readJSON(POOL_KEY, {}) });
+const savePool = (p) => safeSetItem(POOL_KEY, JSON.stringify(p));
+const online = () => typeof navigator === 'undefined' || navigator.onLine !== false;
+const loggedIn = () => !!syncState().token;
+
+/** Hat der Server einen Vorrat? (zuletzt bekannter Stand; frischt höchstens alle 10 Minuten auf) */
+export async function serverPoolStatus(force = false) {
+  const pool = loadPool();
+  if (!loggedIn()) return null;
+  if (!force && pool.status && Date.now() - pool.statusAt < STATUS_MS) return pool.status;
+  if (!online()) return pool.status;
+  try { pool.status = await puzzleApi.status(); pool.statusAt = Date.now(); savePool(pool); } catch { /* Server älter oder offline */ }
+  return pool.status;
+}
+const poolReady = (pool) => loggedIn() && !!pool.status?.enabled;
+
+/** Gespielte Puzzles an den Server melden (auch die der App; nach Offline-Phasen nachgeholt) */
+export async function flushPlayed() {
+  const pool = loadPool();
+  if (!poolReady(pool) || !online()) return;
+  let ids = pool.outbox;
+  // beim ersten Mal: alles, was auf diesem Konto schon gespielt wurde
+  if (!pool.uploaded) ids = [...new Set([...ids, ...Object.keys(readJSON('sct.puzzles', {}).done || {}).map(Number), ...recentSeen()])];
+  if (!ids.length) { if (!pool.uploaded) { pool.uploaded = true; savePool(pool); } return; }
+  try {
+    await puzzleApi.played(ids.slice(0, 50000));
+    const now = loadPool();
+    now.outbox = now.outbox.filter((x) => !ids.includes(x));
+    now.uploaded = true;
+    savePool(now);
+  } catch { /* später erneut */ }
+}
+
+/**
+ * Vorrat auffüllen, wenn für diese Wertung und dieses Thema zu wenig da ist.
+ * @param {number} rating
+ * @param {string} theme
+ */
+export async function refillPool(rating, theme) {
+  if (theme === 'review') return;
+  const status = await serverPoolStatus();
+  if (!status?.enabled || !online()) return;
+  await flushPlayed();
+  const pool = loadPool();
+  const fitting = pool.queue.filter((p) => hasTheme(p, theme) && Math.abs(p.rating - rating) <= 200);
+  if (fitting.length >= POOL_LOW) return;
+  let got;
+  try { got = (await puzzleApi.next(rating, theme, POOL_TARGET - fitting.length)).puzzles || []; } catch { return; }
+  const now = loadPool();
+  const have = new Set(now.queue.map((p) => p.id));
+  // passende vorn, alte, weit entfernte nach hinten (und irgendwann weg)
+  now.queue = [...got.filter((p) => !have.has(p.id)), ...now.queue].slice(0, POOL_TARGET * 3);
+  savePool(now);
+}
+
+/**
+ * Nächstes Puzzle aus dem Server-Vorrat: passendes Thema, noch nie gespielt, nicht kürzlich gezeigt, nah an der Wertung.
+ * @param {{ rating: number, theme: string, done: Record<string, number>, seen: number[] }} o
+ * @returns {any|null}
+ */
+export function takeFromPool({ rating, theme, done, seen }) {
+  const pool = loadPool();
+  if (!poolReady(pool)) return null;
+  const recent = new Set(seen);
+  const ok = (p) => hasTheme(p, theme) && !(p.id in done) && !recent.has(p.id);
+  for (const w of [60, 150, 300]) {
+    const cand = pool.queue.filter((p) => ok(p) && Math.abs(p.rating - rating) <= w);
+    if (!cand.length) continue;
+    const pick = cand[Math.floor(Math.random() * cand.length)];
+    pool.queue = pool.queue.filter((p) => p.id !== pick.id);
+    savePool(pool);
+    return pick;
+  }
+  return null;
+}
+
+/** Gezeigtes Puzzle: Server-Puzzles für Wiederholungen offline aufheben, an den Server melden */
+export function rememberShown(p) {
+  const pool = loadPool();
+  if (!loggedIn() || !pool.status?.enabled) return;
+  if (p.server) {
+    pool.cache[p.id] = p;
+    const keys = Object.keys(pool.cache);
+    if (keys.length > CACHE_MAX) {
+      const keep = new Set(Object.keys(readJSON('sct.puzzlereview', {}))); // fällige Wiederholungen nie verwerfen
+      for (const k of keys.slice(0, keys.length - CACHE_MAX)) if (!keep.has(k)) delete pool.cache[k];
+    }
+  }
+  pool.outbox = [...new Set([...pool.outbox, p.id])].slice(-5000);
+  savePool(pool);
+}
+
+/** Puzzles zu IDs auch aus dem Server-Vorrat (für Wiederholungen von Server-Puzzles) */
+export async function anyPuzzlesById(ids) {
+  const local = await puzzlesById(ids);
+  const found = new Set(local.map((p) => p.id));
+  const pool = loadPool();
+  const cached = ids.filter((id) => !found.has(id) && pool.cache[id]).map((id) => pool.cache[id]);
+  for (const p of cached) found.add(p.id);
+  let fetched = [];
+  const missing = ids.filter((id) => !found.has(id));
+  if (missing.length && poolReady(pool) && online()) {
+    try { fetched = (await puzzleApi.byId(missing.slice(0, 200))).puzzles || []; } catch { /* offline */ }
+  }
+  const all = new Map([...local, ...cached, ...fetched].map((p) => [p.id, p]));
+  return ids.map((id) => all.get(id)).filter(Boolean);
 }
