@@ -1,6 +1,6 @@
 // Erklärungen in Worten: Was macht ein Zug? Warum ist er gut oder schlecht?
 import { Chess } from './vendor/chess.js';
-import { PIECE_NAME, PIECE_ACC, PIECE_VAL, sanDe } from './ui.js';
+import { PIECE_NAME, PIECE_ACC, PIECE_VAL, sanDe } from './notation.js';
 
 const opp = (c) => (c === 'w' ? 'b' : 'w');
 // Relativpronomen und Nominativ passend zum Geschlecht (die Dame, der Turm …)

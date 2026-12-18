@@ -3,7 +3,6 @@
 import { onlineApi, syncState } from './sync.js';
 import { store, readJSON } from './storage.js';
 import { detectOpening } from './openings.js';
-import { toast, sound } from './ui.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let state = { v: null, games: [], error: null, loaded: false };
@@ -59,33 +58,42 @@ export function saveFinished(g) {
   return true;
 }
 
-function announce(prev, next) {
-  if (!prev.loaded) return;
+/**
+ * Was hat sich seit dem letzten Stand getan? Meldungen für den Nutzer (ohne die gerade offene Partie).
+ * @param {{ loaded: boolean, games: any[] }} prev
+ * @param {{ games: any[] }} next
+ * @param {string|null} openId  Partie, die gerade angezeigt wird
+ * @returns {{ text: string, alert: boolean }[]}  alert: mit Signalton (neue Herausforderung)
+ */
+export function announcements(prev, next, openId = null) {
+  if (!prev.loaded) return [];
   const old = new Map(prev.games.map((g) => [g.id, g]));
-  const here = location.hash.replace(/^#\/?/, '');
+  const out = [];
   for (const g of next.games) {
+    if (g.id === openId) continue;
     const o = old.get(g.id);
     const opp = opponentOf(g).name;
-    if (here === `online/${g.id}`) continue; // die Partie ist gerade offen
-    if (!o && g.status === 'challenge' && !g.mine) sound.notify();
-    if (!o && g.status === 'challenge' && !g.mine && !g.you) toast(`${opp} sucht einen Gegner${g.openGroup ? ` (${g.openGroup})` : ''}`, 4000);
-    else if (!o && g.status === 'challenge' && !g.mine) toast(`${opp} fordert dich heraus`, 4000);
-    else if (o?.status === 'challenge' && g.status === 'active' && g.mine) toast(`${opp} hat deine Herausforderung angenommen`, 4000);
-    else if (o && g.status === 'active' && g.turn === g.you && g.moves.length > o.moves.length) toast(`${opp} hat gezogen – du bist am Zug`, 4000);
-    else if (o && o.status === 'active' && g.status === 'finished') toast(`Partie gegen ${opp} beendet`, 4000);
+    if (!o && g.status === 'challenge' && !g.mine) out.push({ alert: true, text: g.you ? `${opp} fordert dich heraus` : `${opp} sucht einen Gegner${g.openGroup ? ` (${g.openGroup})` : ''}` });
+    else if (o?.status === 'challenge' && g.status === 'active' && g.mine) out.push({ alert: false, text: `${opp} hat deine Herausforderung angenommen` });
+    else if (o && g.status === 'active' && g.turn === g.you && g.moves.length > o.moves.length) out.push({ alert: false, text: `${opp} hat gezogen – du bist am Zug` });
+    else if (o && o.status === 'active' && g.status === 'finished') out.push({ alert: false, text: `Partie gegen ${opp} beendet` });
   }
+  return out;
 }
+/** Wer die Meldungen anzeigt (die App setzt das beim Start); dazu, welche Partie gerade offen ist */
+let notifier = { show: (_m) => {}, openId: () => null };
 
 function apply(next) {
   const prev = state;
   state = { ...next, error: null, loaded: true };
   for (const g of state.games) saveFinished(g);
-  announce(prev, state);
+  for (const m of announcements(prev, state, notifier.openId())) notifier.show(m);
   for (const fn of listeners) { try { fn(state); } catch (e) { console.error(e); } }
 }
 
 /** Startet die Beobachtung (einmal beim App-Start). Long-Polling: der Server antwortet bei Änderungen sofort. */
-export function watchOnline() {
+export function watchOnline(opts = {}) {
+  notifier = { ...notifier, ...opts };
   if (running) return;
   running = true;
   (async () => {

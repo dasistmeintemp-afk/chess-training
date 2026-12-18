@@ -28,7 +28,7 @@ import { renderOnlineStats, renderDuel } from './views/onlinestats.js';
 import { renderCounters, renderCounter } from './views/counters.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
-import { h, icon, applyTheme, toast, preloadSounds } from './ui.js';
+import { h, icon, applyTheme, toast, preloadSounds, sound } from './ui.js';
 import { animateView, placeIndicator, initMotion } from './motion.js';
 import { openPalette, initPalette } from './palette.js';
 import { initSelects } from './select.js';
@@ -320,7 +320,11 @@ onOnlineChange(() => {
   if (n !== lastPending && location.hash.replace(/^#\/?/, '') === '') render(); // Startseite: Hinweis „Du bist am Zug“
   lastPending = n;
 });
-watchOnline();
+// Online-Meldungen als Hinweis (mit Signalton bei neuen Herausforderungen); die offene Partie meldet sich selbst
+watchOnline({
+  show: ({ text, alert }) => { if (alert) sound.notify(); toast(text, 4000); },
+  openId: () => /^#\/online\/([\w-]+)$/.exec(location.hash)?.[1] || null,
+});
 showWhatsNew();
 maybeShowWeeklyReport();
 // Android-App: erfolgreichen Start melden (sonst kehrt die App nach 3 Fehlstarts zur vorigen Version zurück)

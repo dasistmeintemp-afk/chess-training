@@ -3,7 +3,7 @@ import { Chess } from './vendor/chess.js';
 import { getEngine, winPctFor, formatScore } from './engine.js';
 import { isBook } from './openings.js';
 import { describeMove, pvToSan, uciToSan, newlyHanging, sentence, uciToMove, NOM } from './explain.js';
-import { sanDe, PIECE_VAL } from './ui.js';
+import { sanDe, PIECE_VAL } from './notation.js';
 
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
