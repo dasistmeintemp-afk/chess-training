@@ -17,7 +17,7 @@
 //   GET  /api/online/stats?user=<id>             -> Wertungen je Bedenkzeit, Verlauf (nur eigener) und beendete Partien
 //        (eigene: alle; bei anderen nur die gemeinsamen Partien – fürs Duell)
 // Wertungen: eine Gesamtwertung (onlineRating) und je Bedenkzeit (onlineRatings.blitz|rapid|corr).
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -37,6 +37,10 @@ export function categoryOf(tc) {
   return tc.base / 1000 + (40 * tc.inc) / 1000 < 480 ? 'blitz' : 'rapid';
 }
 
+/**
+ * @param {{ dataDir: string, publicDir: string, getAccounts: Function, saveAccounts: Function, writeJson: Function, send: Function, readBody: Function,
+ *   shareGroup?: Function, groupsOf?: Function, groupById?: Function, onFinish?: Function, notify?: Function }} deps
+ */
 export async function createOnline({ dataDir, publicDir, getAccounts, saveAccounts, writeJson, send, readBody, shareGroup = () => true, groupsOf = () => [], groupById = () => null, onFinish = () => {}, notify = () => {} }) {
   const { Chess } = await import(pathToFileURL(join(publicDir, 'js', 'vendor', 'chess.js')).href);
   const dir = join(dataDir, 'online');
@@ -220,6 +224,7 @@ export async function createOnline({ dataDir, publicDir, getAccounts, saveAccoun
 
   function newChallenge(from, to, color, tc, rated, extra = {}) {
     const now = Date.now();
+    /** @type {any} */
     const g = {
       id: randomBytes(8).toString('hex'), rev: 0, status: 'challenge', createdBy: from, created: now,
       white: color === 'w' ? from : to, black: color === 'w' ? to : from,

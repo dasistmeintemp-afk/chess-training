@@ -1,6 +1,6 @@
 // Startseite, Trainings-Übersicht, Partienarchiv, Statistik, Einstellungen.
 import { h, modal, toast, fmtDate, CLS, CLS_ORDER, clsBadge, COLOR_NAME, icon, avatar, applyTheme, sound, preloadSounds, loading } from '../ui.js';
-import { header, accuracyRing, accColor } from '../components.js';
+import { header, accColor } from '../components.js';
 import { store, localDay } from '../storage.js';
 import { getBot } from '../bots.js';
 import { dueMistakes } from './mistakes.js';
@@ -17,7 +17,7 @@ import { pushApi } from '../sync.js';
 import { APP_VERSION } from '../version.js';
 import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
 import { getEngine, canMultiThread, autoAnalysisDepth } from '../engine.js';
-import { checkServerEngine, serverEngineState } from '../serverengine.js';
+import { checkServerEngine } from '../serverengine.js';
 import { fullEngineSupport, fullEngineStatus, downloadFullEngine, removeFullEngine, FULL_SIZE_MB } from '../fullengine.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
 import { checkForUpdate, hardReload } from '../update.js';
@@ -371,6 +371,10 @@ export function renderGames(root) {
 
 let chartSeq = 0;
 /** Liniendiagramm: weiche Kurve mit Farbverlauf, zeichnet sich beim Öffnen, Werte beim Darüberfahren. */
+/**
+ * @param {{ v: number, label: string }[]} points
+ * @param {{ min?: number, max?: number, fmt?: (v: number) => any, label: string }} opts
+ */
 export function lineChart(points, { min, max, fmt = (v) => v, label }) {
   if (points.length < 2) return h('p', { class: 'muted small' }, 'Noch zu wenige Daten für ein Diagramm.');
   const W = 600; const H = 180; const P = 34;
@@ -513,6 +517,7 @@ function insightsCard(analysed) {
   const timed = mv.filter((m) => m.t != null);
   if (timed.length >= 15) {
     card.append(section('Nach Bedenkzeit'));
+    /** @type {[string, (t: number) => boolean][]} */
     const buckets = [['Schnell (< 5 s)', (t) => t < 5000], ['Normal (5–20 s)', (t) => t >= 5000 && t < 20000], ['Lange (> 20 s)', (t) => t >= 20000]];
     const stats = buckets.map(([label, f]) => { const ms = timed.filter((m) => f(m.t)); return { label, acc: mean(ms.map((m) => m.acc)), n: ms.length, bad: ms.filter((m) => BAD.has(m.cls)).length }; });
     for (const x of stats) card.append(row(x.label, x.acc, x.n ? `${x.n} Züge · ${x.bad} Fehler` : 'keine Züge'));
@@ -531,6 +536,7 @@ function insightsCard(analysed) {
     if (losing.length) { const saved = losing.filter((g) => won(g) || g.result === '1/2-1/2').length; card.append(row('Verlorene Stellung gerettet', (saved / losing.length) * 100, `${saved} von ${losing.length} Partien`)); }
   }
   // Gegnerstärke
+  /** @type {[string, (e: number) => boolean][]} */
   const groups = [['Gegner unter 1000', (e) => e < 1000], ['Gegner 1000–1599', (e) => e >= 1000 && e < 1600], ['Gegner ab 1600', (e) => e >= 1600]];
   const gRows = groups.map(([label, f]) => { const gs = games.filter((g) => f(getBot(g.botId).elo)); return { label, gs }; }).filter((x) => x.gs.length);
   if (gRows.length) {

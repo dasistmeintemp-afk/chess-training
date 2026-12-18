@@ -8,6 +8,7 @@ import { analysisFromServer } from './analysis.js';
 import { addMistakesFromGame } from './views/mistakes.js';
 
 const base = () => String(syncState().server || '').replace(/\/+$/, '');
+/** @param {string} path @param {{ method?: string, body?: any }} [opts] */
 async function api(path, { method = 'GET', body } = {}) {
   const t = syncState().token;
   if (!t || !base()) return null;

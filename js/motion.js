@@ -97,7 +97,7 @@ export function initMotion() {
   const GLOW = '.tile, .card, .list-item, .stat, .bot-card, .coach, .hero, .key-moment, .quiz-opt';
   document.addEventListener('pointermove', (e) => {
     if (!finePointer()) return;
-    const el = e.target.closest?.(GLOW);
+    const el = /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest?.(GLOW));
     if (!el) return;
     const r = el.getBoundingClientRect();
     el.style.setProperty('--mx', `${e.clientX - r.left}px`);
@@ -108,13 +108,13 @@ export function initMotion() {
     }
   }, { passive: true });
   document.addEventListener('pointerout', (e) => {
-    const el = e.target.closest?.('.hero');
-    if (el && !el.contains(e.relatedTarget)) { el.style.removeProperty('--rx'); el.style.removeProperty('--ry'); }
+    const el = /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest?.('.hero'));
+    if (el && !el.contains(/** @type {Node} */ (e.relatedTarget))) { el.style.removeProperty('--rx'); el.style.removeProperty('--ry'); }
   }, { passive: true });
   // Klick-Welle auf Knöpfen
   document.addEventListener('pointerdown', (e) => {
     if (reduced()) return;
-    const b = e.target.closest?.('.btn, .tab, .seg button, .tc-btn, .bot-card, .controls .btn');
+    const b = /** @type {HTMLButtonElement} */ (/** @type {Element} */ (e.target).closest?.('.btn, .tab, .seg button, .tc-btn, .bot-card, .controls .btn'));
     if (!b || b.disabled) return;
     const r = b.getBoundingClientRect();
     const s = Math.max(r.width, r.height) * 2.2;

@@ -47,7 +47,6 @@ for (const fen of cands) {
   const gain = oppWinIfFree - (100 - myWin);
   if (gain < 30) continue;
   // Drohung muss eindeutig sein (zweitbeste Drohung deutlich schwächer)
-  const second = thr.lines[1] ? winPct(thr.lines[1].score) : 0;
   const threats = thr.lines.filter((l) => oppWinIfFree - winPct(l.score) < 8).map((l) => l.pv[0]);
   if (threats.length > 2) continue;
   // Verteidigungen: Züge, die das Gleichgewicht halten

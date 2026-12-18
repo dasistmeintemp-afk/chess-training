@@ -3,7 +3,7 @@ import { Chess } from './vendor/chess.js';
 import { getEngine, winPctFor, formatScore } from './engine.js';
 import { isBook } from './openings.js';
 import { describeMove, pvToSan, uciToSan, newlyHanging, sentence, uciToMove, NOM } from './explain.js';
-import { sanDe, PIECE_VAL, PIECE_ACC } from './ui.js';
+import { sanDe, PIECE_VAL } from './ui.js';
 
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -45,6 +45,11 @@ export const clearEvalMemo = () => MEMO.clear();
  * Bewertet eine Stellung. movetime begrenzt die Rechenzeit (ms) zusätzlich zur Tiefe.
  * minMultipv: so viele Varianten reichen aus dem Gedächtnis (Standard: multipv).
  */
+/**
+ * Stellung bewerten (mit Zwischenspeicher).
+ * @param {string} fen
+ * @param {{ depth?: number, multipv?: number, onInfo?: Function, engine?: any, movetime?: number, minMultipv?: number }} [opts]
+ */
 export async function evalPosition(fen, { depth = 15, multipv = 2, onInfo, engine, movetime, minMultipv } = {}) {
   const ch = new Chess(fen);
   const t = terminalScore(ch);
@@ -72,7 +77,7 @@ export function classifyMove({ fenBefore, uci, before, after, sans, index, prevO
   const winBefore = winPctFor(before.score, color);
   const winAfter = winPctFor(after.score, color);
   const isBest = before.best === uci;
-  let loss = isBest ? 0 : Math.max(0, winBefore - winAfter);
+  const loss = isBest ? 0 : Math.max(0, winBefore - winAfter);
   // Matt verpasst / in Matt gelaufen sauber behandeln
   const accuracy = moveAccuracy(loss);
   let cls;
@@ -193,6 +198,12 @@ export function estimateRating(acc) {
  * Analysiert eine ganze Partie. engines: mehrere Engines rechnen parallel (je ein Web Worker);
  * quick: Bewertungen mit nur einer Variante aus dem Gedächtnis reichen (schnelle Übersicht).
  */
+/**
+ * Ganze Partie analysieren.
+ * @param {string} startFen
+ * @param {string[]} ucis
+ * @param {{ depth?: number, onProgress?: (done: number, total: number) => void, engine?: any, engines?: any[], quick?: boolean }} [opts]
+ */
 export async function analyseGame(startFen, ucis, { depth = 15, onProgress, engine, engines, quick = false } = {}) {
   const ch = new Chess(startFen);
   const fens = [ch.fen()];
@@ -246,6 +257,7 @@ function buildAnalysis(fens, sans, ucis, evals, depth) {
   let prevLoss = 0;
   for (let i = 0; i < ucis.length; i++) {
     const c = classifyMove({ fenBefore: fens[i], uci: ucis[i], before: evals[i], after: evals[i + 1], sans, index: i, prevOppLoss: prevLoss });
+    /** @type {any} */
     const mv = {
       ply: i, san: sans[i], uci: ucis[i], fenBefore: fens[i], fenAfter: fens[i + 1],
       before: compact(evals[i]), after: compact(evals[i + 1]), ...c,
@@ -335,7 +347,7 @@ const moveLabel = (m) => `${Math.floor(m.ply / 2) + 1}${m.color === 'w' ? '.' : 
 
 /**
  * Wertet eine (entpackte) Analyse aus Sicht des Spielers aus.
- * @returns {{phases, keyMoments, summary: string[]}}
+ * @returns {{ phases: any, keyMoments: any[], moments: any[], summary: string[] }}
  */
 export function gameInsights(A, userColor) {
   const mine = A.moves.filter((m) => m.color === userColor);

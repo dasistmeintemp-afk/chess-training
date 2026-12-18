@@ -109,7 +109,7 @@ export function renderOnline(root) {
             seek ? null : h('button', { class: 'btn small', onclick: () => act(g, 'decline') }, 'Ablehnen')));
     }) : [h('p', { class: 'muted small' }, 'Keine offenen Herausforderungen.')]));
 
-    const active = games.filter((g) => g.status === 'active').sort((a, b) => (b.turn === b.you) - (a.turn === a.you) || (b.lastMoveAt || 0) - (a.lastMoveAt || 0));
+    const active = games.filter((g) => g.status === 'active').sort((a, b) => Number(b.turn === b.you) - Number(a.turn === a.you) || (b.lastMoveAt || 0) - (a.lastMoveAt || 0));
     activeEl.replaceChildren(...(active.length ? active.map((g) => {
       const opp = opponentOf(g); const mine = g.turn === g.you;
       const left = g.tc.mode === 'corr' ? `noch ${fmtLeft(g.deadline - g.serverNow)}` : g.clock ? `Uhr ${fmtTime(g.clock[g.you])}` : '';
@@ -196,6 +196,7 @@ export async function openChallengeDialog(p, groups = [], groupFilter = null) {
 // ---------- Partie ----------
 export function renderOnlineGame(root, id) {
   if (!syncState().token) { const main = h('main', { class: 'page' }); root.append(header('Online-Partie', { back: '#/online' }), main); main.append(notLoggedIn()); return; }
+  /** @type {any} */
   let g = null; let recvAt = 0; let destroyed = false; let sending = false; let announced = false;
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, { orientation: 'w', onMove });
@@ -392,7 +393,7 @@ export function renderOnlineGame(root, id) {
     const first = !prev;
     g = next; recvAt = Date.now();
     if (first || prev.you !== g.you || (prev.status === 'challenge' && g.status !== 'challenge')) buildBars();
-    showReactions(prev);
+    showReactions();
     if (!first && g.moves.length > prev.moves.length && (g.turn === g.you || watching())) {
       const c = chessOf(g.moves.slice(0, -1));
       try { playMoveSound(c.move({ from: g.moves.at(-1).slice(0, 2), to: g.moves.at(-1).slice(2, 4), promotion: g.moves.at(-1)[4] })); } catch { /* egal */ }
@@ -476,6 +477,8 @@ export function renderOnlineGame(root, id) {
   }
   (async () => {
     let fails = 0;
+    // destroyed wird beim Verlassen der Seite gesetzt (Aufräumfunktion) – ESLint sieht das über die awaits hinweg nicht
+    // eslint-disable-next-line no-unmodified-loop-condition
     while (!destroyed) {
       try {
         await load(g && !sending ? g.rev : null);
@@ -495,7 +498,7 @@ export function renderOnlineGame(root, id) {
   const corrTicker = setInterval(() => { if (g?.status === 'active' && g.tc.mode === 'corr' && !sending) redraw(); }, 60000);
   // Pfeiltasten: in der Partie vor- und zurückblättern
   document.onkeydown = (e) => {
-    if (!g || e.target.closest?.('input, textarea')) return;
+    if (!g || /** @type {Element} */ (e.target).closest?.('input, textarea')) return;
     const cur = viewPly ?? g.moves.length - 1;
     if (e.key === 'ArrowLeft') browse(cur - 1);
     else if (e.key === 'ArrowRight') browse(cur + 1);

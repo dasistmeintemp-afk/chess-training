@@ -57,7 +57,7 @@ export function openPalette() {
   const go = (e) => { close(); location.hash = e[1]; };
   const draw = () => {
     const q = norm(input.value.trim());
-    list = ENTRIES.map((e) => [e, score(e, q)]).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]).map(([e]) => e);
+    list = ENTRIES.map((e) => /** @type {[string[], number]} */ ([e, score(e, q)])).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]).map(([e]) => e);
     sel = Math.min(sel, Math.max(0, list.length - 1));
     results.replaceChildren(...(list.length ? list.map((e, i) => h('button', { class: 'pal-item' + (i === sel ? ' sel' : ''), role: 'option', onclick: () => go(e), onpointermove: () => { if (sel !== i) { sel = i; mark(); } } },
       h('span', { class: 'pal-ico' }, icon(e[2], 18)), h('span', { class: 'grow' }, h('b', {}, e[0]), h('span', { class: 'muted small' }, e[3])), icon('next', 16, 'pal-go')))

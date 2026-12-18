@@ -8,7 +8,7 @@
 //   GET  /api/analysis                      -> [{ id, status, depth, progress, updated }]  (eigene + Online-Partien)
 //   GET  /api/analysis/<id>                 -> { id, status, depth, startFen, moves, evals: [{ best, lines: [{ scoreStm, pv, depth }] }] }
 //   POST /api/analysis { id, startFen, moves } -> { id, status }   (id einer Online-Partie: „online-<id>“, Züge kommen vom Server)
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 

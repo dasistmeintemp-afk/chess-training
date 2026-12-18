@@ -58,6 +58,7 @@ export function btn(iconName, label, onclick, cls = '') {
 }
 
 /** Kurzes Vibrieren (Android), falls erlaubt. */
+/** @param {number|number[]} [pattern] Vibration in ms (oder Muster) */
 export function haptic(pattern = 8) {
   try { if (store.settings().haptics !== false && navigator.vibrate && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate(pattern); } catch { /* egal */ }
 }
@@ -86,7 +87,14 @@ export function applyTheme() {
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', bar);
 }
 
-/** Modaler Dialog. buttons: [{label, value, class}] -> Promise<value> */
+/**
+ * Modaler Dialog; liefert den Wert des gedrückten Knopfs (null bei Schließen/Seitenwechsel).
+ * @param {string} title
+ * @param {string|Node} body HTML-Text (nur feste Texte!) oder ein Element
+ * @param {{ label: string, value: any, class?: string }[]} [buttons]
+ * @param {{ icon?: string, iconClass?: string, dismissable?: boolean }} [opts]
+ * @returns {Promise<any>}
+ */
 export function modal(title, body, buttons = [{ label: 'OK', value: true, class: 'primary' }], opts = {}) {
   return new Promise((resolve) => {
     // Seitenwechsel (z. B. Zurück-Taste) schließt den Dialog, statt die neue Seite zu verdecken
@@ -230,7 +238,7 @@ const SYNTH_FALLBACK = { castle: 'move', win: 'end', loss: 'end', draw: 'end' };
 const buffers = new Map(); // Datei -> AudioBuffer | Promise
 function loadBuffer(c, file) {
   if (buffers.has(file)) return buffers.get(file);
-  const p = fetch(`sounds/${file}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+  const p = fetch(`sounds/${file}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
     .then((ab) => c.decodeAudioData(ab)).then((b) => { buffers.set(file, b); return b; })
     .catch(() => { buffers.set(file, null); return null; });
   buffers.set(file, p);

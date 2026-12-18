@@ -57,7 +57,7 @@ function tokens(root) {
 
 function toPgn(root, headers = {}) {
   const hdr = { Event: 'Analyse', Site: 'CoaChess', Date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'), White: '?', Black: '?', Result: '*', ...headers };
-  if (root.fen !== START) { hdr.SetUp = '1'; hdr.FEN = root.fen; }
+  if (root.fen !== START) Object.assign(hdr, { SetUp: '1', FEN: root.fen });
   const head = Object.entries(hdr).map(([k, v]) => `[${k} "${v}"]`).join('\n');
   const body = tokens(root).map((t) => (t.type === 'open' ? '(' : t.type === 'close' ? ')' : (t.num ? t.num.replace('…', '...') + ' ' : '') + t.node.san))
     .join(' ').replace(/\( /g, '(').replace(/ \)/g, ')');
@@ -121,7 +121,7 @@ export function renderAnalysisBoard(root, fenParam) {
           h('button', { class: 'btn small danger', onclick: resetBoard }, icon('trash', 16), 'Neu beginnen')))));
 
   document.onkeydown = (e) => {
-    if (e.target.tagName === 'TEXTAREA') return;
+    if (/** @type {Element} */ (e.target).tagName === 'TEXTAREA') return;
     if (e.key === 'ArrowLeft') go(cur.parent || tree);
     else if (e.key === 'ArrowRight') go(cur.children[0] || cur);
     else if (e.key === 'ArrowUp') go(tree);

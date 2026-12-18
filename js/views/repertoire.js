@@ -1,12 +1,12 @@
 // Repertoire: Auswahl, Variantenübersicht und Training mit Wiederholung in wachsenden Abständen.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, icon, sanDe, sound, playMoveSound, toast } from '../ui.js';
+import { h, icon, sanDe, sound, playMoveSound } from '../ui.js';
 import { header, progressBar } from '../components.js';
 import { store } from '../storage.js';
 import { evalPosition } from '../analysis.js';
 import { winPctFor, getEngine, formatScore } from '../engine.js';
-import { describeMove, sentence, pvToSan, uciToMove } from '../explain.js';
+import { describeMove, sentence, pvToSan } from '../explain.js';
 import { getLine, strip } from '../openings.js';
 import { loadRep, saveRep, loadDeviations, slotOptions, SLOT_LABEL, slotSide, buildCards, dueCards, cardState, gradeCard, REP_INTERVALS } from '../repertoire.js';
 
@@ -61,7 +61,7 @@ export function renderRepertoireTrain(root) {
   const info = h('div', { class: 'card' });
   const bar = progressBar();
   const head = h('div', { class: 'muted small' });
-  let queue = []; let cur = null; let idx = 0; let firstTry = true; let tally = { right: 0, wrong: 0 };
+  let queue = []; let cur = null; let idx = 0; let firstTry = true; const tally = { right: 0, wrong: 0 };
   root.append(header('Repertoire-Training', { back: '#/repertoire' }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, boardHost)),
@@ -140,7 +140,7 @@ export function renderRepertoireTrain(root) {
     if (res === 'right') { tally.right++; sound.good(); } else if (res === 'wrong') tally.wrong++;
     store.logActivity('opening');
     const c = new Chess(); for (const s of cur.prefix) c.move(s);
-    const fen = c.fen(); c.move(am.san);
+    c.move(am.san);
     board.set(c, { lastMove: [am.from, am.to], shapes: played && strip(played.san) !== strip(am.san) ? [arrow(am.from + am.to, 'green')] : [] });
     if (res === 'right') $('.task-msg').innerHTML = `<p><b style="color:var(--accent)">Richtig: ${sanDe(am.san)}</b></p>`;
     else if (res === 'wrong') $('.task-msg').innerHTML = `<p>Dein Repertoire-Zug: <b>${sanDe(am.san)}</b></p>`;

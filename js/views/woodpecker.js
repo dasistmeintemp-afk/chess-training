@@ -119,7 +119,7 @@ export function renderWoodpeckerRun(root) {
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, boardHost)),
       h('div', { class: 'side-col' }, h('div', { class: 'card' }, head, bar.el, msg, btns))));
 
-  let state = cyc; let all = []; let solver = null;
+  const state = cyc; let all = []; let solver = null;
   // Uhr: zählt nur, solange die Seite sichtbar ist
   let tickAt = Date.now();
   const tick = () => { if (!state.finished && document.visibilityState === 'visible') state.elapsed += Date.now() - tickAt; tickAt = Date.now(); };

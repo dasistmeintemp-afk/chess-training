@@ -94,7 +94,7 @@ export function createTournaments({ dataDir, readJson, writeJson, send, readBody
     const mine = groupsOf(user);
     if (path === '/api/tournaments' && req.method === 'GET') {
       const list = data.tournaments.filter((t) => mine.includes(t.group) && groupById(t.group) && t.status !== 'cancelled')
-        .sort((a, b) => (a.status === 'finished') - (b.status === 'finished') || b.created - a.created).slice(0, 30).map((t) => view(t, user));
+        .sort((a, b) => Number(a.status === 'finished') - Number(b.status === 'finished') || b.created - a.created).slice(0, 30).map((t) => view(t, user));
       return send(res, 200, list), true;
     }
     if (path === '/api/tournaments' && req.method === 'POST') {

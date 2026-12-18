@@ -1,7 +1,7 @@
 // Fehler-Training: Deine eigenen Fehler aus analysierten Partien – mit Wiederholung in Intervallen.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, icon, toast, sanDe, playMoveSound, sound, CLS, clsBadge } from '../ui.js';
+import { h, icon, sanDe, playMoveSound, sound, CLS, clsBadge } from '../ui.js';
 import { header } from '../components.js';
 import { store, uid } from '../storage.js';
 import { evalPosition, MOTIFS } from '../analysis.js';
@@ -91,7 +91,7 @@ export function renderMistakes(root, motif = null) {
       h('p', {}, h('span', { class: 'turn-dot ' + c.turn() }), ' ', h('b', {}, `${c.turn() === 'w' ? 'Weiß' : 'Schwarz'} am Zug. `), `In dieser Stellung hast du `, h('b', {}, sanDe(m.playedSan)), ' gespielt (', clsBadge(m.cls), ` ${CLS[m.cls]?.label}). Finde den besseren Zug!`),
       h('div', { class: 'row-btns' },
         h('button', { class: 'btn small', onclick: () => { firstTry = false; board.setShapes([{ orig: m.best.slice(0, 2), brush: 'yellow' }]); } }, icon('bulb', 16), 'Hinweis'),
-        h('button', { class: 'btn small', onclick: () => reveal(false) }, 'Lösung zeigen'),
+        h('button', { class: 'btn small', onclick: () => reveal() }, 'Lösung zeigen'),
         m.gameId ? h('a', { class: 'btn small', href: `#/review/${m.gameId}` }, 'Zur Partie') : null),
       (() => { // Fehler aus der Eröffnung einer Partie gegen eine typische Gegner-Eröffnung: Konter-Kapitel anbieten
         const g = m.gameId && store.game(m.gameId);

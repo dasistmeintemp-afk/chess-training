@@ -210,7 +210,7 @@ export class Engine {
       return result;
     };
     const p = this.queue.then(job, job);
-    this.queue = p.catch(() => {});
+    this.queue = p.then(() => {}, () => {});
     return p;
   }
 }

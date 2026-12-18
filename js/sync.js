@@ -15,6 +15,7 @@ const EXCLUDE = new Set([STATE_KEY, BASE_KEY, 'sct.seenVersion', 'sct.settings',
 
 // ---------- Zustand ----------
 const isApp = () => location.hostname === 'appassets.androidplatform.net';
+/** @returns {{ server?: string, token?: string, name?: string, [k: string]: any }} */
 export function syncState() {
   let s = {};
   s = readJSON(STATE_KEY, {});
@@ -26,6 +27,11 @@ const saveState = (s) => safeSetItem(STATE_KEY, JSON.stringify(s));
 const apiUrl = (s, path) => `${String(s.server || '').replace(/\/+$/, '')}/api${path}`;
 
 const NOT_OURS = 'Der Server antwortet unerwartet – vielleicht blockiert ein Schutz (z. B. Cloudflare) die Anfrage, oder die Adresse stimmt nicht.';
+/**
+ * @param {{ server?: string, token?: string }} s
+ * @param {string} path
+ * @param {{ method?: string, body?: any, headers?: Record<string, string>, timeout?: number }} [opts]
+ */
 async function call(s, path, { method = 'GET', body, headers = {}, timeout = 20000 } = {}) {
   let res;
   try {
@@ -177,7 +183,7 @@ function applyLocal(merged, local) {
 
 // ---------- Synchronisieren ----------
 let running = null;
-let listeners = new Set();
+const listeners = new Set();
 export const onSyncChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const notify = () => listeners.forEach((f) => { try { f(syncState()); } catch { /* egal */ } });
 
@@ -297,7 +303,12 @@ function progressDetails(act) {
   };
 }
 
-/** JSON-Aufruf mit Anmeldung; wirft verständliche Fehler. */
+/**
+ * JSON-Aufruf mit Anmeldung; wirft verständliche Fehler.
+ * @param {string} path
+ * @param {{ method?: string, body?: any, timeout?: number }} [opts]
+ * @returns {Promise<any>}
+ */
 async function apiJson(path, { method = 'GET', body, timeout } = {}) {
   const s = syncState();
   if (!s.token || !s.server) throw new Error('Bitte zuerst unter Einstellungen → Synchronisierung anmelden.');

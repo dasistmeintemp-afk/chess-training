@@ -10,7 +10,8 @@ const visible = (el) => (el.checkVisibility ? el.checkVisibility() : el.getClien
 const labelOf = (el) => el.dataset.tip || el.getAttribute('aria-label') || el.textContent.trim();
 
 // ---------- Tooltips ----------
-let tip = null; let tipTimer = 0; let tipFor = null;
+/** @type {HTMLElement|null} */
+let tip = null; /** @type {any} */ let tipTimer = 0; /** @type {HTMLElement|null} */ let tipFor = null;
 function hideTip() { clearTimeout(tipTimer); tipFor = null; if (tip) { tip.classList.remove('show'); } }
 function showTip(el) {
   const text = el.dataset.tip;
@@ -44,7 +45,7 @@ function closeHelp() { if (helpEl) { helpEl.classList.add('closing'); const el =
 function openHelp() {
   if (helpEl) { closeHelp(); return; }
   const seen = new Set();
-  const local = [...document.querySelectorAll('[data-key]')].filter(visible).filter((el) => {
+  const local = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('[data-key]')]).filter(visible).filter((el) => {
     const k = el.dataset.key.split(' ')[0];
     if (seen.has(k)) return false;
     seen.add(k); return true;
@@ -74,7 +75,7 @@ export function initShortcuts() {
     if (e.key === '/') { e.preventDefault(); openPalette(); return; }
     const k = e.key.toLowerCase();
     if (k.length !== 1) return;
-    const el = [...document.querySelectorAll('[data-key]')].find((x) => x.dataset.key.split(' ').includes(k) && visible(x));
+    const el = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('[data-key]')]).find((x) => x.dataset.key.split(' ').includes(k) && visible(x));
     if (!el) return;
     e.preventDefault();
     el.classList.remove('key-hit'); void el.offsetWidth; el.classList.add('key-hit');
@@ -87,7 +88,7 @@ export function initShortcuts() {
     if (!el || el === tipFor) return;
     hideTip();
     tipFor = el;
-    tipTimer = setTimeout(() => { if (tipFor === el && el.isConnected) showTip(el); }, 380);
+    tipTimer = window.setTimeout(() => { if (tipFor === el && el.isConnected) showTip(el); }, 380);
   }, { passive: true });
   document.addEventListener('pointerout', (e) => { if (tipFor && !tipFor.contains(e.relatedTarget)) hideTip(); }, { passive: true });
   document.addEventListener('pointerdown', hideTip, { passive: true, capture: true });

@@ -67,6 +67,7 @@ export function destsFrom(pieces, s, { safe = false } = {}) {
 }
 
 /** Map Feld -> Zielfelder für chessground. only: erlaubte Figurenarten (z. B. 'R'). */
+/** @param {Record<string, string>} pieces @param {{ only?: string, safe?: boolean }} [opts] */
 export function freeDests(pieces, { only, safe } = {}) {
   const m = new Map();
   for (const s of Object.keys(pieces)) {
@@ -165,6 +166,7 @@ export function pawnMoves(pieces, color) {
   return out;
 }
 
+/** @param {Record<string, string>} pieces  @param {string[]} move [von, nach] */
 export function pawnApply(pieces, [from, to]) {
   const next = { ...pieces }; next[to] = next[from]; delete next[from]; return next;
 }
@@ -245,6 +247,7 @@ export function chaseBlackMove(pieces, rnd = Math.random) {
   if (!moves.length) return null;
   const white = new Set();
   for (const sq of Object.keys(pieces)) if (isWhite(pieces[sq])) for (const a of attacksFrom(pieces, sq)) white.add(a);
+  /** @param {string[]} m */
   const score = ([from, to]) => {
     if (pieces[to] && isWhite(pieces[to])) return 1000;
     if (to[1] === '1') return 900;

@@ -55,7 +55,7 @@ for (const p of puzzles) {
   }
   const distractors = legal.filter((x) => (x.captured || x.san.includes('+')) && x.from + x.to + (x.promotion || '') !== p.moves[1]).length;
   const mateIn = +((p.themes.find((t) => t.startsWith('mateIn')) || '').slice(6)) || 0;
-  let raw = effort * 1.0
+  const raw = effort * 1.0
     + (sols.length - 1) * 1.3
     + (quiet ? 1.6 : 0)
     + (p.themes.includes('sacrifice') ? 1.4 : 0)

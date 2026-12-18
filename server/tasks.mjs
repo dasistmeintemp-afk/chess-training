@@ -14,6 +14,9 @@ const MAX_TO = 20;
 const MAX_PER_DAY = 40;
 const MAX_KEEP = 300; // je Absender
 
+/**
+ * @param {{ dataDir: string, readJson: Function, writeJson: Function, send: Function, readBody: Function, getAccounts: Function, shareGroup: Function, notify?: Function }} deps
+ */
 export function createTasks({ dataDir, readJson, writeJson, send, readBody, getAccounts, shareGroup, notify = () => {} }) {
   const FILE = join(dataDir, 'tasks.json');
   const data = readJson(FILE, { tasks: [] });

@@ -63,8 +63,7 @@ export function achievementStatus() {
 
 /** Liefert neu freigeschaltete Erfolge (seit dem letzten Aufruf) und merkt sie sich. */
 export function newAchievements() {
-  let seen;
-  seen = new Set(readJSON(SEEN, []));
+  const seen = new Set(readJSON(SEEN, []));
   const st = achievementStatus();
   const fresh = st.filter((a) => a.done && !seen.has(a.id));
   if (fresh.length) safeSetItem(SEEN, JSON.stringify([...seen, ...fresh.map((a) => a.id)]));

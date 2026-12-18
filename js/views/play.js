@@ -310,7 +310,7 @@ export function renderGame(root) {
 
   // ← → blättern durch die Partie (Ende = aktuelle Stellung)
   document.onkeydown = (e) => {
-    if (e.target.closest?.('input, textarea, select') || document.querySelector('.modal-wrap')) return;
+    if (/** @type {Element} */ (e.target).closest?.('input, textarea, select') || document.querySelector('.modal-wrap')) return;
     const cur = viewPly ?? game.moves.length - 1;
     if (e.key === 'ArrowLeft') { e.preventDefault(); browse(cur - 1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); browse(cur + 1); }

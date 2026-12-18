@@ -1,5 +1,5 @@
 // Puzzle-Wiederholung und Woodpecker-Methode.
-import { test, expect, playMove, currentPuzzle, PUZZLES, playSolution } from './helpers.mjs';
+import { test, expect, currentPuzzle, PUZZLES, playSolution } from './helpers.mjs';
 
 const solveFrom = (page, pz) => playSolution(page, pz);
 

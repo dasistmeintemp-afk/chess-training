@@ -10,6 +10,7 @@ import { detectOpening } from '../openings.js';
 import { submitGame } from '../serveranalysis.js';
 
 const KEY = 'sct.localGame';
+/** @type {[string, string, number[]|null][]} Kennung, Beschriftung, [Grundzeit s, Zuschlag s] */
 const TIMES = [['none', 'Ohne Uhr', null], ['5', '5 Min', [300, 0]], ['10', '10 Min', [600, 0]], ['15+10', '15 | 10', [900, 10]], ['30', '30 Min', [1800, 0]]];
 const START = new Chess().fen();
 
@@ -51,7 +52,7 @@ export function renderLocalSetup(root) {
 
 /** Die Partie selbst. */
 export function renderLocalGame(root) {
-  let g = readJSON(KEY, null);
+  const g = readJSON(KEY, null);
   if (!g) { location.hash = '#/zuzweit'; return () => {}; }
   let destroyed = false; let timer = null; let lastTick = 0;
   const chess = () => { const c = new Chess(START); for (const u of g.moves) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return c; };

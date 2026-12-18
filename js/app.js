@@ -44,6 +44,7 @@ import { dueReviews } from './puzzlereview.js';
 import { initFullEngine } from './fullengine.js';
 
 // [Muster, Renderer, Tab, Tab-Leiste sichtbar]
+/** @type {[RegExp, Function, string, boolean][]} Pfad-Muster, Ansicht, aktiver Tab, Tab-Leiste zeigen */
 const routes = [
   [/^$/, renderHome, 'home', true],
   [/^play(?:\?.*)?$/, renderSetup, 'play', true],
@@ -256,7 +257,7 @@ addEventListener('unhandledrejection', (e) => {
   console.error(e.reason);
   reportError('Ein Fehler ist aufgetreten – falls etwas hängt, bitte die Seite wechseln.');
 });
-addEventListener('engine-problem', (e) => reportError(e.detail));
+addEventListener('engine-problem', (e) => reportError(/** @type {CustomEvent} */ (e).detail));
 addEventListener('storage-full', () => reportError('Der Speicher ist voll – alte Partien löschen (Meine Partien) oder ein Backup exportieren.'));
 
 initMotion();
@@ -280,7 +281,7 @@ addEventListener('online', () => checkServerEngine(true));
 // Partieanalysen vom Server abholen (laufen dort im Hintergrund, auch bei geschlossener App)
 setupServerAnalyses();
 addEventListener('server-analyses', (e) => {
-  const { taken, mistakes } = e.detail;
+  const { taken, mistakes } = /** @type {CustomEvent} */ (e).detail;
   toast(`${taken} ${taken === 1 ? 'Partie' : 'Partien'} vom Server analysiert${mistakes ? ` · ${mistakes} Fehler ins Fehler-Training übernommen` : ''}`, 3500);
 });
 window.addEventListener('hashchange', route);

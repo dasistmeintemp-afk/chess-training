@@ -46,8 +46,7 @@ for (const l of LESSONS.filter((x) => !process.argv[2] || x.id === process.argv[
     const play = new Chess(st.fen);
     for (const [k, san] of st.solution.entries()) {
       const before = play.fen();
-      let m;
-      try { m = play.move(san); } catch { err(l, i, `Lösungszug ${san} illegal`); break; }
+      try { play.move(san); } catch { err(l, i, `Lösungszug ${san} illegal`); break; }
       if (k % 2 === 1) continue; // Antwort des Gegners
       const best = await evalFen(before);
       const after = 100 - (await evalFen(play.fen()));

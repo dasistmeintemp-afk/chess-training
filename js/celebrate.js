@@ -41,7 +41,8 @@ export function confetti({ count = 150, origin = null, spread = 1, duration = 26
 }
 
 /** Funkenregen aus der Brettmitte (oder einem Element). */
-export function burst(el = document.querySelector('.board-wrap')) {
+/** @param {HTMLElement|null} [el] */
+export function burst(el = /** @type {HTMLElement|null} */ (document.querySelector('.board-wrap'))) {
   if (!el) return;
   const r = el.getBoundingClientRect();
   confetti({ count: 46, origin: { x: r.left + r.width / 2, y: r.top + r.height / 2 }, spread: 0.85, duration: 1400 });
@@ -83,5 +84,5 @@ export function initCelebrations() {
     if (combo >= 3) comboBadge(combo);
   });
   addEventListener('cc-bad', () => { combo = 0; });
-  addEventListener('cc-end', (e) => { if (e.detail === 'win') setTimeout(() => confetti(), 150); });
+  addEventListener('cc-end', (e) => { if (/** @type {CustomEvent} */ (e).detail === 'win') setTimeout(() => confetti(), 150); });
 }

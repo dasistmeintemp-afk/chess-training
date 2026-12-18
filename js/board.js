@@ -3,6 +3,7 @@ import { Chessground } from './vendor/chessground.min.js';
 import { h } from './ui.js';
 import { store } from './storage.js';
 
+/** @type {Record<string, 'white'|'black'>} */
 const COLOR = { w: 'white', b: 'black' };
 
 export function destsOf(chess) {
@@ -33,10 +34,12 @@ function pieceAt(cg, key) {
   return p ? { type: { pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' }[p.role], color: p.color === 'white' ? 'w' : 'b' } : null;
 }
 
+/** @typedef {{ orig: string, dest?: string, brush?: string, [k: string]: any }} Shape  Pfeil (mit dest) oder Kreis */
+
 export class Board {
   /**
    * @param {HTMLElement} container
-   * @param {object} opts { orientation:'w'|'b', onMove: ({from,to,promotion}) => void }
+   * @param {{ orientation?: string, onMove?: (m: { from: string, to: string, promotion?: string }) => void, premove?: boolean }} [opts]
    */
   constructor(container, opts = {}) {
     this.container = container;
@@ -275,7 +278,7 @@ export class Board {
       const id = `lh-${(sh.brush || 'green')}`;
       if (!defs.has(id)) {
         const m = document.createElementNS(NS, 'marker');
-        for (const [k, v] of Object.entries({ id, orient: 'auto', markerWidth: 4, markerHeight: 4, refX: 2.05, refY: 2 })) m.setAttribute(k, v);
+        for (const [k, v] of Object.entries({ id, orient: 'auto', markerWidth: 4, markerHeight: 4, refX: 2.05, refY: 2 })) m.setAttribute(k, String(v));
         m.innerHTML = `<path d="M0,0 V4 L3,2 Z" fill="${b.color}"/>`;
         defs.set(id, m);
       }
@@ -287,7 +290,7 @@ export class Board {
       const m = 0.25; const ex = x2 - Math.sign(x2 - cx) * m; const ey = y2 - Math.sign(y2 - cy) * m;
       const path = document.createElementNS(NS, 'path');
       const w = ((b.lineWidth || 10) / 64) * (sh.preview ? 0.85 : 1);
-      for (const [k, v] of Object.entries({ d: `M${x1},${y1} L${cx},${cy} L${ex},${ey}`, stroke: b.color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none', opacity: b.opacity ?? 1, 'marker-end': `url(#${id})` })) path.setAttribute(k, v);
+      for (const [k, v] of Object.entries({ d: `M${x1},${y1} L${cx},${cy} L${ex},${ey}`, stroke: b.color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none', opacity: b.opacity ?? 1, 'marker-end': `url(#${id})` })) path.setAttribute(k, String(v));
       if (sh.user) path.setAttribute('class', 'user');
       g.append(path);
     }
@@ -296,7 +299,11 @@ export class Board {
     this.lLayer.append(d, g);
   }
 
-  /** Stellung setzen. interactive: Farbe ('w'|'b'), die ziehen darf, oder null. */
+  /**
+   * Stellung setzen.
+   * @param {import('./vendor/chess.js').Chess} chess
+   * @param {{ lastMove?: string[]|null, interactive?: 'w'|'b'|string|null, shapes?: Shape[] }} [opts] interactive: Farbe, die ziehen darf, oder null
+   */
   set(chess, { lastMove, interactive = null, shapes } = {}) {
     const boardFen = chess.fen().split(' ')[0];
     const fenChanged = this._boardFen !== undefined && boardFen !== this._boardFen;
@@ -309,7 +316,7 @@ export class Board {
     this.cg.set({
       fen: chess.fen(),
       turnColor: COLOR[turn],
-      lastMove: lastMove || undefined,
+      lastMove: /** @type {any} */ (lastMove) || undefined,
       check: chess.inCheck() ? COLOR[turn] : false,
       ...(this.opts.premove ? { premovable: { enabled: premove } } : {}),
       movable: {
@@ -328,12 +335,15 @@ export class Board {
   /** Vorgemerkten Zug verwerfen (z. B. beim Zurücknehmen). */
   cancelPremove() { this.cg.cancelPremove(); }
 
-  /** Freies Brett ohne Schachregeln (Kurs „Schach von null“): fen = Brettteil, dests = Map Feld -> Zielfelder für Weiß. */
+  /**
+   * Freies Brett ohne Schachregeln (Kurs „Schach von null“).
+   * @param {{ fen?: string, dests?: Map<string, string[]>, lastMove?: string[]|null, shapes?: Shape[] }} [opts] fen = Brettteil, dests = Feld → Zielfelder für Weiß
+   */
   setFree({ fen, dests = new Map(), lastMove, shapes } = {}) {
     this.chess = null;
     this.cg.set({
-      fen, turnColor: 'white', check: false, lastMove: lastMove || undefined,
-      movable: { color: dests.size ? 'white' : undefined, dests },
+      fen, turnColor: 'white', check: false, lastMove: /** @type {any} */ (lastMove) || undefined,
+      movable: { color: dests.size ? 'white' : undefined, dests: /** @type {any} */ (dests) },
     });
     if (!lastMove) this.cg.set({ lastMove: undefined });
     this.setShapes(shapes || []);

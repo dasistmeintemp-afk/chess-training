@@ -44,13 +44,6 @@ const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const { tryPuzzle, deep, toS, uciMove, lastReject } = puzzleTools(eng);
 
-async function engineMove(ch, skill) {
-  eng.send(`setoption name Skill Level value ${skill}`);
-  const r = await eng.analyse(ch.fen(), { depth: rnd(2, 8) });
-  eng.send('setoption name Skill Level value 20');
-  return r.bestmove;
-}
-
 for (let g = 0; g < GAMES; g++) {
   const ch = new Chess();
   // Beide Seiten spielen ordentlich, aber mit einer gewissen Wahrscheinlichkeit

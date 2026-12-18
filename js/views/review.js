@@ -1,7 +1,7 @@
 // Partie-Analyse (Review): Genauigkeit, Klassifizierung jedes Zuges, bessere Züge, Nochmal-versuchen-Modus.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, modal, toast, sanDe, playMoveSound, sound, CLS, CLS_ORDER, clsBadge, clsSvg, COLOR_NAME, icon, btn, keyed } from '../ui.js';
+import { h, toast, sanDe, playMoveSound, sound, CLS, CLS_ORDER, clsBadge, clsSvg, COLOR_NAME, icon, btn, keyed } from '../ui.js';
 import { header, MoveList, EvalBar, evalGraph, progressBar, accuracyRing, accColor } from '../components.js';
 import { store } from '../storage.js';
 import { getEngine, formatScore, winPctFor, quickEngines, cancelQuick, autoAnalysisDepth } from '../engine.js';
@@ -12,7 +12,7 @@ import { pvToSan, uciToSan, uciToMove } from '../explain.js';
 import { getBot } from '../bots.js';
 import { addMistakesFromGame } from './mistakes.js';
 import { playFromPosition } from './play.js';
-import { counterForGame, counterVerdict } from '../counters.js';
+import { counterForGame } from '../counters.js';
 
 export function renderReview(root, idParam) {
   // „…?besprechen“: nach der Analyse gleich die geführte Besprechung starten
@@ -23,7 +23,7 @@ export function renderReview(root, idParam) {
   // Kopie mit entpackter Analyse (FENs, Erklärungen werden neu erzeugt)
   const game = stored && { ...stored, analysis: stored.analysis ? unpackAnalysis(stored.analysis, stored.startFen, stored.moves) : null };
   if (!game) { root.append(header('Analyse'), h('main', { class: 'page' }, h('p', {}, 'Partie nicht gefunden.'))); return () => {}; }
-  const engine = getEngine();
+  getEngine(); // Engine früh starten, damit die Analyse sofort rechnen kann
   let destroyed = false;
   let ply = -1; // -1 = Startstellung, i = nach Zug i
   let variation = null; // { fen, pv, idx }
@@ -31,6 +31,7 @@ export function renderReview(root, idParam) {
   let guide = null; // geführte Besprechung: { list, idx, tries, results, revealed }
   let startGuide = () => {};
   const userColor = game.userColor || 'w';
+  /** @type {(ply: number) => void} */
   let goTo = () => {};
   let currentBoard = null;
 

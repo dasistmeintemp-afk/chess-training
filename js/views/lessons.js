@@ -65,13 +65,14 @@ export function renderLesson(root, id) {
   if (!lesson) { location.hash = '#/lessons'; return () => {}; }
   const cat = categoryOf(lesson);
   const rules = lesson.cat === 'rules';
+  /** @type {any[]} */
   const list = rules ? RULE_LESSONS : LESSONS;
   const back = rules ? '#/basics' : '#/lessons';
   const prog = lessonProgress();
   const state = prog[id] || {};
   let idx = state.done ? 0 : Math.min(state.step || 0, lesson.steps.length - 1);
-  let solved = new Set(); // Schritte, die erledigt sind (Weiter freigeschaltet)
-  let firstTry = new Set(state.firstTry || []);
+  const solved = new Set(); // Schritte, die erledigt sind (Weiter freigeschaltet)
+  const firstTry = new Set(state.firstTry || []);
   let destroyed = false;
   let lastFen = new Chess().fen();
   let task = null; // laufende Aufgabe
@@ -204,7 +205,7 @@ export function renderLesson(root, id) {
     const msg = h('div', { class: 'task-msg' });
     const levelSel = h('div', { class: 'seg small-seg' });
     let level = 1;
-    const drawLevel = () => levelSel.replaceChildren(...[[1, 'Leicht'], [2, 'Schwerer']].map(([v, l]) => h('button', { class: level === v ? 'active' : '', onclick: () => { level = v; drawLevel(); start(); } }, l)));
+    const drawLevel = () => levelSel.replaceChildren(.../** @type {[number, string][]} */ ([[1, 'Leicht'], [2, 'Schwerer']]).map(([v, l]) => h('button', { class: level === v ? 'active' : '', onclick: () => { level = v; drawLevel(); start(); } }, l)));
     const start = () => {
       free = { kind: 'game', pieces: pawnStart(), turn: 'w', over: false, msg, get level() { return level; } };
       msg.innerHTML = '<p>Du bist am Zug (Weiß).</p>';
@@ -358,8 +359,8 @@ export function renderLesson(root, id) {
   }
 
   // ---------- Aufgabe ----------
-  function renderTask(st, c) {
-    task = { st, ch: new Chess(st.fen), k: 0, failed: false, done: solved.has(idx) };
+  function renderTask(st, _c) {
+    task = { st, ch: new Chess(st.fen), k: 0, failed: false, done: solved.has(idx), msg: null, expl: null };
     const me = task.ch.turn();
     const msg = h('div', { class: 'task-msg' });
     const expl = h('div', { class: 'task-expl' });

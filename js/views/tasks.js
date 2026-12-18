@@ -29,7 +29,7 @@ export function renderTasks(root) {
     return;
   }
   const draw = (d) => {
-    const recv = (d.received || []).slice().sort((a, b) => !!a.result?.solved - !!b.result?.solved || b.created - a.created);
+    const recv = (d.received || []).slice().sort((a, b) => Number(!!a.result?.solved) - Number(!!b.result?.solved) || b.created - a.created);
     main.replaceChildren(
       h('div', { class: 'section-title' }, 'Für dich'),
       recv.length ? h('div', { class: 'list' }, recv.map((t) => h('a', { class: 'list-item' + (t.result?.solved ? '' : ' attention'), href: `#/aufgabe/${t.id}` },

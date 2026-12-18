@@ -1,7 +1,7 @@
 // Rechentraining: Lösungen im Kopf berechnen (Brett bleibt stehen) und Züge im Kopf mitverfolgen.
 import { Chess } from '../vendor/chess.js';
-import { Board, arrow } from '../board.js';
-import { h, icon, sanDe, sound, playMoveSound, haptic, COLOR_NAME, PIECE_NAME } from '../ui.js';
+import { Board } from '../board.js';
+import { h, icon, sanDe, sound, playMoveSound, haptic, COLOR_NAME } from '../ui.js';
 import { header } from '../components.js';
 import { store, safeSetItem, readJSON } from '../storage.js';
 import { loadPuzzles } from './puzzles.js';
@@ -134,7 +134,7 @@ export function renderCalc(root) {
     const pool = all.filter((p) => p.moves.length >= Math.min(need, 5));
     const pz = pool[Math.floor(Math.random() * pool.length)] || all[0];
     const start = new Chess(pz.fen);
-    let seq = pz.moves.slice(0, need);
+    const seq = pz.moves.slice(0, need);
     // bei kurzen Puzzles mit legalen, „natürlichen“ Zügen auffüllen (Schlagzüge/Schachs bevorzugt)
     const c = new Chess(pz.fen); for (const u of seq) c.move(uciToMove(u));
     while (seq.length < need && !c.isGameOver()) {

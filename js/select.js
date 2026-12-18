@@ -118,7 +118,8 @@ export function initSelects() {
   new MutationObserver((ms) => {
     for (const m of ms) for (const n of m.addedNodes) {
       if (n.nodeType !== 1) continue;
-      if (n.matches('select.select:not([data-enhanced])')) enhance(n); else scan(n);
+      const el = /** @type {Element} */ (n);
+      if (el.matches('select.select:not([data-enhanced])')) enhance(el); else scan(el);
     }
   }).observe(document.body, { childList: true, subtree: true });
   addEventListener('hashchange', closeMenu);

@@ -52,7 +52,10 @@ export async function initFullEngine() {
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/** Lädt die starke Engine. onProgress(0..1). */
+/**
+ * Lädt die starke Engine.
+ * @param {(fraction: number) => void} [onProgress] Fortschritt 0..1
+ */
 export async function downloadFullEngine(onProgress = () => {}) {
   if (isApp()) {
     app().downloadEngineFull(fullVariant());

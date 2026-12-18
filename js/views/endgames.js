@@ -1,7 +1,7 @@
 // Endspiel-Training gegen volle Engine-Stärke.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, icon, toast, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
+import { h, icon, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
 import { header, MoveList } from '../components.js';
 import { ENDGAMES } from '../endgames.js';
 import { store } from '../storage.js';

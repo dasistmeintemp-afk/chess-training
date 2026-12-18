@@ -14,14 +14,21 @@
     "test:unit": "node --test \"tests/unit/*.test.mjs\"",
     "test:e2e": "playwright test",
     "check-traps": "node tools/check-traps.mjs",
-    "check-lessons": "node tools/check-lessons.mjs"
+    "check-lessons": "node tools/check-lessons.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc -p ."
   },
   "license": "GPL-3.0-or-later",
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "1.63.0",
+    "@types/node": "^22.20.8",
     "chess.js": "^1.4.0",
     "chessground": "^9.2.1",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
     "qrcode-generator": "2.0.4",
-    "stockfish": "^19.0.1"
+    "stockfish": "^19.0.1",
+    "typescript": "^5.9.3"
   }
 }

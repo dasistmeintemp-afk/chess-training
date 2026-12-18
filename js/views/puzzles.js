@@ -1,7 +1,7 @@
 // Taktik-Puzzles (offline, mit Stockfish erzeugt) inkl. Wertung und Puzzle-Rush.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
-import { h, icon, toast, sanDe, playMoveSound, sound, fmtTime } from '../ui.js';
+import { h, icon, sanDe, playMoveSound, sound, fmtTime } from '../ui.js';
 import { header } from '../components.js';
 import { store } from '../storage.js';
 import { uciToMove, pvToSan, explainSolution, explainWrongMove } from '../explain.js';
@@ -46,6 +46,7 @@ function verdict(sc) {
  * Generischer Löser für Zugfolgen.
  * opts: { board, fen, moves (UCI; moves[0] = Gegnerzug, danach abwechselnd Lösung/Antwort),
  *         onSolved(), onFail(move), onProgress(text) }
+ * @param {{ board: any, fen: string, moves: string[], onSolved?: Function, onFail?: Function, onStep?: Function }} opts
  */
 export function solveSequence({ board, fen, moves, onSolved, onFail, onStep }) {
   const ch = new Chess(fen);

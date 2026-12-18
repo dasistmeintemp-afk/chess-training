@@ -68,6 +68,10 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
+      - name: Code-Stil (ESLint)
+        run: npm run lint
+      - name: Typprüfung (TypeScript über JSDoc)
+        run: npm run typecheck
       - name: Daten prüfen (Eröffnungen, Endspiele, Puzzles)
         run: npm run check-data
       - name: Fallen-Kurs prüfen (Stockfish)
