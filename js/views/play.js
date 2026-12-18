@@ -13,7 +13,7 @@ import { getEngine, coachDepth } from '../engine.js';
 import { submitGame } from '../serveranalysis.js';
 import { evalPosition } from '../analysis.js';
 import { uciToSan } from '../explain.js';
-import { BotGame, START_FEN, inLine, lineMove, scoreFor, botDrawAnswer } from '../game.js';
+import { BotGame, shownGame, START_FEN, inLine, lineMove, scoreFor, botDrawAnswer } from '../game.js';
 import { BAD, bookHint, engineHint, findThreat, gradeCandidates, bookFeedback, rateMove, botMoveNote, guideTip, guideSummary } from '../coach.js';
 
 const TIMES = {
@@ -150,7 +150,6 @@ export function renderSetup(root) {
 
 // ---------------- Laufende Partie ----------------
 /** Gerade angezeigte Partie (damit eine auf einem anderen Gerät weitergespielte Partie neu geladen wird) */
-export const shownGame = { id: null, n: 0 };
 export function renderGame(root) {
   const game = store.currentGame();
   if (!game) { location.hash = '#/play'; return () => {}; }

@@ -40,3 +40,15 @@ test('Klänge des Standard-Sets lassen sich laden und dekodieren', async ({ page
   expect(ok).toBe(true);
   await page.getByRole('button', { name: 'Rochade' }).click(); // Vorhören ohne Fehler
 });
+
+test('Start lädt nur die Startseite; andere Seiten erst beim Öffnen', async ({ page }) => {
+  const views = new Set();
+  page.on('request', (r) => { const m = /\/js\/views\/(\w+)\.js/.exec(r.url()); if (m) views.add(m[1]); });
+  await page.goto('/');
+  await expect(page.locator('.hero')).toBeVisible();
+  await page.waitForTimeout(500); // vor dem Vorladen im Leerlauf (nach 2,5 s)
+  expect([...views]).toEqual(['home']);
+  await page.goto('/#/stats');
+  await expect(page.locator('main').first()).toBeVisible();
+  expect(views.has('stats')).toBe(true);
+});

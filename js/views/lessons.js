@@ -5,14 +5,15 @@ import { h, icon, sanDe, playMoveSound, sound, toast } from '../ui.js';
 import { header, progressBar } from '../components.js';
 import { CATEGORIES, LESSONS, RULE_LESSONS, getLesson, categoryOf } from '../lessons.js';
 import { freeDests, applyFree, boardFen, attackedByBlack, starsDone, minMoves, pawnStart, pawnMoves, pawnApply, pawnWinner, pawnAi, CHASES, chaseBlackMove, chaseWinner } from '../freeboard.js';
-import { store, safeSetItem, readJSON } from '../storage.js';
+import { store, safeSetItem } from '../storage.js';
 import { wonAgainst } from '../path.js';
 import { evalPosition } from '../analysis.js';
 import { winPctFor, formatScore, getEngine } from '../engine.js';
 import { explainWrongMove } from '../explain.js';
+import { lessonProgress, nextLesson, nextRuleLesson } from '../due.js';
 
 const KEY = 'sct.lessons';
-export const lessonProgress = () => readJSON(KEY, {});
+export { lessonProgress, nextLesson, nextRuleLesson };
 const saveProgress = (p) => safeSetItem(KEY, JSON.stringify(p));
 const strip = (san) => san.replace(/[+#!?]/g, '');
 // Stellungen ohne Könige (Regelkurs) zeigen, ohne dass chess.js sie ablehnt
@@ -23,11 +24,6 @@ const starShape = (sq) => ({ orig: sq, customSvg: { html: STAR } });
 /** zählt als Übung (für „auf Anhieb richtig“) */
 export const isExercise = (s) => !!(s.task || s.quiz || s.stars || s.game || s.chase);
 
-/** Nächste unerledigte Lektion (für „Weiter lernen“). */
-export function nextLesson() {
-  const p = lessonProgress();
-  return LESSONS.find((l) => !p[l.id]?.done) || null;
-}
 
 export function renderLessonList(root) {
   const prog = lessonProgress();
@@ -512,10 +508,6 @@ export function renderLesson(root, id) {
 
 // ---------- Kurs „Schach von null“ ----------
 /** Nächste unerledigte Regel-Lektion (null, wenn alle geschafft) */
-export function nextRuleLesson() {
-  const p = lessonProgress();
-  return RULE_LESSONS.find((l) => !p[l.id]?.done) || null;
-}
 
 export function renderBasics(root) {
   const prog = lessonProgress();

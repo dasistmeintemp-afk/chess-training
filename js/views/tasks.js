@@ -8,14 +8,9 @@ import { taskApi, getGroups, groupDetail, syncState } from '../sync.js';
 import { getEngine, winPctFor } from '../engine.js';
 import { evalPosition } from '../analysis.js';
 import { pvToSan } from '../explain.js';
+import { openTaskCount, refreshTasks, taskList } from '../due.js';
 
-let cache = null; // letzte Liste (für die Lösen-Ansicht und den Hinweis auf offene Aufgaben)
-export const openTaskCount = () => (cache?.received || []).filter((t) => !t.result?.solved).length;
-export async function refreshTasks() {
-  if (!syncState().token) return null;
-  try { cache = await taskApi.list(); } catch { /* offline */ }
-  return cache;
-}
+export { openTaskCount, refreshTasks };
 
 const status = (r) => (r?.solved ? h('span', { class: 'verdict v-punish' }, `✓ gelöst${r.tries > 1 ? ` (${r.tries}. Versuch)` : ''}`) : r ? h('span', { class: 'verdict v-edge' }, `${r.tries}× versucht`) : h('span', { class: 'verdict v-equal' }, 'offen'));
 const turnOf = (fen) => (fen.split(' ')[1] === 'b' ? 'Schwarz' : 'Weiß');
@@ -54,7 +49,7 @@ export function renderTask(root, id) {
   const main = h('main', { class: 'game-layout fit fit-puzzle' });
   root.append(header('Aufgabe', { back: '#/aufgaben' }), main);
   (async () => {
-    const d = cache?.received?.some((x) => x.id === id) ? cache : await refreshTasks();
+    const d = taskList()?.received?.some((x) => x.id === id) ? taskList() : await refreshTasks();
     const t = d?.received?.find((x) => x.id === id);
     if (destroyed) return;
     if (!t) { main.replaceChildren(h('p', { class: 'page muted' }, 'Diese Aufgabe gibt es nicht (mehr).')); return; }

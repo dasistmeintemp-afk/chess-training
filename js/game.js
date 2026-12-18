@@ -5,6 +5,8 @@ import { Chess } from './vendor/chess.js';
 import { strip } from './openings.js';
 
 export const START_FEN = new Chess().fen();
+/** Partie gegen den Computer, die gerade angezeigt wird (Synchronisierung lädt sie nur bei Änderungen neu) */
+export const shownGame = { id: null, n: 0 };
 /** @typedef {'w'|'b'} Color */
 /** @typedef {{ result: '1-0'|'0-1'|'1/2-1/2', reason: string }} Ending */
 

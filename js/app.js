@@ -1,34 +1,8 @@
 // Einstieg: Hash-Router mit Seitenübergängen, Tab-Leiste, Service Worker.
-import { renderHome, renderTraining } from './views/home.js';
-import { renderGames } from './views/games.js';
-import { renderStats } from './views/stats.js';
-import { renderSettings, renderAccount } from './views/settings.js';
-import { renderSetup, renderGame, shownGame } from './views/play.js';
-import { renderReview } from './views/review.js';
-import { renderPuzzles } from './views/puzzles.js';
-import { renderMistakes, dueMistakes } from './views/mistakes.js';
-import { renderOpeningList, renderOpeningTrainer, dueOpenings } from './views/openings.js';
-import { renderEndgameList, renderEndgame } from './views/endgames.js';
-import { renderAnalysisBoard } from './views/analysisBoard.js';
-import { renderLessonList, renderLesson, renderBasics } from './views/lessons.js';
-import { renderThreats } from './views/threats.js';
-import { renderClassicsList, renderClassic } from './views/classics.js';
-import { renderVision } from './views/vision.js';
-import { renderProgram, renderPlacement, maybeShowWeeklyReport } from './views/program.js';
-import { renderCalc } from './views/calc.js';
-import { renderRepertoire, renderRepertoireTrain } from './views/repertoire.js';
-import { renderTrapList, renderTrapDetail, renderTrapTrainer } from './views/traps.js';
-import { renderPath, renderPathExam } from './views/path.js';
-import { renderWoodpecker, renderWoodpeckerRun } from './views/woodpecker.js';
-import { renderLeaderboard, renderAdmin, renderJoin, renderPrivacy, renderFriends } from './views/family.js';
-import { renderTournament } from './views/tournaments.js';
-import { renderExplorer, renderMasterGame } from './views/explorer.js';
-import { renderOnline, renderOnlineGame } from './views/online.js';
-import { renderLocalSetup, renderLocalGame } from './views/local.js';
-import { renderTasks, renderTask, openTaskCount, refreshTasks } from './views/tasks.js';
-import { renderGroupProgress } from './views/progress.js';
-import { renderOnlineStats, renderDuel } from './views/onlinestats.js';
-import { renderCounters, renderCounter } from './views/counters.js';
+// Die Seiten (js/views) werden erst beim Öffnen geladen – der Start bleibt schlank.
+import { shownGame } from './game.js';
+import { dueMistakes, dueOpenings, openTaskCount, refreshTasks } from './due.js';
+import { loadProgram, weekProgress } from './program.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast, preloadSounds, sound } from './ui.js';
@@ -46,64 +20,80 @@ import { setupServerAnalyses } from './serveranalysis.js';
 import { dueReviews } from './puzzlereview.js';
 import { initFullEngine } from './fullengine.js';
 
+/** Geladene Seiten-Module (der Browser lädt jedes nur einmal) */
+const loadView = (mod) => import(`./views/${mod}.js`);
+let renderSeq = 0; // zählt Seitenwechsel: eine langsam geladene Seite zeichnet nicht über eine neuere
+/**
+ * Seite erst beim Aufruf laden. Gibt die Aufräumfunktion der Seite zurück (oder null, wenn inzwischen gewechselt wurde).
+ * @param {string} mod  Datei in js/views
+ * @param {string} name  exportierte Render-Funktion
+ * @returns {(root: HTMLElement, ...args: any[]) => Promise<any>}
+ */
+const view = (mod, name) => async (root, ...args) => {
+  const seq = renderSeq;
+  const m = await loadView(mod);
+  if (seq !== renderSeq) return null;
+  return m[name](root, ...args);
+};
+
 // [Muster, Renderer, Tab, Tab-Leiste sichtbar]
 /** @type {[RegExp, Function, string, boolean][]} Pfad-Muster, Ansicht, aktiver Tab, Tab-Leiste zeigen */
 const routes = [
-  [/^$/, renderHome, 'home', true],
-  [/^play(?:\?.*)?$/, renderSetup, 'play', true],
-  [/^game$/, renderGame, 'play', false],
-  [/^zuzweit$/, renderLocalSetup, 'play', true],
-  [/^zuzweit\/partie$/, renderLocalGame, 'play', false],
-  [/^aufgaben$/, renderTasks, 'friends', true],
-  [/^aufgabe\/([0-9a-f]{16})$/, renderTask, 'friends', false],
-  [/^fortschritt\/([0-9a-f]{12})$/, renderGroupProgress, 'friends', true],
-  [/^online$/, renderOnline, 'play', true],
-  [/^online\/statistik$/, renderOnlineStats, 'play', true],
-  [/^duell\/([0-9a-f]{16})$/, renderDuel, 'play', true],
-  [/^online\/([0-9a-f]{16})$/, renderOnlineGame, 'play', false],
-  [/^review\/(.+)$/, renderReview, 'train', false],
-  [/^puzzles(?:\/(\w+))?$/, (r, t) => renderPuzzles(r, 'rated', t || 'all'), 'puzzles', true],
-  [/^rush$/, (r) => renderPuzzles(r, 'rush'), 'puzzles', false],
-  [/^train$/, renderTraining, 'train', true],
-  [/^lessons$/, renderLessonList, 'train', true],
-  [/^basics$/, renderBasics, 'train', true],
-  [/^threats$/, renderThreats, 'train', false],
-  [/^classics$/, renderClassicsList, 'train', true],
-  [/^vision$/, renderVision, 'train', false],
-  [/^program$/, renderProgram, 'train', true],
-  [/^calc$/, renderCalc, 'train', false],
-  [/^repertoire$/, renderRepertoire, 'train', true],
-  [/^repertoire\/train$/, renderRepertoireTrain, 'train', false],
-  [/^explorer$/, renderExplorer, 'train', false],
-  [/^master\/(\d+)(?:\/(\d+))?$/, renderMasterGame, 'train', false],
-  [/^rangliste$/, renderLeaderboard, 'friends', true],
-  [/^freunde$/, renderFriends, 'friends', true],
-  [/^turnier\/([0-9a-f]{16})$/, renderTournament, 'friends', true],
-  [/^verwaltung$/, renderAdmin, 'home', true],
-  [/^datenschutz$/, renderPrivacy, 'home', true],
-  [/^beitreten(?:\?(.*))?$/, renderJoin, 'home', true],
-  [/^woodpecker$/, renderWoodpecker, 'train', true],
-  [/^woodpecker\/run$/, renderWoodpeckerRun, 'train', false],
-  [/^path$/, renderPath, 'train', true],
-  [/^path\/exam\/(\w+)$/, renderPathExam, 'train', false],
-  [/^traps$/, renderTrapList, 'train', true],
-  [/^trap\/([\w-]+)$/, renderTrapDetail, 'train', true],
-  [/^trap\/([\w-]+)\/(set|avoid)$/, renderTrapTrainer, 'train', false],
-  [/^program\/test$/, renderPlacement, 'train', false],
-  [/^classic\/(.+)$/, renderClassic, 'train', false],
-  [/^lesson\/(.+)$/, renderLesson, 'train', false],
-  [/^mistakes(?:\/(\w+))?$/, (r, m) => renderMistakes(r, m || null), 'train', false],
-  [/^openings$/, renderOpeningList, 'train', true],
-  [/^konter$/, renderCounters, 'train', true],
-  [/^konter\/(k-[\w-]+)$/, renderCounter, 'train', false],
-  [/^opening\/(.+)$/, renderOpeningTrainer, 'train', false],
-  [/^endgames$/, renderEndgameList, 'train', true],
-  [/^endgame\/(.+)$/, renderEndgame, 'train', false],
-  [/^analysis(?:\/(.+))?$/, (r, fen) => renderAnalysisBoard(r, fen ? decodeURIComponent(fen) : null), 'train', false],
-  [/^games$/, renderGames, 'train', true],
-  [/^stats$/, renderStats, 'stats', true],
-  [/^settings$/, renderSettings, 'home', true],
-  [/^konto$/, renderAccount, 'home', true],
+  [/^$/, view('home', 'renderHome'), 'home', true],
+  [/^play(?:\?.*)?$/, view('play', 'renderSetup'), 'play', true],
+  [/^game$/, view('play', 'renderGame'), 'play', false],
+  [/^zuzweit$/, view('local', 'renderLocalSetup'), 'play', true],
+  [/^zuzweit\/partie$/, view('local', 'renderLocalGame'), 'play', false],
+  [/^aufgaben$/, view('tasks', 'renderTasks'), 'friends', true],
+  [/^aufgabe\/([0-9a-f]{16})$/, view('tasks', 'renderTask'), 'friends', false],
+  [/^fortschritt\/([0-9a-f]{12})$/, view('progress', 'renderGroupProgress'), 'friends', true],
+  [/^online$/, view('online', 'renderOnline'), 'play', true],
+  [/^online\/statistik$/, view('onlinestats', 'renderOnlineStats'), 'play', true],
+  [/^duell\/([0-9a-f]{16})$/, view('onlinestats', 'renderDuel'), 'play', true],
+  [/^online\/([0-9a-f]{16})$/, view('online', 'renderOnlineGame'), 'play', false],
+  [/^review\/(.+)$/, view('review', 'renderReview'), 'train', false],
+  [/^puzzles(?:\/(\w+))?$/, (r, t) => view('puzzles', 'renderPuzzles')(r, 'rated', t || 'all'), 'puzzles', true],
+  [/^rush$/, (r) => view('puzzles', 'renderPuzzles')(r, 'rush'), 'puzzles', false],
+  [/^train$/, view('home', 'renderTraining'), 'train', true],
+  [/^lessons$/, view('lessons', 'renderLessonList'), 'train', true],
+  [/^basics$/, view('lessons', 'renderBasics'), 'train', true],
+  [/^threats$/, view('threats', 'renderThreats'), 'train', false],
+  [/^classics$/, view('classics', 'renderClassicsList'), 'train', true],
+  [/^vision$/, view('vision', 'renderVision'), 'train', false],
+  [/^program$/, view('program', 'renderProgram'), 'train', true],
+  [/^calc$/, view('calc', 'renderCalc'), 'train', false],
+  [/^repertoire$/, view('repertoire', 'renderRepertoire'), 'train', true],
+  [/^repertoire\/train$/, view('repertoire', 'renderRepertoireTrain'), 'train', false],
+  [/^explorer$/, view('explorer', 'renderExplorer'), 'train', false],
+  [/^master\/(\d+)(?:\/(\d+))?$/, view('explorer', 'renderMasterGame'), 'train', false],
+  [/^rangliste$/, view('family', 'renderLeaderboard'), 'friends', true],
+  [/^freunde$/, view('family', 'renderFriends'), 'friends', true],
+  [/^turnier\/([0-9a-f]{16})$/, view('tournaments', 'renderTournament'), 'friends', true],
+  [/^verwaltung$/, view('family', 'renderAdmin'), 'home', true],
+  [/^datenschutz$/, view('family', 'renderPrivacy'), 'home', true],
+  [/^beitreten(?:\?(.*))?$/, view('family', 'renderJoin'), 'home', true],
+  [/^woodpecker$/, view('woodpecker', 'renderWoodpecker'), 'train', true],
+  [/^woodpecker\/run$/, view('woodpecker', 'renderWoodpeckerRun'), 'train', false],
+  [/^path$/, view('path', 'renderPath'), 'train', true],
+  [/^path\/exam\/(\w+)$/, view('path', 'renderPathExam'), 'train', false],
+  [/^traps$/, view('traps', 'renderTrapList'), 'train', true],
+  [/^trap\/([\w-]+)$/, view('traps', 'renderTrapDetail'), 'train', true],
+  [/^trap\/([\w-]+)\/(set|avoid)$/, view('traps', 'renderTrapTrainer'), 'train', false],
+  [/^program\/test$/, view('program', 'renderPlacement'), 'train', false],
+  [/^classic\/(.+)$/, view('classics', 'renderClassic'), 'train', false],
+  [/^lesson\/(.+)$/, view('lessons', 'renderLesson'), 'train', false],
+  [/^mistakes(?:\/(\w+))?$/, (r, m) => view('mistakes', 'renderMistakes')(r, m || null), 'train', false],
+  [/^openings$/, view('openings', 'renderOpeningList'), 'train', true],
+  [/^konter$/, view('counters', 'renderCounters'), 'train', true],
+  [/^konter\/(k-[\w-]+)$/, view('counters', 'renderCounter'), 'train', false],
+  [/^opening\/(.+)$/, view('openings', 'renderOpeningTrainer'), 'train', false],
+  [/^endgames$/, view('endgames', 'renderEndgameList'), 'train', true],
+  [/^endgame\/(.+)$/, view('endgames', 'renderEndgame'), 'train', false],
+  [/^analysis(?:\/(.+))?$/, (r, fen) => view('analysisBoard', 'renderAnalysisBoard')(r, fen ? decodeURIComponent(fen) : null), 'train', false],
+  [/^games$/, view('games', 'renderGames'), 'train', true],
+  [/^stats$/, view('stats', 'renderStats'), 'stats', true],
+  [/^settings$/, view('settings', 'renderSettings'), 'home', true],
+  [/^konto$/, view('settings', 'renderAccount'), 'home', true],
 ];
 
 const TABS = [
@@ -204,8 +194,9 @@ function settingsToc() {
   titles.forEach((t) => io.observe(t));
 }
 
-function render() {
+async function render() {
   const path = location.hash.replace(/^#\/?/, '');
+  const seq = ++renderSeq;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   document.onkeydown = null;
   for (const [re, fn, tab, showTabs] of routes) {
@@ -217,9 +208,11 @@ function render() {
     try {
       lastTab = tab;
       drawTabs(tab);
-      const c = fn(root, ...m.slice(1));
+      const c = await fn(root, ...m.slice(1));
+      if (seq !== renderSeq) { if (typeof c === 'function') try { c(); } catch { /* egal */ } return; } // inzwischen weiter
       cleanup = typeof c === 'function' ? c : null;
     } catch (e) {
+      if (seq !== renderSeq) return;
       // Fehlergrenze: statt einer leeren Seite einen Ausweg anbieten
       console.error('Ansicht', path, e);
       root.replaceChildren(h('main', { class: 'page' }, h('section', { class: 'card' },
@@ -329,6 +322,9 @@ watchOnline({
   openId: () => /^#\/online\/([\w-]+)$/.exec(location.hash)?.[1] || null,
 });
 showWhatsNew();
-maybeShowWeeklyReport();
+// Wochenbericht des Trainingsprogramms: die Seite nur laden, wenn wirklich einer ansteht
+{ const p = loadProgram(); if (p?.goal) { weekProgress(p); if (loadProgram()?.pendingReport) loadView('program').then((m) => m.maybeShowWeeklyReport()).catch(() => {}); } }
+// Häufige Seiten im Leerlauf vorladen, damit der erste Wechsel sofort geht
+setTimeout(() => { for (const v of ['home', 'play', 'puzzles']) loadView(v).catch(() => {}); }, 2500);
 // Android-App: erfolgreichen Start melden (sonst kehrt die App nach 3 Fehlstarts zur vorigen Version zurück)
 setTimeout(() => { try { window.AndroidApp?.confirmStarted?.(); } catch { /* ältere App */ } }, 2000);

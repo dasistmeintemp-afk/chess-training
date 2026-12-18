@@ -4,7 +4,7 @@ import { header } from '../components.js';
 import { onlineState, onOnlineChange, refreshOnline, opponentOf } from '../online.js';
 import { openChallengeDialog, tcLabel, oppAvatar, recordText } from './online.js';
 import { tournamentsSection } from './tournaments.js';
-import { openTaskCount, refreshTasks } from './tasks.js';
+import { openTaskCount, refreshTasks } from '../due.js';
 import qrcode from '../vendor/qrcode.js';
 import {
   onlineApi, syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, inviteLink, syncNow, adminOperator,
