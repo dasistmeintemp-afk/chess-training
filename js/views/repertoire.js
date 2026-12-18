@@ -8,6 +8,7 @@ import { evalPosition } from '../analysis.js';
 import { winPctFor, getEngine, formatScore } from '../engine.js';
 import { describeMove, sentence, pvToSan } from '../explain.js';
 import { getLine, strip } from '../openings.js';
+import { analyseRepertoire } from '../myrepertoire.js';
 import { loadRep, saveRep, loadDeviations, slotOptions, SLOT_LABEL, slotSide, buildCards, dueCards, cardState, gradeCard, REP_INTERVALS } from '../repertoire.js';
 
 export function renderRepertoire(root) {
@@ -25,6 +26,7 @@ export function renderRepertoire(root) {
         h('select', {
           class: 'select', onchange: (e) => { rep[slot] = e.target.value || null; saveRep(rep); location.reload(); },
         }, h('option', { value: '' }, '— nicht festgelegt —'), slotOptions(slot).map((l) => h('option', { value: l.id, selected: rep[slot] === l.id }, l.name)))))),
+      fromGamesCard(rep),
       cards.length ? h('section', { class: 'card' },
         h('div', { class: 'stat-row' },
           h('div', { class: 'stat' }, h('b', {}, cards.length), h('span', {}, 'Stellungen')),
@@ -35,6 +37,55 @@ export function renderRepertoire(root) {
           h('a', { class: 'btn', href: '#/play', onclick: () => store.saveSettings({ ...store.settings(), lastOpening: 'rep', lastHelp: true }) }, icon('knight', 18), 'Gegen Computer üben'))) : null,
       ...['white', 'vsE4', 'vsD4'].filter((s) => rep[s]).map((slot) => treeCard(slot, rep[slot], devs)));
   });
+}
+
+/**
+ * „Aus deinen Partien“: wertet die eigenen Partien nur auf Knopfdruck aus und schlägt je Seite eine Linie vor.
+ * Ins Repertoire kommt nur, was man ausdrücklich übernimmt.
+ */
+function fromGamesCard(rep) {
+  const body = h('div', {});
+  const card = h('section', { class: 'card from-games' }, h('h3', {}, icon('search', 18), 'Aus deinen Partien'), body);
+  const intro = () => body.replaceChildren(
+    h('p', { class: 'muted small' }, 'Die App kann deine gespeicherten Partien durchsehen: Welche Eröffnungen spielst du wirklich, wo verlässt du die Linie, und wie gut läuft es? Sie schlägt dann je Seite eine Linie vor – übernommen wird nur, was du auswählst.'),
+    h('button', { class: 'btn', onclick: run }, icon('search', 18), 'Meine Partien auswerten'));
+  function run() {
+    const r = analyseRepertoire(store.games());
+    if (!r.games) {
+      body.replaceChildren(h('p', {}, 'Noch keine passenden Partien. Gezählt werden eigene Partien aus der Grundstellung (gegen den Computer, online oder importiert) mit mindestens zwei Zügen.'),
+        h('div', { class: 'row-btns' }, h('a', { class: 'btn small', href: '#/games' }, 'Partien importieren'), h('button', { class: 'btn small ghost', onclick: intro }, 'Schließen')));
+      return;
+    }
+    const rows = ['white', 'vsE4', 'vsD4'].map((slot) => slotResult(slot, r.slots[slot]));
+    body.replaceChildren(h('p', { class: 'muted small' }, `${r.games} eigene Partien ausgewertet.`), ...rows,
+      h('div', { class: 'row-btns' }, h('button', { class: 'btn small ghost', onclick: intro }, 'Schließen')));
+  }
+  function slotResult(slot, s) {
+    const head = h('b', {}, SLOT_LABEL[slot]);
+    if (!s.games) return h('div', { class: 'from-games-slot' }, head, h('div', { class: 'muted small' }, 'Keine Partien.'));
+    const first = s.firstMoves.slice(0, 3).map((m) => `${sanDe(m.san)} (${m.n}×)`).join(', ');
+    const sug = s.suggestion;
+    if (!sug) {
+      return h('div', { class: 'from-games-slot' }, head,
+        h('div', { class: 'muted small' }, `${s.games} ${s.games === 1 ? 'Partie' : 'Partien'} · deine Züge: ${first}. ${s.lines.length ? 'Noch zu wenige Partien in einer der Trainingslinien für einen Vorschlag.' : 'Keine der Trainingslinien passt zu diesen Partien.'}`));
+    }
+    const chosen = rep[slot] === sug.id;
+    const facts = [
+      `${sug.games} von ${s.games} Partien`, sug.score !== null ? `${sug.score} % Punkte` : null,
+      `im Schnitt ${Math.floor(sug.depth / 2)} Züge in der Linie`,
+    ].filter(Boolean).join(' · ');
+    const leave = sug.leave ? `Du verlässt die Linie meist bei Zug ${sug.leave.moveNo} mit ${sanDe(sug.leave.played)} statt ${sanDe(sug.leave.book)} (${sug.leave.count}×).` : null;
+    const errs = sug.analysed ? (sug.errors ? `In der Eröffnung (bis Zug 8) ${sug.errors} Fehler in ${sug.analysed} analysierten Partien.` : `In ${sug.analysed} analysierten Partien keine Fehler in der Eröffnung.`) : null;
+    return h('div', { class: 'from-games-slot' }, head,
+      h('div', {}, 'Du spielst meist ', h('b', {}, sug.name), '.'),
+      h('div', { class: 'muted small' }, facts), leave ? h('div', { class: 'small' }, leave) : null, errs ? h('div', { class: 'muted small' }, errs) : null,
+      h('div', { class: 'row-btns' },
+        chosen ? h('span', { class: 'muted small' }, '✓ schon in deinem Repertoire')
+          : h('button', { class: 'btn small primary', onclick: () => { rep[slot] = sug.id; saveRep(rep); location.reload(); } }, icon('plus', 16), rep[slot] ? 'Stattdessen übernehmen' : 'Ins Repertoire übernehmen'),
+        h('a', { class: 'btn small', href: `#/opening/${sug.id}` }, icon('book', 16), 'Linie üben')));
+  }
+  intro();
+  return card;
 }
 
 function treeCard(slot, id, devs) {

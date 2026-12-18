@@ -57,3 +57,28 @@ test('Konter-Training: Übersicht, Detail mit Vor-/Nachteilen, Lernen und gegen 
   await expect(page).toHaveURL(/#\/game$/);
   await expect(page.locator('.movelist')).toContainText('d4', { timeout: 20000 }); // der Computer eröffnet mit 1.d4
 });
+
+test('Repertoire aus eigenen Partien: nur auf Knopfdruck, übernommen wird nur, was man wählt', async ({ page }) => {
+  await page.goto('/#/repertoire');
+  await expect(page.locator('.from-games')).toContainText('Meine Partien auswerten');
+  // drei eigene Partien mit der Italienischen Partie (direkt in die Partien-Datenbank des Browsers)
+  await page.evaluate(async () => {
+    const db = await new Promise((ok, fail) => { const r = indexedDB.open('schachtrainer', 1); r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); });
+    const tx = db.transaction('games', 'readwrite');
+    const sans = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'd3', 'Nf6'];
+    for (let i = 0; i < 3; i++) tx.objectStore('games').put({ id: `rep-${i}`, startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', moves: [], sans, userColor: 'w', botId: 'b5', result: i ? '1-0' : '0-1', startedAt: Date.now() - i });
+    await new Promise((ok) => { tx.oncomplete = ok; });
+  });
+  await page.reload();
+  const card = page.locator('.from-games');
+  await expect(card).not.toContainText('Du spielst meist'); // vor dem Klick wird nichts ausgewertet
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sct.repertoire') || '{}').white ?? null)).toBeNull();
+  await card.getByRole('button', { name: 'Meine Partien auswerten' }).click();
+  await expect(card).toContainText('Du spielst meist Italienische Partie');
+  await expect(card).toContainText('3 von 3 Partien');
+  await expect(card).toContainText('bei Zug 4 mit d3 statt c3');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sct.repertoire') || '{}').white ?? null)).toBeNull(); // nur angezeigt
+  await card.getByRole('button', { name: 'Ins Repertoire übernehmen' }).click();
+  await expect(page.locator('select').first()).toHaveValue('italian');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sct.repertoire')).white)).toBe('italian');
+});

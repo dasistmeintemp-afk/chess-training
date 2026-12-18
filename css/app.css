@@ -580,6 +580,9 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 .tree-row { padding: 5px 6px; border-radius: 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .tree-row.mine b { color: var(--accent); }
 .tree-row .mno { color: var(--muted); min-width: 26px; }
+.from-games-slot { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--border2); }
+.from-games-slot:first-of-type { border-top: 0; }
+.from-games-slot .row-btns { margin-top: 4px; }
 .tree-devs { flex-basis: 100%; margin-left: 32px; border-left: 2px solid var(--surface3); padding-left: 8px; }
 .tree-dev { font-size: .88em; color: var(--text2); padding: 2px 0; }
 
