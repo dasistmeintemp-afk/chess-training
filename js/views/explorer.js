@@ -2,7 +2,7 @@
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, playMoveSound, sound } from '../ui.js';
-import { header, MoveList, EvalBar } from '../components.js';
+import { header, MoveList, EvalBar, wdlBar } from '../components.js';
 import { store } from '../storage.js';
 import { evalPosition } from '../analysis.js';
 import { winPctFor, formatScore } from '../engine.js';
@@ -13,12 +13,6 @@ const pct = (x) => `${Math.round(x * 100)}%`;
 const fmtN = (n) => n.toLocaleString('de-DE');
 const strip = (s) => s.replace(/[+#!?]/g, '');
 
-/** Ergebnisbalken Weiß / Remis / Schwarz. */
-function wdlBar(m) {
-  const n = m.w + m.d + m.b;
-  const seg = (cls, v) => h('span', { class: cls, style: `width:${(v / n) * 100}%` }, v / n >= 0.14 ? pct(v / n) : '');
-  return h('div', { class: 'wdl' }, seg('w', m.w), seg('d', m.d), seg('b', m.b));
-}
 
 export function renderExplorer(root) {
   let destroyed = false;

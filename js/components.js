@@ -151,3 +151,11 @@ export function accColor(v) {
   if (v == null) return 'var(--muted)';
   return v >= 90 ? '#7ac74f' : v >= 80 ? '#96bc4b' : v >= 70 ? '#f4c542' : v >= 55 ? '#e8902a' : '#ef5a4c';
 }
+
+/** Ergebnisbalken Weiß / Remis / Schwarz (Eröffnungsstatistik) */
+export function wdlBar(m) {
+  const n = m.w + m.d + m.b;
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const seg = (cls, v) => h('span', { class: cls, style: `width:${(v / n) * 100}%` }, v / n >= 0.14 ? pct(v / n) : '');
+  return h('div', { class: 'wdl' }, seg('w', m.w), seg('d', m.d), seg('b', m.b));
+}

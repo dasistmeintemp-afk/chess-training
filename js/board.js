@@ -333,6 +333,46 @@ export class Board {
     if (this.opts.premove && interactive === turn && this.cg.state.premovable.current) setTimeout(() => this.cg.playPremove(), 0);
   }
 
+  /**
+   * Stellungseditor: Figuren frei verschieben; vom Brett gezogen = entfernt; Klick auf ein Feld setzt das gewählte Werkzeug.
+   * @param {{ placement: string, onChange: (placement: string) => void, tool: () => { role: string, color: string }|'delete'|null }} o
+   */
+  setEditor({ placement, onChange, tool }) {
+    this.editing = true;
+    this.chess = null;
+    delete this.wrap.dataset.fen;
+    this.cg.set({
+      fen: placement, lastMove: undefined, check: false, turnColor: 'white',
+      movable: { free: true, color: 'both', dests: new Map(), showDests: false },
+      draggable: { deleteOnDropOff: true },
+      events: {
+        change: () => onChange(this.cg.getFen()),
+        select: (key) => {
+          const t = tool();
+          if (!t) return;
+          const cur = this.cg.state.pieces.get(key);
+          if (t === 'delete') { if (cur) this.cg.setPieces(new Map([[key, undefined]])); }
+          else if (cur && cur.role === t.role && cur.color === t.color) this.cg.setPieces(new Map([[key, undefined]])); // gleiche Figur: wegnehmen
+          else this.cg.setPieces(new Map([[key, /** @type {any} */ (t)]]));
+          this.cg.selectSquare(null);
+          onChange(this.cg.getFen());
+        },
+      },
+    });
+    this.setShapes([]);
+  }
+  /** Figur aus der Leiste aufs Brett ziehen (Stellungseditor) */
+  dragNew(piece, e) { this.cg.dragNewPiece(/** @type {any} */ (piece), e, true); }
+  /** Editor verlassen; danach mit set() wieder eine Stellung zeigen */
+  leaveEditor() {
+    this.editing = false;
+    this.cg.set({
+      movable: { free: false, showDests: store.settings().showLegal },
+      draggable: { deleteOnDropOff: false },
+      events: { change: undefined, select: undefined },
+    });
+  }
+
   /** Vorgemerkten Zug verwerfen (z. B. beim Zurücknehmen). */
   cancelPremove() { this.cg.cancelPremove(); }
 
@@ -380,6 +420,7 @@ export class Board {
   }
 
   async _after(orig, dest) {
+    if (this.editing) return; // Stellungseditor: Verschieben ist kein Zug
     if (!this.chess) { if (this.opts.onMove) this.opts.onMove({ from: orig, to: dest }); return; }
     const piece = this.chess.get(orig);
     // König auf den eigenen Turm gezogen = Rochade (e1→h1 wird e1→g1)

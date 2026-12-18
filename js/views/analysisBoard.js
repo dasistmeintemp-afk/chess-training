@@ -1,8 +1,10 @@
-// Freies Analysebrett: Variantenbaum, Live-Engine (3 Varianten), FEN/PGN-Import und -Export.
+// Freies Analysebrett: Variantenbaum, Live-Engine (3 Varianten), Meisterpartien-Statistik, Stellungseditor, FEN/PGN.
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { h, icon, toast, modal, sanDe, playMoveSound, keyed, moveText } from '../ui.js';
-import { header, EvalBar } from '../components.js';
+import { header, EvalBar, wdlBar } from '../components.js';
+import { loadExplorer, explorerMoves } from '../explorer.js';
+import { castlingPossible, buildFen, positionProblems, START_PLACEMENT, EMPTY } from '../editor.js';
 import { getEngine, formatScore } from '../engine.js';
 import { pvToSan, uciToSan, describeMove, sentence, uciToMove } from '../explain.js';
 import { detectOpening } from '../openings.js';
@@ -97,10 +99,20 @@ export function renderAnalysisBoard(root, fenParam) {
   const nodeActions = h('div', { class: 'row-btns' });
   const openingEl = h('div', { class: 'opening-name' });
   const btn = (ic, label, fn) => h('button', { class: 'btn', onclick: fn }, icon(ic, 20), h('span', {}, label));
+  // Meisterpartien: welche Züge spielen starke Spieler hier? (klappbar, Zustand wird gemerkt)
+  const statsBody = h('div', { class: 'explorer-table' });
+  const statsEl = h('details', { class: 'card stats-card', open: localStorage.getItem('sct.board.stats') !== '0', hidden: true,
+    ontoggle: (e) => { localStorage.setItem('sct.board.stats', e.target.open ? '1' : '0'); if (e.target.open) renderStats(); } },
+  h('summary', {}, icon('library', 18), h('span', {}, 'Meisterpartien'), h('span', { class: 'muted small stats-total' })), statsBody);
+  // Stellungseditor
+  const paletteEl = h('div', { class: 'editor-palette cg-wrap', hidden: true });
+  const editCard = h('div', { class: 'card editor-card', hidden: true });
+  /** @type {null | { placement: string, turn: 'w'|'b', castling: { K: boolean, Q: boolean, k: boolean, q: boolean }, tool: any }} */
+  let editor = null;
 
   root.append(header('Analysebrett', { back: '#/train' }),
     h('main', { class: 'game-layout' },
-      h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, evalBar.el, boardHost),
+      h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, evalBar.el, boardHost), paletteEl,
         h('div', { class: 'controls' },
           btn('first', 'Anfang', () => go(tree)),
           btn('back', 'Zurück', () => go(cur.parent || tree)),
@@ -108,9 +120,10 @@ export function renderAnalysisBoard(root, fenParam) {
           btn('last', 'Ende', () => go(mainEnd(cur))),
           keyed(btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }), 'f'),
           btn('zap', 'Engine', () => { engineOn = !engineOn; update(); }))),
-      h('div', { class: 'side-col' }, openingEl, linesEl,
+      h('div', { class: 'side-col' }, editCard, openingEl, linesEl, statsEl,
         h('div', { class: 'card' }, h('h3', {}, 'Züge & Varianten'), treeEl, nodeActions),
         h('div', { class: 'card row-btns' },
+          h('button', { class: 'btn small primary', onclick: openEditor }, icon('plus', 16), 'Stellung aufbauen'),
           h('button', { class: 'btn small', onclick: importDialog }, icon('upload', 16), 'FEN / PGN laden'),
           h('button', { class: 'btn small', onclick: sharePgn }, icon('copy', 16), 'PGN teilen'),
           h('button', { class: 'btn small', onclick: downloadPgn }, icon('download', 16), 'PGN speichern'),
@@ -121,7 +134,7 @@ export function renderAnalysisBoard(root, fenParam) {
           h('button', { class: 'btn small danger', onclick: resetBoard }, icon('trash', 16), 'Neu beginnen')))));
 
   document.onkeydown = (e) => {
-    if (/** @type {Element} */ (e.target).tagName === 'TEXTAREA') return;
+    if (/** @type {Element} */ (e.target).tagName === 'TEXTAREA' || editor) return;
     if (e.key === 'ArrowLeft') go(cur.parent || tree);
     else if (e.key === 'ArrowRight') go(cur.children[0] || cur);
     else if (e.key === 'ArrowUp') go(tree);
@@ -152,6 +165,122 @@ export function renderAnalysisBoard(root, fenParam) {
     openingEl.replaceChildren(...(name ? [icon('book', 16), name] : []));
     persist();
     runEngine();
+    renderStats();
+  }
+
+  // ---------- Meisterpartien ----------
+  let explorerReady = false;
+  async function renderStats() {
+    const f = cur.fen;
+    if (!explorerReady) {
+      if (tree.fen !== START) { statsEl.hidden = true; return; } // eigene Stellung: nur zeigen, wenn sie in den Partien vorkommt (unten)
+      statsEl.hidden = false;
+      if (!statsEl.open) return; // zugeklappt: erst beim Aufklappen laden
+      statsBody.replaceChildren(h('p', { class: 'muted small' }, 'Lädt Meisterpartien …'));
+      await loadExplorer();
+      explorerReady = true;
+      if (destroyed || cur.fen !== f) return;
+    }
+    const info = explorerMoves(f);
+    statsEl.hidden = !info.total && tree.fen !== START;
+    statsEl.querySelector('.stats-total').textContent = info.total ? ` · ${info.total.toLocaleString('de-DE')} Partien` : '';
+    if (!statsEl.open) return;
+    if (!info.total) { statsBody.replaceChildren(h('p', { class: 'muted small' }, 'Diese Stellung kommt in den Meisterpartien nicht vor.')); return; }
+    const turn = f.split(' ')[1];
+    const pct = (x) => `${Math.round(x * 100)} %`;
+    statsBody.replaceChildren(
+      h('div', { class: 'explorer-row head' }, h('span', {}, 'Zug'), h('span', {}, 'Partien'), h('span', {}, 'Weiß / Remis / Schwarz'), h('span', {}, 'Elo')),
+      ...info.moves.slice(0, 8).map((m) => h('button', {
+        class: 'explorer-row', title: `Erfolg für ${turn === 'w' ? 'Weiß' : 'Schwarz'}: ${pct(m.score)} – antippen zum Ziehen`,
+        onclick: () => playSan(m.san),
+      }, h('b', {}, sanDe(m.san)), h('span', {}, h('span', {}, m.n.toLocaleString('de-DE')), h('span', { class: 'muted small' }, ` ${pct(m.share)}`)), wdlBar(m), h('span', { class: 'muted small' }, m.elo))));
+  }
+  /** Zug aus der Statistik auf dem Brett spielen (als Variante, falls schon andere Züge folgen) */
+  function playSan(san) {
+    let m;
+    try { m = new Chess(cur.fen).move(san); } catch { return; }
+    const n = child(cur, m.from + m.to + (m.promotion || ''));
+    if (n) go(n, true);
+  }
+
+  // ---------- Stellungseditor ----------
+  /** @type {[string, string, string][]} */
+  const ROLES = [['k', 'king', 'König'], ['q', 'queen', 'Dame'], ['r', 'rook', 'Turm'], ['b', 'bishop', 'Läufer'], ['n', 'knight', 'Springer'], ['p', 'pawn', 'Bauer']];
+  const toolKey = (t) => (t === 'delete' ? 'delete' : t ? `${t.color}-${t.role}` : 'move');
+  function openEditor() {
+    engine.cancelAll();
+    const [placement, turn, cast] = cur.fen.split(' ');
+    editor = { placement, turn: /** @type {'w'|'b'} */ (turn), castling: { K: cast.includes('K'), Q: cast.includes('Q'), k: cast.includes('k'), q: cast.includes('q') }, tool: null };
+    for (const el of [openingEl, linesEl, statsEl, ...[...root.querySelectorAll('.side-col > .card:not(.editor-card)')]]) el.hidden = true;
+    root.querySelector('.board-col .controls').hidden = true;
+    evalBar.el.hidden = true;
+    paletteEl.hidden = false; editCard.hidden = false;
+    board.setEditor({ placement, onChange: (p) => { editor.placement = p; renderEditor(); }, tool: () => editor?.tool || null });
+    renderEditor();
+  }
+  function closeEditor() {
+    editor = null;
+    board.leaveEditor();
+    for (const el of root.querySelectorAll('.side-col > *, .board-col .controls')) el.hidden = false;
+    evalBar.el.hidden = false;
+    paletteEl.hidden = true; editCard.hidden = true;
+    update();
+  }
+  function setPlacement(p) { editor.placement = p; board.setEditor({ placement: p, onChange: (x) => { editor.placement = x; renderEditor(); }, tool: () => editor?.tool || null }); renderEditor(); }
+  /** Figurenleiste einmal aufbauen; danach nur die Markierung des gewählten Werkzeugs ändern */
+  function renderPalette() {
+    const ed = editor;
+    if (!ed) return;
+    if (!paletteEl.childElementCount) {
+      const choose = (t) => { if (editor) { editor.tool = t; renderPalette(); } };
+      // antippen = Werkzeug wählen (dann Felder antippen), ziehen = Figur aufs Brett
+      const piece = (color, [, role, name]) => h('button', {
+        class: 'pal-piece', type: 'button', 'data-tool': `${color}-${role}`, title: `${color === 'white' ? 'Weiß' : 'Schwarz'}: ${name}`, 'aria-label': `${color === 'white' ? 'Weißer' : 'Schwarzer'} ${name}`,
+        onpointerdown: (e) => { choose({ role, color }); board.dragNew({ role, color }, e); },
+      }, h('piece', { class: `${role} ${color}` }));
+      paletteEl.append(
+        h('div', { class: 'pal-row' }, ROLES.map((r) => piece('white', r))),
+        h('div', { class: 'pal-row' }, ROLES.map((r) => piece('black', r))),
+        h('div', { class: 'pal-row pal-tools' },
+          h('button', { class: 'btn small', type: 'button', 'data-tool': 'move', onclick: () => choose(null) }, 'Verschieben'),
+          h('button', { class: 'btn small', type: 'button', 'data-tool': 'delete', onclick: () => choose('delete') }, icon('trash', 16), 'Entfernen')));
+    }
+    const key = toolKey(ed.tool);
+    for (const b of paletteEl.querySelectorAll('[data-tool]')) {
+      const on = /** @type {HTMLElement} */ (b).dataset.tool === key;
+      b.classList.toggle(b.classList.contains('btn') ? 'primary' : 'on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+  }
+  function renderEditor() {
+    if (!editor) return;
+    const ed = editor;
+    const fen = buildFen(ed);
+    const problems = positionProblems(fen);
+    const can = castlingPossible(ed.placement);
+    renderPalette();
+    const seg = (val, label) => h('button', { class: ed.turn === val ? 'active' : '', type: 'button', 'aria-pressed': String(ed.turn === val), onclick: () => { ed.turn = val; renderEditor(); } }, label);
+    const castle = (k, label) => h('label', { class: 'small' + (can[k] ? '' : ' muted') },
+      h('input', { type: 'checkbox', checked: can[k] && ed.castling[k], disabled: !can[k], onchange: (e) => { ed.castling[k] = e.target.checked; renderEditor(); } }), ` ${label}`);
+    editCard.replaceChildren(
+      h('h3', {}, icon('plus', 18), 'Stellung aufbauen'),
+      h('p', { class: 'muted small' }, 'Figur antippen und dann Felder antippen – oder aus der Leiste aufs Brett ziehen. Figuren auf dem Brett lassen sich verschieben; vom Brett gezogen sind sie weg.'),
+      h('div', { class: 'editor-row' }, h('span', { class: 'small' }, 'Am Zug'), h('div', { class: 'seg' }, seg('w', 'Weiß'), seg('b', 'Schwarz'))),
+      h('div', { class: 'editor-row' }, h('span', { class: 'small' }, 'Rochade'), h('div', { class: 'editor-castling' }, castle('K', 'Weiß O-O'), castle('Q', 'Weiß O-O-O'), castle('k', 'Schwarz O-O'), castle('q', 'Schwarz O-O-O'))),
+      h('div', { class: 'row-btns' },
+        h('button', { class: 'btn small', onclick: () => { ed.castling = { K: true, Q: true, k: true, q: true }; ed.turn = 'w'; setPlacement(START_PLACEMENT); } }, 'Grundstellung'),
+        h('button', { class: 'btn small', onclick: () => setPlacement(EMPTY) }, 'Leeres Brett'),
+        h('button', { class: 'btn small', onclick: () => { board.flip(); evalBar.setOrientation(board.orientation); } }, icon('flip', 16), 'Drehen')),
+      h('div', { class: 'editor-fen' }, h('code', {}, fen), h('button', { class: 'icon-btn', title: 'FEN kopieren', onclick: () => { navigator.clipboard?.writeText(fen); toast('FEN kopiert'); } }, icon('copy', 16))),
+      problems.length ? h('ul', { class: 'editor-problems' }, problems.map((p) => h('li', {}, p))) : h('p', { class: 'editor-ok' }, icon('check', 16), ' Spielbare Stellung'),
+      h('div', { class: 'row-btns' },
+        h('button', { class: 'btn primary', disabled: problems.length > 0, onclick: () => finishEditor(fen) }, icon('check', 18), 'Fertig – analysieren'),
+        h('button', { class: 'btn', onclick: closeEditor }, 'Abbrechen')));
+  }
+  async function finishEditor(fen) {
+    if (tree.children.length && !(await modal('Neue Stellung analysieren?', 'Die bisherigen Züge und Varianten auf dem Analysebrett werden ersetzt.', [{ label: 'Ersetzen', value: true, class: 'primary' }, { label: 'Abbrechen', value: false }]))) return;
+    tree = node(null, null, null, new Chess(fen).fen()); cur = tree;
+    closeEditor();
   }
 
   function renderTree() {
@@ -267,7 +396,7 @@ export function renderAnalysisBoard(root, fenParam) {
   }
 
   update();
-  return () => { destroyed = true; document.onkeydown = null; engine.cancelAll(); board.destroy(); };
+  return () => { destroyed = true; editor = null; document.onkeydown = null; engine.cancelAll(); board.destroy(); };
 }
 
 export { toPgn as treeToPgn };

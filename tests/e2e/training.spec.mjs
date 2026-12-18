@@ -82,3 +82,40 @@ test('Repertoire aus eigenen Partien: nur auf Knopfdruck, übernommen wird nur, 
   await expect(page.locator('select').first()).toHaveValue('italian');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sct.repertoire')).white)).toBe('italian');
 });
+
+test('Analysebrett: Meisterpartien-Statistik spielt Züge, Stellungseditor baut eine Stellung auf', async ({ page }) => {
+  await page.goto('/#/analysis');
+  const stats = page.locator('.stats-card');
+  await expect(stats).toContainText('Partien');
+  await stats.locator('.explorer-row:not(.head)').first().click(); // häufigster erster Zug: 1.e4
+  await expect(page.locator('.var-tree .mv')).toHaveCount(1);
+  await expect(stats.locator('.explorer-row:not(.head)').first()).toBeVisible(); // Antworten auf den Zug
+
+  await page.getByRole('button', { name: 'Stellung aufbauen' }).click();
+  const card = page.locator('.editor-card');
+  await card.getByRole('button', { name: 'Leeres Brett' }).click();
+  await expect(card).toContainText('Weiß braucht einen König');
+  await expect(card.getByRole('button', { name: 'Fertig – analysieren' })).toBeDisabled();
+  await expect(page.locator('.editor-palette')).toBeVisible();
+  const box = await page.locator('.board-wrap .board').boundingBox();
+  const at = (sq) => ({ x: box.x + box.width * (sq.charCodeAt(0) - 96.5) / 8, y: box.y + box.height * (8.5 - +sq[1]) / 8 });
+  // antippen: Figur wählen, Feld antippen
+  await page.getByRole('button', { name: 'Weißer König' }).click();
+  await page.mouse.click(at('g1').x, at('g1').y);
+  await page.getByRole('button', { name: 'Schwarzer König' }).click();
+  await page.mouse.click(at('g8').x, at('g8').y);
+  // ziehen: Turm aus der Leiste auf a7
+  const rook = await page.getByRole('button', { name: 'Weißer Turm' }).boundingBox();
+  await page.mouse.move(rook.x + rook.width / 2, rook.y + rook.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at('a7').x, at('a7').y, { steps: 8 });
+  await page.mouse.up();
+  await card.getByRole('button', { name: 'Weiß', exact: true }).click();
+  await expect(card.locator('.editor-fen code')).toHaveText('6k1/R7/8/8/8/8/8/6K1 w - - 0 1');
+  await expect(card).toContainText('Spielbare Stellung');
+  await card.getByRole('button', { name: 'Fertig – analysieren' }).click();
+  await page.getByRole('button', { name: 'Ersetzen' }).click();
+  await expect(page.locator('.board-wrap')).toHaveAttribute('data-fen', '6k1/R7/8/8/8/8/8/6K1 w - - 0 1');
+  await expect(page.locator('.editor-card')).toBeHidden();
+  await expect(page.locator('.engine-lines .eline').first()).toBeVisible({ timeout: 30_000 });
+});

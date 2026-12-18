@@ -98,6 +98,7 @@ const ASSETS = [
   'js/endgames.js',
   'js/engine.js',
   'js/game.js',
+  'js/editor.js',
   'js/myrepertoire.js',
   'js/puzzles.js',
   'js/due.js',
