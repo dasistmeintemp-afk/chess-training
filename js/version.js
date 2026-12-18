@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.29.0';
+export const APP_VERSION = '2.29.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.29.1',
+    date: '2026-12-18',
+    items: [
+      'Mehr als dreimal so viele Puzzles: 68.800 statt 21.000',
+      'Keine schnellen Wiederholungen mehr: zuerst kommen Puzzles, die du noch nie gespielt hast; verpatzte kommen nur noch geplant wieder (nach 1, 3, 7 und 16 Tagen)',
+      'Auch im Lernmodus und beim Überspringen merkt sich die App, was du schon gesehen hast – auch über mehrere Geräte',
+    ],
+  },
   {
     version: '2.29.0',
     date: '2026-12-18',
