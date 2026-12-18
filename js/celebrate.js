@@ -5,7 +5,10 @@ import { h, icon } from './ui.js';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const COLORS = ['#a6e05a', '#c8f08f', '#ffd23f', '#ffffff', '#6aa9ff', '#7fcf3a'];
 
-/** Partikel auf einer Leinwand über der Seite. origin: {x,y} in Pixeln (sonst oben über die Breite verteilt). */
+/**
+ * Partikel auf einer Leinwand über der Seite. origin: {x,y} in Pixeln (sonst oben über die Breite verteilt).
+ * @param {{ count?: number, origin?: { x: number, y: number }|null, spread?: number, duration?: number }} [opts]
+ */
 export function confetti({ count = 150, origin = null, spread = 1, duration = 2600 } = {}) {
   if (reduced()) return;
   const dpr = Math.min(2, devicePixelRatio || 1);

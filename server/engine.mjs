@@ -94,7 +94,9 @@ class Proc {
     const lines = [];
     const onInfo = (l) => {
       if (!l.startsWith('info ') || !l.includes(' pv ') || l.includes('bound')) return;
-      const t = l.split(' '); const x = { multipv: 1, depth: 0, scoreStm: null, pv: [] };
+      const t = l.split(' ');
+      /** @type {{ multipv: number, depth: number, scoreStm: { cp?: number, mate?: number }|null, pv: string[] }} */
+      const x = { multipv: 1, depth: 0, scoreStm: null, pv: [] };
       for (let i = 1; i < t.length; i++) {
         if (t[i] === 'depth') x.depth = +t[++i];
         else if (t[i] === 'multipv') x.multipv = +t[++i];
@@ -176,6 +178,7 @@ export function createEngineService({ send, readBody }) {
       if (n >= MAX_PER_USER || queue.length >= MAX_QUEUE) { fail(Object.assign(new Error('Server-Engine ausgelastet'), { status: 429 })); return; }
       perUser.set(user.id, n + 1);
       const release = () => { const m = (perUser.get(user.id) || 1) - 1; if (m > 0) perUser.set(user.id, m); else perUser.delete(user.id); };
+      /** @type {{ params: any, cancelled: boolean, stop: (() => void)|null, ok: Function, fail: Function }} */
       const job = { params, cancelled: false, stop: null, ok: (r) => { release(); ok(r); }, fail: (e) => { release(); fail(e); } };
       // Anfrage abgebrochen (Nutzer hat weitergezogen): aus der Warteschlange nehmen bzw. Suche beenden
       // Verbindung vorzeitig zu (Nutzer hat weitergezogen): aus der Warteschlange nehmen bzw. Suche beenden

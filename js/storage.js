@@ -214,7 +214,7 @@ export const store = {
   exportAll() {
     const out = {};
     for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
+      const k = localStorage.key(i) || '';
       if (k.startsWith(PREFIX) && k !== PREFIX + 'games') out[k] = localStorage.getItem(k);
     }
     return JSON.stringify({ app: 'schachtrainer', version: 2, data: out, games: gamesCache });
@@ -238,7 +238,7 @@ export const store = {
   },
   async resetAll() {
     const keys = [];
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(PREFIX)) keys.push(k); }
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ''; if (k.startsWith(PREFIX)) keys.push(k); }
     keys.forEach((k) => localStorage.removeItem(k));
     gamesCache = [];
     if (db) await idb('readwrite', (st) => st.clear());

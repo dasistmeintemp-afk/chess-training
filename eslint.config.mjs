@@ -43,8 +43,16 @@ export default [
     },
   },
   {
+    // Bausteine laden keine Ansichten (nur app.js setzt die Seiten zusammen)
+    files: ['js/*.js'],
+    ignores: ['js/app.js'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{ group: ['./views/*'], message: 'Nur app.js lädt Ansichten.' }] }],
+    },
+  },
+  {
     // Fachlogik bleibt ohne Oberfläche (kein DOM-Baukasten, keine Hinweise/Töne): so lässt sie sich in Node testen
-    files: ['js/analysis.js', 'js/explain.js', 'js/game.js', 'js/notation.js', 'js/online.js', 'js/onlinegame.js', 'js/reviewlogic.js', 'js/sync.js', 'js/coach.js', 'js/openings.js', 'js/freeboard.js', 'js/boardhelp.js'],
+    files: ['js/analysis.js', 'js/explain.js', 'js/game.js', 'js/notation.js', 'js/online.js', 'js/onlinegame.js', 'js/reviewlogic.js', 'js/mistakes.js', 'js/serveranalysis.js', 'js/sync.js', 'js/coach.js', 'js/openings.js', 'js/freeboard.js', 'js/boardhelp.js'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [{ group: ['./ui.js', './components.js', './board.js', './views/*'], message: 'Fachlogik darf keine Oberflächen-Module importieren.' }] }],
     },

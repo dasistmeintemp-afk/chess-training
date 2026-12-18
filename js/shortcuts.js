@@ -16,18 +16,19 @@ function hideTip() { clearTimeout(tipTimer); tipFor = null; if (tip) { tip.class
 function showTip(el) {
   const text = el.dataset.tip;
   if (!text) return;
-  if (!tip) { tip = h('div', { class: 'tip', role: 'tooltip' }); document.body.append(tip); }
-  tip.replaceChildren(h('span', {}, text), el.dataset.key ? h('kbd', {}, el.dataset.key.split(' ')[0].toUpperCase()) : null);
+  if (!tip) { const el = h('div', { class: 'tip', role: 'tooltip' }); tip = el; document.body.append(el); }
+  const t = /** @type {HTMLElement} */ (tip);
+  t.replaceChildren(h('span', {}, text), el.dataset.key ? h('kbd', {}, el.dataset.key.split(' ')[0].toUpperCase()) : null);
   const r = el.getBoundingClientRect();
-  tip.style.left = '0px'; tip.style.top = '0px';
-  tip.classList.add('measure');
-  const tw = tip.offsetWidth; const th = tip.offsetHeight;
-  tip.classList.remove('measure');
+  t.style.left = '0px'; t.style.top = '0px';
+  t.classList.add('measure');
+  const tw = t.offsetWidth; const th = t.offsetHeight;
+  t.classList.remove('measure');
   const above = r.top > th + 14;
-  tip.style.left = `${Math.max(8, Math.min(innerWidth - tw - 8, r.left + r.width / 2 - tw / 2))}px`;
-  tip.style.top = `${above ? r.top - th - 8 : r.bottom + 8}px`;
-  tip.classList.toggle('below', !above);
-  requestAnimationFrame(() => tip.classList.add('show'));
+  t.style.left = `${Math.max(8, Math.min(innerWidth - tw - 8, r.left + r.width / 2 - tw / 2))}px`;
+  t.style.top = `${above ? r.top - th - 8 : r.bottom + 8}px`;
+  t.classList.toggle('below', !above);
+  requestAnimationFrame(() => t.classList.add('show'));
 }
 function tipTarget(t) {
   const el = t?.closest?.('[title], [data-tip], .icon-btn[aria-label], .controls .btn[data-key]');
@@ -46,10 +47,10 @@ function openHelp() {
   if (helpEl) { closeHelp(); return; }
   const seen = new Set();
   const local = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('[data-key]')]).filter(visible).filter((el) => {
-    const k = el.dataset.key.split(' ')[0];
+    const k = (el.dataset.key || '').split(' ')[0];
     if (seen.has(k)) return false;
     seen.add(k); return true;
-  }).map((el) => [el.dataset.key.split(' ')[0].toUpperCase(), labelOf(el)]);
+  }).map((el) => [(el.dataset.key || '').split(' ')[0].toUpperCase(), labelOf(el)]);
   if (document.onkeydown) local.push(['← →', 'Züge vor und zurück']);
   if (document.querySelector('cg-board')) {
     if (document.onkeydown) local.push(['Mausrad', 'Über dem Brett: Züge vor und zurück']);
@@ -75,7 +76,7 @@ export function initShortcuts() {
     if (e.key === '/') { e.preventDefault(); openPalette(); return; }
     const k = e.key.toLowerCase();
     if (k.length !== 1) return;
-    const el = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('[data-key]')]).find((x) => x.dataset.key.split(' ').includes(k) && visible(x));
+    const el = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('[data-key]')]).find((x) => (x.dataset.key || '').split(' ').includes(k) && visible(x));
     if (!el) return;
     e.preventDefault();
     el.classList.remove('key-hit'); void el.offsetWidth; el.classList.add('key-hit');

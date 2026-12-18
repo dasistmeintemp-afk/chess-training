@@ -3,40 +3,18 @@ import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { h, icon, sanDe, playMoveSound, sound, CLS, clsBadge } from '../ui.js';
 import { header } from '../components.js';
-import { store, uid } from '../storage.js';
+import { store } from '../storage.js';
 import { evalPosition, MOTIFS } from '../analysis.js';
 import { getEngine, winPctFor, formatScore } from '../engine.js';
 import { pvToSan, uciToSan } from '../explain.js';
 import { playFromPosition } from './play.js';
 import { counterForGame } from '../counters.js';
+import { addMistakesFromGame, dueMistakes } from '../mistakes.js';
 
 const DAY = 86400000;
 const INTERVALS = [0, 1, 3, 7, 16, 35, 90];
 
-export function addMistakesFromGame(game) {
-  if (!game.analysis || game.local) return 0; // Zu-zweit-Partien: nicht ins eigene Fehler-Training
-  const list = store.mistakes();
-  const have = new Set(list.map((m) => m.fen));
-  let n = 0;
-  for (const mv of game.analysis.moves) {
-    if (mv.color !== game.userColor) continue;
-    if (!['mistake', 'blunder', 'miss'].includes(mv.cls)) continue;
-    if (!mv.before.best || have.has(mv.fenBefore)) continue;
-    list.push({
-      id: uid(), fen: mv.fenBefore, best: mv.before.best, line: mv.before.lines[0]?.pv || [mv.before.best],
-      bestScore: mv.before.score, played: mv.uci, playedSan: mv.san, cls: mv.cls, gameId: game.id,
-      explanation: mv.explanation, motif: mv.motif || null, box: 0, due: Date.now(), added: Date.now(), reps: 0, fails: 0,
-    });
-    n++;
-  }
-  store.saveMistakes(list);
-  return n;
-}
-
-export function dueMistakes() {
-  const now = Date.now();
-  return store.mistakes().filter((m) => m.due <= now);
-}
+export { addMistakesFromGame, dueMistakes };
 
 export function renderMistakes(root, motif = null) {
   const inMotif = (m) => !motif || m.motif === motif;

@@ -41,7 +41,7 @@ export function bookHint(fen, bm) {
   const c = new Chess(fen);
   return {
     fen,
-    html1: `Buchzug der Eröffnung: Ziehe mit ${PIECE_ACC[c.get(bm.uci.slice(0, 2)).type]} von ${bm.uci.slice(0, 2)}.`,
+    html1: `Buchzug der Eröffnung: Ziehe mit ${PIECE_ACC[c.get(/** @type {any} */ (bm.uci.slice(0, 2)))?.type ?? 'p']} von ${bm.uci.slice(0, 2)}.`,
     html: `<div class="msg-head">📖 Buchzug: ${ref(bm.uci, sanDe(bm.san))}</div>${bm.expl}`,
     arrows: [{ uci: bm.uci, brush: 'blue' }],
     san: sanDe(bm.san),
@@ -61,7 +61,7 @@ export function engineHint(fen, e) {
   const warn = hangingWarning(c, me);
   return {
     fen, san,
-    html1: `Tipp: Schau dir ${PIECE_ACC[piece.type]} auf ${best.pv[0].slice(0, 2)} an.${warn}`,
+    html1: `Tipp: Schau dir ${PIECE_ACC[piece?.type ?? 'p']} auf ${best.pv[0].slice(0, 2)} an.${warn}`,
     html: `<div class="msg-head">★ Bester Zug: ${ref(best.pv[0], san)} <span class="muted small">${formatScore(best.score)}</span></div>${reasons.length ? 'Warum? ' + sentence(reasons) : 'Verbessert die Stellung laut Engine am meisten.'}`
       + `<br><span class="muted">Plan: ${pvToSan(fen, best.pv, 6)}</span>`
       + (alt.length ? `<br><span class="muted">Ebenfalls gut: ${alt.join(', ')}</span>` : '')
@@ -162,7 +162,7 @@ export async function rateMove({ fenBefore, uci, san, sans, idx, wasBook }, eval
   const line = before?.lines?.find((l) => l.pv[0] === uci && l.pv.length > 1);
   const after = line ? { score: line.score, best: line.pv[1], lines: [{ score: line.score, pv: line.pv.slice(1) }], terminal: false }
     : before ? await evaluate(fenA, 12, 1, 1500) : null;
-  if (line && line.depth > 1) rememberEval(fenA, line.depth - 1, 1, after); // für die Partieanalyse danach
+  if (line?.depth && line.depth > 1) rememberEval(fenA, line.depth - 1, 1, after); // für die Partieanalyse danach
   if (!before || !after) return null;
   const cl = classifyMove({ fenBefore, uci, before, after, sans: sans.slice(0, idx + 1), index: idx });
   if (wasBook && wasBook.uci === uci) return { cls: cl.cls, after, feedback: null };

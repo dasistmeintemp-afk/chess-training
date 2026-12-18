@@ -4,6 +4,7 @@ import { serverAnalyse, serverUsable } from './serverengine.js';
 
 export function parseInfo(line) {
   const t = line.split(' ');
+  /** @type {{ multipv: number, depth: number, score: { cp?: number, mate?: number }|null, scoreStm?: any, pv: string[], nodes: number }} */
   const r = { multipv: 1, depth: 0, score: null, pv: [], nodes: 0 };
   for (let i = 1; i < t.length; i++) {
     const k = t[i];
@@ -29,11 +30,19 @@ export function toWhite(score, turn) {
 }
 
 export class Engine {
+  /**
+   * @param {string} [url]
+   * @param {number} [hash]  MB
+   * @param {number} [threads]
+   * @param {string|null} [fallbackUrl]
+   */
   constructor(url = SINGLE_URL, hash = 32, threads = 1, fallbackUrl = null) {
     this.url = url;
     this.hash = hash;
     this.threads = threads;
     this.fallbackUrl = fallbackUrl; // falls die Mehrkern-Engine nicht startet
+    /** @type {Worker} */
+    this.worker = /** @type {any} */ (null); // wird in start() angelegt
     this.listeners = new Set();
     this.queue = Promise.resolve();
     this.current = null;
@@ -92,7 +101,7 @@ export class Engine {
       };
       this.worker.onerror = (e) => { console.error('Engine-Fehler', e); reject(new Error('Engine-Fehler')); };
       const timer = setTimeout(() => reject(new Error('Engine startet nicht')), this.fallbackUrl ? 10000 : 60000);
-      this.waitFor((l) => l === 'uciok').then(() => { clearTimeout(timer); resolve(); });
+      this.waitFor((l) => l === 'uciok').then(() => { clearTimeout(timer); resolve(undefined); });
       this.send('uci');
     });
     return (async () => {

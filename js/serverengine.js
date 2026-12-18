@@ -3,6 +3,7 @@
 import { syncState } from './sync.js';
 import { store } from './storage.js';
 
+/** @type {{ available: boolean, info: any, checkedAt: number, failUntil: number, checking: Promise<any>|null }} */
 const st = { available: false, info: null, checkedAt: 0, failUntil: 0, checking: null };
 const listeners = new Set();
 export const onServerEngineChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };

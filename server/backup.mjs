@@ -83,7 +83,7 @@ export function createBackups({ dataDir }) {
     if (!KEEP) return;
     const last = list().filter((b) => !/-vor-/.test(b.name))[0];
     if (!last || Date.now() - last.created > 23.5 * 3600000) {
-      try { const b = create(); console.log(`Backup erstellt: ${b.name}`); } catch (e) { console.error('Backup fehlgeschlagen:', e.message); }
+      try { const b = create(); console.log(`Backup erstellt: ${b?.name}`); } catch (e) { console.error('Backup fehlgeschlagen:', e.message); }
     }
   }
   function start() { auto(); setInterval(auto, 3600000).unref(); }

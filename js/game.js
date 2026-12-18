@@ -95,7 +95,7 @@ export function inLine(line, sans) {
  * @returns {{ uci: string, san: string, expl: string }|null}
  */
 export function lineMove(line, startFen, sans) {
-  if (!inLine(line, sans)) return null;
+  if (!line || !inLine(line, sans)) return null;
   const [san, expl] = line.moves[sans.length];
   const c = new Chess(startFen);
   try {

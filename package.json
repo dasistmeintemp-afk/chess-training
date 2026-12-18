@@ -17,7 +17,7 @@
     "check-traps": "node tools/check-traps.mjs",
     "check-lessons": "node tools/check-lessons.mjs",
     "lint": "eslint .",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p . && tsc -p tsconfig.strict.json"
   },
   "license": "GPL-3.0-or-later",
   "devDependencies": {

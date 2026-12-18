@@ -5,6 +5,7 @@ import { store, readJSON } from './storage.js';
 import { detectOpening } from './openings.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+/** @type {{ v: number|null, games: any[], error: string|null, loaded: boolean }} */
 let state = { v: null, games: [], error: null, loaded: false };
 const listeners = new Set();
 let running = false;

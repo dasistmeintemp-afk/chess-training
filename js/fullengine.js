@@ -21,7 +21,8 @@ const VARIANTS = {
 /** Variante für dieses Gerät. */
 export const fullVariant = () => (canMultiThread() ? 'mt' : 'single');
 const files = () => VARIANTS[fullVariant()];
-const app = () => window.AndroidApp;
+/** Android-Brücke (nur in der App vorhanden, dann prüft isApp() vorher) */
+const app = () => /** @type {AndroidBridge} */ (window.AndroidApp);
 const isApp = () => location.hostname === 'appassets.androidplatform.net';
 
 /** Kann die starke Engine auf diesem Gerät genutzt werden? Gibt einen Grund zurück, falls nicht. */
@@ -75,6 +76,7 @@ export async function downloadFullEngine(onProgress = () => {}) {
     for (const f of FILES) {
       const res = await fetch(f.path, { cache: 'no-store' });
       if (!res.ok) throw new Error(res.status === 404 ? (fullVariant() === 'single' ? 'Der Server bietet hier nur die Mehrkern-Variante an – bitte die Seite direkt über den CoaChess-Server öffnen.' : 'Der Server bietet die starke Engine nicht an (Container aktualisieren).') : `Download fehlgeschlagen (${res.status})`);
+      if (!res.body) throw new Error('Download fehlgeschlagen.');
       const reader = res.body.getReader();
       const chunks = [];
       for (;;) {

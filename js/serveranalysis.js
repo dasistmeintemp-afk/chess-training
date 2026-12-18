@@ -5,7 +5,7 @@ import { syncState } from './sync.js';
 import { store } from './storage.js';
 import { serverUsable } from './serverengine.js';
 import { analysisFromServer } from './analysis.js';
-import { addMistakesFromGame } from './views/mistakes.js';
+import { addMistakesFromGame } from './mistakes.js';
 
 const base = () => String(syncState().server || '').replace(/\/+$/, '');
 /** @param {string} path @param {{ method?: string, body?: any }} [opts] */

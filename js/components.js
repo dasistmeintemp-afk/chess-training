@@ -43,7 +43,7 @@ export class MoveList {
       const showBadge = m.cls && !['best', 'excellent', 'good', 'book', 'forced'].includes(m.cls);
       frag.append(h('span', {
         class: 'mv' + (i === current ? ' current' : ''),
-        onclick: this.onSelect ? () => this.onSelect(i) : null,
+        onclick: this.onSelect ? () => this.onSelect?.(i) : null,
       }, h('span', { class: 'mv-san' }, moveText(m.san)), showBadge ? clsBadge(m.cls) : null));
       if (color === 'b') no++;
       color = color === 'w' ? 'b' : 'w';

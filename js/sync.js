@@ -166,9 +166,10 @@ const gameHashes = (games) => Object.fromEntries(games.map((g) => [g.id, hash(JS
 function collectLocal() {
   const kv = {};
   for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
+    const k = localStorage.key(i) || '';
     if (!k.startsWith(PREFIX) || EXCLUDE.has(k)) continue;
-    try { kv[k] = JSON.parse(localStorage.getItem(k)); } catch { kv[k] = localStorage.getItem(k); }
+    const raw = localStorage.getItem(k) ?? 'null';
+    try { kv[k] = JSON.parse(raw); } catch { kv[k] = raw; }
   }
   return { kv, games: store.games() };
 }

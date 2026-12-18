@@ -154,7 +154,7 @@ const serveStatic = createStatic(PUBLIC_DIR);
 const server = http.createServer(async (req, res) => {
   try {
     let path;
-    try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return send(res, 400, { error: 'Ungültige Adresse' }); }
+    try { path = decodeURIComponent(new URL(req.url || '/', 'http://x').pathname); } catch { return send(res, 400, { error: 'Ungültige Adresse' }); }
     if (path.startsWith('/api/')) {
       cors(req, res);
       if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
@@ -191,5 +191,5 @@ function dropPrivileges() {
     try { if (statSync(p).isDirectory()) for (const f of readdirSync(p)) walk(join(p, f)); } catch { /* egal */ }
   };
   walk(DATA_DIR);
-  try { process.setgroups?.([gid]); process.setgid(gid); process.setuid(uid); } catch (e) { console.error(`Konnte nicht zu Benutzer ${uid}:${gid} wechseln: ${e.message}`); }
+  try { process.setgroups?.([gid]); process.setgid?.(gid); process.setuid?.(uid); } catch (e) { console.error(`Konnte nicht zu Benutzer ${uid}:${gid} wechseln: ${e.message}`); }
 }

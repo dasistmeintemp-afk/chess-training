@@ -223,7 +223,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
     }
 
     if (path === '/api/online/list' && req.method === 'GET') {
-      const v = q.has('v') ? +q.get('v') : NaN;
+      const v = q.has('v') ? Number(q.get('v')) : NaN;
       waitFor(userWaiters, user.id, res, () => (userVer.get(user.id) || 0) !== v, () => {
         lastSeen.set(user.id, Date.now());
         if (!res.writableEnded) send(res, 200, list(user.id));
@@ -266,7 +266,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
         user: { id: target.id, name: target.displayName || target.name }, me: self,
         rating: ratingOf(target), games: target.onlineGames || 0, ratings: ratingsOf(target),
         list: done.map((g) => {
-          const c = colorOf(g, target.id); const o = other(c);
+          const c = /** @type {'w'|'b'} */ (colorOf(g, target.id)); const o = other(c);
           return {
             id: g.id, ended: g.ended, cat: g.category || categoryOf(g.tc), tc: g.tc, color: c, rated: !!g.rated, result: g.result, reason: g.reason,
             score: scoreOf(g.result, c),
@@ -286,7 +286,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
     // Zuschauen: Mitglieder gemeinsamer Gruppen dürfen laufende und beendete Partien ansehen (nur lesen)
     if (g && !me && !action && req.method === 'GET' && (g.status === 'active' || (g.status === 'finished' && Date.now() - (g.ended || 0) < 30 * 60000)) && watchable(g, user)) {
       checkTime(g);
-      const rev = q.has('rev') ? +q.get('rev') : NaN;
+      const rev = q.has('rev') ? Number(q.get('rev')) : NaN;
       waitFor(gameWaiters, g.id, res, () => g.rev !== rev, () => { if (!res.writableEnded) send(res, 200, view(g, user.id)); });
       return true;
     }
@@ -302,7 +302,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
 
     if (!action && req.method === 'GET') {
       checkTime(g);
-      const rev = q.has('rev') ? +q.get('rev') : NaN;
+      const rev = q.has('rev') ? Number(q.get('rev')) : NaN;
       waitFor(gameWaiters, g.id, res, () => g.rev !== rev, () => {
         lastSeen.set(user.id, Date.now());
         if (!res.writableEnded) send(res, 200, view(g, user.id));
@@ -452,7 +452,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
   /** Konto wird gelöscht: offene Partien beenden, Namen in den Partien der anderen entfernen */
   function forget(uid) {
     for (const g of involved(uid)) {
-      const c = colorOf(g, uid);
+      const c = /** @type {'w'|'b'} */ (colorOf(g, uid));
       if (g.status === 'challenge') { g.status = 'cancelled'; g.ended = Date.now(); }
       else if (g.status === 'active') { g.status = 'aborted'; g.reason = 'Konto gelöscht'; g.ended = Date.now(); g.drawOffer = null; g.takebackOffer = null; }
       g.names = { ...(g.names || {}), [c]: 'Gelöschtes Konto' };

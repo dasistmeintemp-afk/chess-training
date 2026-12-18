@@ -3,7 +3,8 @@
 // Schwarze Figuren ziehen bei den Sterne-Aufgaben nicht, sie sind Ziele oder Hindernisse.
 
 const FILES = 'abcdefgh';
-const sq = (f, r) => (f >= 0 && f < 8 && r >= 0 && r < 8 ? FILES[f] + (r + 1) : null);
+/** Feldname zu Linie/Reihe (0–7), außerhalb des Bretts leer */
+const sq = (f, r) => (f >= 0 && f < 8 && r >= 0 && r < 8 ? FILES[f] + (r + 1) : '');
 const fr = (s) => [FILES.indexOf(s[0]), Number(s[1]) - 1];
 const isWhite = (p) => p === p.toUpperCase();
 

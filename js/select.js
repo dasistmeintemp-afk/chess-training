@@ -31,7 +31,7 @@ function enhance(sel) {
   };
   sync();
   // Wert von außen gesetzt (sel.value = …) → Beschriftung nachziehen
-  const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  const desc = /** @type {PropertyDescriptor & { get: () => any, set: (v: any) => void }} */ (Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value'));
   Object.defineProperty(sel, 'value', { configurable: true, get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); sync(); } });
   sel.addEventListener('change', sync);
   new MutationObserver(sync).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'selected'] });
@@ -50,7 +50,7 @@ function enhance(sel) {
       it.setAttribute('role', 'option');
       it.disabled = o.disabled;
       it.innerHTML = '<span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
-      it.firstChild.textContent = o.textContent;
+      /** @type {Node} */ (it.firstChild).textContent = o.textContent;
       it.addEventListener('click', () => pick(i));
       it.addEventListener('pointermove', () => mark(i));
       menu.append(it);

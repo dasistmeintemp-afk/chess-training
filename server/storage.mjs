@@ -72,18 +72,20 @@ export function createFileStorage(dir) {
  */
 export function createMemoryStorage(initial = {}) {
   const m = new Map(Object.entries(initial).map(([k, v]) => [checkKey(k), JSON.stringify(v)]));
-  const read = (key, fallback) => (m.has(checkKey(key)) ? JSON.parse(m.get(key)) : fallback);
+  /** @type {(key: string) => string} */
+  const raw = (key) => m.get(key) ?? 'null';
+  const read = (key, fallback) => (m.has(checkKey(key)) ? JSON.parse(raw(key)) : fallback);
   return {
     read,
     readSafe(key, fallback) { try { return read(key, fallback); } catch { return fallback; } },
     write(key, value, { backup = false } = {}) {
       checkKey(key);
-      if (backup && m.has(key)) m.set(`${key}.bak`, m.get(key));
+      if (backup && m.has(key)) m.set(`${key}.bak`, raw(key));
       m.set(key, JSON.stringify(value));
     },
     has: (key) => m.has(checkKey(key)),
     remove(key) { m.delete(checkKey(key)); },
-    rename(key, to) { if (m.has(checkKey(key))) { m.set(checkKey(to), m.get(key)); m.delete(key); } },
+    rename(key, to) { if (m.has(checkKey(key))) { m.set(checkKey(to), raw(key)); m.delete(key); } },
     list: (folder) => [...m.keys()].filter((k) => k.startsWith(`${folder}/`) && !k.slice(folder.length + 1).includes('/')),
     size: (folder) => [...m.entries()].filter(([k]) => !folder || k.startsWith(`${folder}/`)).reduce((a, [, v]) => a + v.length, 0),
     dump: () => Object.fromEntries([...m.entries()].map(([k, v]) => [k, JSON.parse(v)])),

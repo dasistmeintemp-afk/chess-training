@@ -130,7 +130,12 @@ export function accountRoutes(router, { accounts, limiter, limits, exportExtras,
   });
 }
 
-/** Zeilen der Rangliste aus Sicht von me (nur Leute aus gemeinsamen Gruppen bzw. der gewählten Gruppe) */
+/**
+ * Zeilen der Rangliste aus Sicht von me (nur Leute aus gemeinsamen Gruppen bzw. der gewählten Gruppe)
+ * @param {any} accounts
+ * @param {any} me
+ * @param {{ today?: string|null, week?: string|null, group?: string|null }} [opts]
+ */
 export function leaderboard(accounts, me, { today = null, week = null, group = null } = {}) {
   const yesterday = today ? new Date(Date.parse(`${today}T12:00:00Z`) - 86400000).toISOString().slice(0, 10) : null;
   const { groupsOf, shareGroup } = accounts;
@@ -138,7 +143,7 @@ export function leaderboard(accounts, me, { today = null, week = null, group = n
   return accounts.data.users.filter((u) => visible(u) && u.showInRanking !== false && (u.summary || u.onlineGames)).map((u) => {
     const sm = u.summary || cleanSummary({});
     // Serie verfällt, wenn zuletzt vor gestern trainiert wurde; Wochenwert nur für die laufende Woche
-    const streakAlive = !today || (sm.lastActiveDay && sm.lastActiveDay >= yesterday);
+    const streakAlive = !today || (sm.lastActiveDay && sm.lastActiveDay >= (yesterday ?? ''));
     return {
       displayName: u.displayName || u.name, me: u.id === me.id, updated: u.lastSync || 0,
       puzzleRating: sm.puzzleRating, puzzlesSolved: sm.puzzlesSolved, streak: streakAlive ? sm.streak : 0,

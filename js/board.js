@@ -167,16 +167,17 @@ export class Board {
       if (Math.abs(acc) < 40) return; // Touchpads liefern viele kleine Schritte: erst ab einer gewissen Strecke blättern
       const key = acc > 0 ? 'ArrowRight' : 'ArrowLeft';
       acc = 0;
-      nav.call(document, { key, target: document.body, preventDefault() {}, stopPropagation() {} });
+      nav.call(document, /** @type {any} */ ({ key, target: document.body, preventDefault() {}, stopPropagation() {} }));
     }, { passive: false });
   }
 
   /** Enter öffnet ein Eingabefeld: Zug eintippen (Sf3, e4, 0-0, e2e4) und mit Enter ausführen. */
   _bindTyping() {
     const canMove = () => this.chess && this.cg.state.movable.color && this.cg.state.movable.dests?.size && this.wrap.isConnected && this.wrap.offsetParent !== null;
+    /** @param {KeyboardEvent} e */
     this._onKey = (e) => {
       if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target.closest?.('input, textarea, select, button, a, [contenteditable]') || document.querySelector('.modal-wrap, .pal-wrap, .xsel-menu') || !canMove()) return;
+      if (/** @type {Element} */ (e.target).closest?.('input, textarea, select, button, a, [contenteditable]') || document.querySelector('.modal-wrap, .pal-wrap, .xsel-menu') || !canMove()) return;
       e.preventDefault();
       this.openMoveInput();
     };
@@ -406,7 +407,7 @@ export class Board {
     });
   }
 
-  destroy() { document.removeEventListener('keydown', this._onKey); this.resizeObs.disconnect(); this.cg.destroy(); this.wrap.remove(); }
+  destroy() { document.removeEventListener('keydown', /** @type {any} */ (this._onKey)); this.resizeObs.disconnect(); this.cg.destroy(); this.wrap.remove(); }
 }
 
 /** Pfeil-Shape von einem UCI-Zug. */

@@ -1,0 +1,8 @@
+{
+  // Strenge Typprüfung für alles außer den Ansichten (js/views) und app.js, das alle Ansichten lädt.
+  // Ausnahme: Fehler in catch-Blöcken bleiben untypisiert (useUnknownInCatchVariables), implizites any ist erlaubt.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "strict": true, "noImplicitAny": false, "useUnknownInCatchVariables": false },
+  "include": ["js/*.js", "server/**/*.mjs", "types/**/*.d.ts", "js/vendor/*.d.ts"],
+  "exclude": ["node_modules", "js/app.js"]
+}

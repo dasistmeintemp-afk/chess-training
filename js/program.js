@@ -108,7 +108,7 @@ export function weekProgress(p = loadProgram()) {
   const plan = currentWeekPlan(p);
   if (!plan) return null;
   const act = weekActivity(plan.key);
-  const items = plan.items.map((it) => ({ ...AREAS.find((a) => a.id === it.id), target: it.target, have: act[AREAS.find((a) => a.id === it.id).kind] || 0 }));
+  const items = plan.items.map((it) => ({ ...AREAS.find((a) => a.id === it.id), target: it.target, have: act[AREAS.find((a) => a.id === it.id)?.kind ?? ''] || 0 }));
   const pct = items.reduce((s, i) => s + Math.min(1, i.have / i.target), 0) / items.length;
   return { plan, items, pct };
 }

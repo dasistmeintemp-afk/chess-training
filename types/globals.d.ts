@@ -2,7 +2,7 @@
 
 /** Brücke der Android-App (WebView), nur dort vorhanden. */
 interface AndroidBridge {
-  [method: string]: (...args: any[]) => any;
+  [method: string]: any;
 }
 
 interface Window {
