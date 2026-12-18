@@ -31,7 +31,9 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          push: true
+          # klassisches Docker-Format (kein OCI): Unraids „Nach Updates suchen“ fragt nur danach,
+          # sonst steht dort „not available“ (seit dem Bauen mit buildx und Zwischenspeicher)
+          outputs: type=image,push=true,oci-mediatypes=false
           # einfaches Image ohne Zusatz-Manifeste (Herkunftsnachweis/SBOM): sonst erkennt Unraids
           # „Nach Updates suchen“ neue Versionen manchmal nicht
           provenance: false
