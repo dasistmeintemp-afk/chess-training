@@ -86,6 +86,7 @@ const ASSETS = [
   'js/endgames.js',
   'js/engine.js',
   'js/game.js',
+  'js/onlinegame.js',
   'js/coach.js',
   'js/notation.js',
   'js/serverengine.js',

@@ -1,12 +1,15 @@
 // Online spielen gegen Familie & Freunde (eigener Server, Gruppen): Lobby mit Herausforderungen und Partie-Ansicht.
 // Fernschach (ein bis 14 Tage pro Zug) und Partien mit Uhr (Bullet bis Klassisch).
-import { Chess } from '../vendor/chess.js';
 import { Board } from '../board.js';
 import { h, icon, toast, modal, avatar, userAvatar, fmtTime, playMoveSound, sound, COLOR_NAME, fmtDate, keyed, loading } from '../ui.js';
 import { header, playerBar, renderCaptured, MoveList } from '../components.js';
 import { syncState, onlineApi, getGroups } from '../sync.js';
 import { onlineState, onOnlineChange, refreshOnline, opponentOf, saveFinished, localGameId, reasonText } from '../online.js';
 import { store } from '../storage.js';
+import { tcLabel, fmtLeft, resultFor, recordText, ratingsText, clockAt, clockRunning, positionOf, optimisticMove, CAT_SHORT } from '../onlinegame.js';
+import { toMove } from '../game.js';
+
+export { tcLabel, recordText }; // für Familie und Statistik
 
 export const TIME_CONTROLS = [
   { id: '1+0', label: '1 Min', group: 'Bullet', tc: { mode: 'live', base: 60000, inc: 0 } },
@@ -22,34 +25,7 @@ export const TIME_CONTROLS = [
   { id: 'd3', label: '3 Tage', group: 'Fernschach (pro Zug)', tc: { mode: 'corr', days: 3 } },
   { id: 'd7', label: '7 Tage', group: 'Fernschach (pro Zug)', tc: { mode: 'corr', days: 7 } },
 ];
-export function tcLabel(tc) {
-  if (!tc) return '';
-  if (tc.mode === 'corr') return `Fernschach · ${tc.days} ${tc.days === 1 ? 'Tag' : 'Tage'} pro Zug`;
-  const min = tc.base / 60000; const inc = tc.inc / 1000;
-  const kind = min < 3 ? 'Bullet' : min < 10 ? 'Blitz' : min < 30 ? 'Schnellschach' : 'Klassisch';
-  return `${kind} · ${min >= 1 ? min : `${tc.base / 1000} s`}${inc ? ` | ${inc}` : ' Min'}`;
-}
-const fmtLeft = (ms) => {
-  if (ms <= 0) return 'abgelaufen';
-  const hh = Math.floor(ms / 3600000);
-  if (hh >= 24) { const d = Math.floor(hh / 24); const r = hh % 24; return `${d} ${d === 1 ? 'Tag' : 'Tage'}${r ? ` ${r} Std` : ''}`; }
-  if (hh >= 1) return `${hh} Std ${Math.floor((ms % 3600000) / 60000)} Min`;
-  return `${Math.max(1, Math.floor(ms / 60000))} Min`;
-};
 export const oppAvatar = (name, small = true) => avatar({ id: 'online', online: true, emoji: (name || '?').slice(0, 1).toUpperCase() }, small);
-const resultFor = (g) => (g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (g.you === 'w') ? 'won' : 'lost');
-/** Bilanz gegen jemanden: „Bilanz 3 : 2“ (Remis zählen halb) */
-export const recordText = (r) => {
-  if (!r || !(r.w + r.d + r.l)) return '';
-  const half = (n) => (n % 1 ? `${Math.floor(n) || ''}½` : `${n}`);
-  return ` · Bilanz ${half(r.w + r.d / 2)} : ${half(r.l + r.d / 2)}`;
-};
-const CAT_SHORT = { blitz: 'Blitz', rapid: 'Schnell', corr: 'Fern' };
-/** „Blitz 1340 · Fern 1205“ (nur Klassen mit Partien; sonst die Gesamtwertung) */
-const ratingsText = (p) => {
-  const parts = Object.entries(CAT_SHORT).filter(([k]) => p.ratings?.[k]?.n).map(([k, l]) => `${l} ${p.ratings[k].r}`);
-  return parts.length ? parts.join(' · ') : `Wertung ${p.rating}`;
-};
 const notLoggedIn = () => h('section', { class: 'card' },
   h('h3', {}, icon('globe', 18), 'Online spielen'),
   h('p', { class: 'muted small' }, 'Online spielst du gegen die Mitglieder deiner Gruppen auf deinem CoaChess-Server – mit Uhr oder als Fernschach. Melde dich dafür unter Einstellungen → Synchronisierung an.'),
@@ -256,19 +232,13 @@ export function renderOnlineGame(root, id) {
   arrange();
   wide.onchange = arrange;
 
-  const chessOf = (moves) => { const c = new Chess(); for (const u of moves) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return c; };
   const myColor = () => g?.you || 'w';
   /** Zuschauer: weder Spieler noch offene Herausforderung */
   const watching = () => !!g && !g.you && g.status !== 'challenge';
   const nameOfColor = (c) => (c === 'w' ? g.white.name : g.black.name);
   const oppColor = () => (myColor() === 'w' ? 'b' : 'w');
   /** Restzeit jetzt (Serverstand + seit Empfang vergangene Zeit) */
-  const clockNow = (c) => {
-    if (!g?.clock) return null;
-    let t = g.clock[c];
-    if (g.status === 'active' && g.moves.length >= 2 && g.turn === c) t -= Date.now() - recvAt;
-    return Math.max(0, t);
-  };
+  const clockNow = (c) => clockAt(g, c, recvAt);
 
   function buildBars() {
     if (watching()) {
@@ -294,7 +264,7 @@ export function renderOnlineGame(root, id) {
   function updateClocks() {
     if (!g?.clock) return;
     const top = oppColor(); const bottom = myColor();
-    const running = (c) => g.status === 'active' && g.moves.length >= 2 && g.turn === c;
+    const running = (c) => clockRunning(g, c);
     for (const [el, c] of [[clockTop, top], [clockBottom, bottom]]) {
       const t = clockNow(c);
       el.textContent = t < 10000 && running(c) ? `${(t / 1000).toFixed(1)}` : fmtTime(t);
@@ -309,10 +279,10 @@ export function renderOnlineGame(root, id) {
 
   function redraw() {
     if (!g) return;
-    const c = chessOf(g.moves);
+    const c = positionOf(g);
     if (viewPly !== null && viewPly >= g.moves.length - 1) viewPly = null;
     const shown = viewPly === null ? g.moves : g.moves.slice(0, viewPly + 1);
-    const sc = viewPly === null ? c : chessOf(shown);
+    const sc = viewPly === null ? c : positionOf({ moves: shown });
     const last = shown.length ? [shown.at(-1).slice(0, 2), shown.at(-1).slice(2, 4)] : null;
     const canMove = g.status === 'active' && g.turn === g.you && !sending && viewPly === null;
     board.set(sc, { lastMove: last, interactive: canMove ? g.you : null });
@@ -395,8 +365,7 @@ export function renderOnlineGame(root, id) {
     if (first || prev.you !== g.you || (prev.status === 'challenge' && g.status !== 'challenge')) buildBars();
     showReactions();
     if (!first && g.moves.length > prev.moves.length && (g.turn === g.you || watching())) {
-      const c = chessOf(g.moves.slice(0, -1));
-      try { playMoveSound(c.move({ from: g.moves.at(-1).slice(0, 2), to: g.moves.at(-1).slice(2, 4), promotion: g.moves.at(-1)[4] })); } catch { /* egal */ }
+      try { playMoveSound(positionOf({ moves: g.moves.slice(0, -1) }).move(toMove(g.moves.at(-1)))); } catch { /* egal */ }
     }
     if (!first && prev.drawOffer !== g.drawOffer && g.drawOffer && g.drawOffer !== g.you) toast(`${opponentOf(g).name} bietet Remis an`);
     if (!first && prev.takebackOffer !== g.takebackOffer && g.takebackOffer && g.takebackOffer !== g.you) toast(`${opponentOf(g).name} möchte einen Zug zurücknehmen`);
@@ -439,18 +408,13 @@ export function renderOnlineGame(root, id) {
   }
 
   async function onMove({ from, to, promotion }) {
-    if (!g || g.status !== 'active' || g.turn !== g.you || sending) return;
-    const c = chessOf(g.moves);
-    let mv;
-    try { mv = c.move({ from, to, promotion }); } catch { mv = null; }
-    if (!mv) { redraw(); return; }
-    playMoveSound(mv);
-    const uci = mv.from + mv.to + (mv.promotion || '');
+    if (sending) return;
     // sofort anzeigen, der Server bestätigt
-    const ply = g.moves.length;
-    const optimistic = { ...g, moves: [...g.moves, uci], sans: [...g.sans, mv.san], turn: g.you === 'w' ? 'b' : 'w', drawOffer: g.drawOffer === g.you ? g.drawOffer : null };
-    if (g.clock && g.moves.length >= 2) optimistic.clock = { ...g.clock, [g.you]: clockNow(g.you) + g.tc.inc };
-    g = optimistic; recvAt = Date.now();
+    const r = optimisticMove(g, { from, to, promotion }, recvAt);
+    if (!r) { redraw(); return; }
+    playMoveSound(r.move);
+    const { uci, ply } = r;
+    g = r.game; recvAt = Date.now();
     sending = true; redraw();
     try { const next = await onlineApi.act(id, 'move', { uci, ply }); sending = false; if (!destroyed) accept(next); } catch (e) {
       sending = false;

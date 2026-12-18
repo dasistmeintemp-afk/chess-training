@@ -20,6 +20,10 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
+import {
+  START_RATING, REACTIONS, categoryOf, validTc, tcText, turnOf as turn, colorOf, other, clockRuns, clocksAt, eloChange, kFactor, scoreOf,
+  record as recordOf, takebackCount, reasonCode,
+} from './online-rules.mjs';
 
 const LONG_POLL_MS = 25000;
 const ONLINE_MS = 45000;            // so lange gilt jemand nach der letzten Anfrage als „online“
@@ -27,21 +31,15 @@ const FIRST_MOVE_MS = 3 * 60000;    // Partie mit Uhr: ohne ersten Zug in dieser
 const LIVE_CHALLENGE_MS = 30 * 60000;
 const CORR_CHALLENGE_MS = 7 * 86400000;
 const MAX_OPEN = 40;                // offene Herausforderungen + laufende Partien pro Konto
-const START_RATING = 1200;
-export const REACTIONS = ['👍', '🤝', '😮', '😅', '🔥', '💪', '🙈', '👏'];
-
-/** Bedenkzeit-Klasse: Blitz (inkl. Bullet, geschätzte Dauer unter 8 Min), Schnell (länger), Fernschach. */
-export function categoryOf(tc) {
-  if (!tc || tc.mode === 'corr') return 'corr';
-  return tc.base / 1000 + (40 * tc.inc) / 1000 < 480 ? 'blitz' : 'rapid';
-}
+export { REACTIONS, categoryOf } from './online-rules.mjs';
 
 /**
  * @param {{ storage: import('./storage.mjs').Storage, publicDir: string, getAccounts: Function, saveAccounts: Function, send: Function, readBody: Function,
  *   shareGroup?: Function, groupsOf?: Function, groupById?: Function, onFinish?: Function, notify?: Function }} deps
  */
 export async function createOnline({ storage, publicDir, getAccounts, saveAccounts, send, readBody, shareGroup = () => true, groupsOf = () => [], groupById = () => null, onFinish = () => {}, notify = () => {} }) {
-  const { Chess } = await import(pathToFileURL(join(publicDir, 'js', 'vendor', 'chess.js')).href);
+  // Schachregeln aus der Web-App (derselbe Code wie im Browser)
+  const { replay: replayMoves, gameEnd, timeoutEnd, toMove, START_FEN } = await import(pathToFileURL(join(publicDir, 'js', 'game.js')).href);
   const key = (id) => `online/${id}.json`;
 
   /** @type {Map<string, any>} */
@@ -63,10 +61,6 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
   const catRating = (u, cat) => (Number.isFinite(u?.onlineRatings?.[cat]?.r) ? u.onlineRatings[cat].r : ratingOf(u));
   const catGames = (u, cat) => u?.onlineRatings?.[cat]?.n || 0;
   const ratingsOf = (u) => Object.fromEntries(['blitz', 'rapid', 'corr'].map((c) => [c, { r: catRating(u, c), n: catGames(u, c) }]));
-  const turn = (g) => (g.moves.length % 2 === 0 ? 'w' : 'b');
-  const colorOf = (g, uid) => (g.white === uid ? 'w' : g.black === uid ? 'b' : null);
-  const other = (c) => (c === 'w' ? 'b' : 'w');
-  const clockRuns = (g) => g.status === 'active' && g.tc.mode === 'live' && g.moves.length >= 2;
 
   function wake(map, key) {
     const set = map.get(key);
@@ -84,25 +78,8 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
     wake(gameWaiters, g.id);
   }
 
-  function clocks(g, now = Date.now()) {
-    if (g.tc.mode !== 'live') return null;
-    const c = { ...g.clock };
-    if (clockRuns(g)) c[turn(g)] = Math.max(0, c[turn(g)] - (now - g.lastMoveAt));
-    return c;
-  }
-
-  /** Kann die Seite überhaupt noch mattsetzen? (für Zeitüberschreitung: sonst remis) */
-  function canMate(chess, color) {
-    const pieces = chess.board().flat().filter((p) => p && p.color === color && p.type !== 'k');
-    if (pieces.length === 0) return false;
-    if (pieces.length === 1 && (pieces[0].type === 'n' || pieces[0].type === 'b')) return false;
-    return true;
-  }
-  function replay(g) {
-    const chess = new Chess();
-    for (const u of g.moves) chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
-    return chess;
-  }
+  const clocks = (g, now = Date.now()) => clocksAt(g, now);
+  const replay = (g) => replayMoves(START_FEN, g.moves);
 
   // ---------- Wertung ----------
   function rate(g) {
@@ -110,10 +87,8 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
     const w = userById(g.white); const b = userById(g.black);
     if (!w || !b) return;
     const rw = ratingOf(w); const rb = ratingOf(b);
-    const sw = g.result === '1-0' ? 1 : g.result === '0-1' ? 0 : 0.5;
-    const ew = 1 / (1 + 10 ** ((rb - rw) / 400));
-    const k = (u) => ((u.onlineGames || 0) < 10 ? 40 : 24);
-    const dw = Math.round(k(w) * (sw - ew)); const db = Math.round(k(b) * ((1 - sw) - (1 - ew)));
+    const sw = scoreOf(g.result, 'w');
+    const { a: dw, b: db } = eloChange(rw, rb, sw, kFactor(w.onlineGames || 0), kFactor(b.onlineGames || 0));
     w.onlineRating = rw + dw; b.onlineRating = rb + db;
     w.onlineGames = (w.onlineGames || 0) + 1; b.onlineGames = (b.onlineGames || 0) + 1;
     g.ratingChange = { w: dw, b: db };
@@ -121,9 +96,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
     // dieselbe Rechnung für die Bedenkzeit-Klasse
     const cat = g.category || categoryOf(g.tc);
     const cw = catRating(w, cat); const cb = catRating(b, cat);
-    const ecw = 1 / (1 + 10 ** ((cb - cw) / 400));
-    const kc = (u) => (catGames(u, cat) < 10 ? 40 : 24);
-    const cdw = Math.round(kc(w) * (sw - ecw)); const cdb = Math.round(kc(b) * ((1 - sw) - (1 - ecw)));
+    const { a: cdw, b: cdb } = eloChange(cw, cb, sw, kFactor(catGames(w, cat)), kFactor(catGames(b, cat)));
     for (const [u, r, d] of [[w, cw, cdw], [b, cb, cdb]]) {
       u.onlineRatings = { ...(u.onlineRatings || {}), [cat]: { r: r + d, n: catGames(u, cat) + 1 } };
     }
@@ -155,7 +128,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
     } else if (now <= g.deadline) return false;
     if (g.moves.length < 2) { abort(g, 'kein erster Zug'); return true; }
     const chess = replay(g);
-    finish(g, canMate(chess, other(t)) ? (t === 'w' ? '0-1' : '1-0') : '1/2-1/2', g.tc.mode === 'live' ? 'Zeit' : 'Frist', now);
+    finish(g, timeoutEnd(chess, t).result, g.tc.mode === 'live' ? 'Zeit' : 'Frist', now);
     return true;
   }
   setInterval(() => { const now = Date.now(); for (const g of games.values()) if (g.status === 'active' || g.status === 'challenge') { try { checkTime(g, now); } catch (e) { console.error(e); } } }, 1000).unref();
@@ -180,22 +153,10 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
       created: g.created, started: g.started || null, ended: g.ended || null,
     };
   }
-  /** Bilanz von a gegen b (gewonnen, remis, verloren) */
-  function record(a, b) {
-    const r = { w: 0, d: 0, l: 0 };
-    if (a === b) return r;
-    for (const g of games.values()) {
-      if (g.status !== 'finished' || !g.result) continue;
-      const ca = colorOf(g, a);
-      if (!ca || colorOf(g, b) !== other(ca)) continue;
-      if (g.result === '1/2-1/2') r.d++; else if ((g.result === '1-0') === (ca === 'w')) r.w++; else r.l++;
-    }
-    return r;
-  }
+  const record = (a, b) => recordOf(games.values(), a, b);
   const involved = (uid) => [...games.values()].filter((g) => g.white === uid || g.black === uid);
   /** Zuschauen erlaubt, wenn man mit beiden Spielern eine Gruppe teilt. */
   const watchable = (g, user) => { const w = userById(g.white); const b = userById(g.black); return !!(w && b && shareGroup(user, w) && shareGroup(user, b)); };
-  const tcText = (tc) => (tc.mode === 'corr' ? `Fernschach, ${tc.days} ${tc.days === 1 ? 'Tag' : 'Tage'} pro Zug` : `${tc.base / 60000} Min${tc.inc ? ` + ${tc.inc / 1000} s` : ''}`);
   const push = (uid, msg) => { try { if (uid) notify(uid, msg); } catch (e) { console.error('Benachrichtigung:', e.message); } };
   function list(uid) {
     const now = Date.now();
@@ -242,21 +203,6 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
     if (g.tc.mode === 'live') g.clock = { w: g.tc.base, b: g.tc.base };
     else g.deadline = now + g.tc.days * 86400000;
     delete g.expires;
-  }
-
-  function validTc(tc) {
-    if (!tc || typeof tc !== 'object') return null;
-    if (tc.mode === 'live') {
-      const base = Math.round(+tc.base); const inc = Math.round(+tc.inc || 0);
-      if (!(base >= 30000 && base <= 3 * 3600000) || !(inc >= 0 && inc <= 180000)) return null;
-      return { mode: 'live', base, inc };
-    }
-    if (tc.mode === 'corr') {
-      const days = Math.round(+tc.days);
-      if (!(days >= 1 && days <= 14)) return null;
-      return { mode: 'corr', days };
-    }
-    return null;
   }
 
   /** Bearbeitet /api/online/…; gibt false zurück, wenn der Pfad nicht dazugehört. */
@@ -323,7 +269,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
           const c = colorOf(g, target.id); const o = other(c);
           return {
             id: g.id, ended: g.ended, cat: g.category || categoryOf(g.tc), tc: g.tc, color: c, rated: !!g.rated, result: g.result, reason: g.reason,
-            score: g.result === '1/2-1/2' ? 0.5 : (g.result === '1-0') === (c === 'w') ? 1 : 0,
+            score: scoreOf(g.result, c),
             opp: { id: c === 'w' ? g.black : g.white, name: nameOf(c === 'w' ? g.black : g.white, g.names?.[o]) },
             sans: g.sans.slice(0, 16), moves: g.moves.length,
             after: self && g.rated ? g.catAfter?.[c] ?? g.ratingAfter?.[c] ?? null : null,
@@ -421,7 +367,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
       if (Number.isInteger(b.ply) && b.ply !== g.moves.length) return fail(409, 'Die Partie hat sich inzwischen geändert.');
       const chess = replay(g);
       let mv;
-      try { mv = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }); } catch { mv = null; }
+      try { mv = chess.move(toMove(uci)); } catch { mv = null; }
       if (!mv) return fail(400, 'Dieser Zug ist nicht erlaubt.');
       const elapsed = now - g.lastMoveAt;
       if (clockRuns(g)) {
@@ -440,9 +386,8 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
       if (g.tc.mode === 'corr' || now - (lastSeen.get(oppId) || 0) > ONLINE_MS) {
         push(oppId, { title: chess.isCheckmate() ? 'Partie beendet' : 'Du bist am Zug', body: `${nameOf(user.id)}: ${mv.san}${chess.isCheckmate() ? ' – Matt' : ''}`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
       }
-      if (chess.isCheckmate()) { finish(g, me === 'w' ? '1-0' : '0-1', 'Matt', now); return ok(); }
-      const draw = chess.isStalemate() ? 'Patt' : chess.isInsufficientMaterial() ? 'Material' : chess.isThreefoldRepetition() ? 'Wiederholung' : chess.isDrawByFiftyMoves() ? '50 Züge' : null;
-      if (draw) { finish(g, '1/2-1/2', draw, now); return ok(); }
+      const end = gameEnd(chess);
+      if (end) { finish(g, end.result, reasonCode(end.reason), now); return ok(); }
       save(g);
       return ok();
     }
@@ -468,7 +413,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
         const by = g.takebackOffer;
         if (by !== other(me)) return fail(409, 'Es liegt keine Bitte um Zurücknahme vor.');
         // bis vor den letzten Zug des Bittenden zurück (1 oder 2 Halbzüge)
-        const n = turn(g) === by ? 2 : 1;
+        const n = takebackCount(g, by);
         if (g.moves.length < n) return fail(409, 'Nichts zum Zurücknehmen.');
         if (clockRuns(g)) g.clock = clocks(g, now); // verbrauchte Zeit des Spielers am Zug bleiben abgezogen
         g.moves.splice(-n); g.sans.splice(-n); g.times.splice(-n);
