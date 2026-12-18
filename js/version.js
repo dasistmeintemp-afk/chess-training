@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.29.1';
+export const APP_VERSION = '2.30.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.30.0',
+    date: '2026-12-18',
+    items: [
+      'Puzzle-Vorrat auf dem eigenen Server: rund 3,6 Millionen Aufgaben aus der Lichess-Datenbank (in der Verwaltung zu laden) – angemeldet bekommst du daraus nur Puzzles, die du noch nicht kennst',
+      'Offline geht alles weiter: die App hält einen Stapel davon auf dem Gerät bereit, dazu ihre eigenen 68.800 Puzzles; Gespieltes wird später nachgemeldet',
+      'Thema „Grundreihe“ wird bei Lichess-Puzzles jetzt erkannt',
+    ],
+  },
   {
     version: '2.29.1',
     date: '2026-12-18',
