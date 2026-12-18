@@ -1,5 +1,8 @@
 // Einstieg: Hash-Router mit Seitenübergängen, Tab-Leiste, Service Worker.
-import { renderHome, renderGames, renderStats, renderSettings, renderTraining, renderAccount } from './views/misc.js';
+import { renderHome, renderTraining } from './views/home.js';
+import { renderGames } from './views/games.js';
+import { renderStats } from './views/stats.js';
+import { renderSettings, renderAccount } from './views/settings.js';
 import { renderSetup, renderGame, shownGame } from './views/play.js';
 import { renderReview } from './views/review.js';
 import { renderPuzzles } from './views/puzzles.js';

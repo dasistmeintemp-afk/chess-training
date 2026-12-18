@@ -4,7 +4,7 @@ import { h, icon, toast, fmtDate, loading, COLOR_NAME } from '../ui.js';
 import { header } from '../components.js';
 import { onlineApi, syncState } from '../sync.js';
 import { detectOpening } from '../openings.js';
-import { lineChart } from './misc.js';
+import { lineChart } from './stats.js';
 import { tcLabel, openChallengeDialog, oppAvatar } from './online.js';
 
 export const CAT = { blitz: 'Blitz', rapid: 'Schnellschach', corr: 'Fernschach' };
