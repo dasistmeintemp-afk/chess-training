@@ -2,18 +2,19 @@
 import { Chess } from '../vendor/chess.js';
 import { Board, arrow } from '../board.js';
 import { hangingSquares } from '../boardhelp.js';
-import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, CLS, clsBadge, PIECE_ACC, COLOR_NAME, icon, avatar, userAvatar, haptic } from '../ui.js';
+import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, clsBadge, COLOR_NAME, icon, avatar, userAvatar, haptic } from '../ui.js';
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
 import { BOTS, getBot, botMove, adaptiveBot, STYLES } from '../bots.js';
 import { LINES, getLine, detectOpening } from '../openings.js';
 import { onlinePending } from '../online.js';
 import { loadRep, loadDeviations, repertoireMove, repertoireReady } from '../repertoire.js';
 import { store, uid } from '../storage.js';
-import { getEngine, formatScore, winPctFor, coachDepth } from '../engine.js';
+import { getEngine, coachDepth } from '../engine.js';
 import { submitGame } from '../serveranalysis.js';
-import { evalPosition, classifyMove, explainMove, rememberEval } from '../analysis.js';
-import { describeMove, sentence, pvToSan, uciToSan, isHanging } from '../explain.js';
+import { evalPosition } from '../analysis.js';
+import { uciToSan } from '../explain.js';
 import { BotGame, START_FEN, inLine, lineMove, scoreFor, botDrawAnswer } from '../game.js';
+import { BAD, bookHint, engineHint, findThreat, gradeCandidates, bookFeedback, rateMove, botMoveNote, guideTip, guideSummary } from '../coach.js';
 
 const TIMES = {
   none: { label: 'Ohne Uhr', base: 0, inc: 0 },
@@ -48,57 +49,6 @@ export async function playFromPosition(fen) {
   location.hash = '#/game';
 }
 
-// ---------------- Lernpartie ----------------
-/** Ein konkreter Tipp für die Eröffnung nach den Grundprinzipien (Zentrum, Figuren raus, Rochade). */
-export function guideTip(c, me, plies) {
-  if (plies > 24) return null;
-  const r1 = me === 'w' ? '1' : '8'; const r2 = me === 'w' ? '2' : '7';
-  const legal = c.moves({ verbose: true });
-  const can = (from, tos) => legal.find((m) => m.from === from && tos.includes(m.to) && !m.captured);
-  const name = (m) => m.san.replace(/^N/, 'S').replace(/^B/, 'L').replace(/^Q/, 'D').replace(/^R/, 'T').replace(/^K/, 'K');
-  const at = (sq, t) => { const p = c.get(sq); return p && p.color === me && p.type === t; };
-  // 1. Zentrum
-  if (at(`e${r2}`, 'p') && at(`d${r2}`, 'p')) {
-    const m = can(`e${r2}`, [me === 'w' ? 'e4' : 'e5']) || can(`d${r2}`, [me === 'w' ? 'd4' : 'd5']);
-    if (m) return `Ziehe einen <b>Mittelbauern</b> zwei Felder vor, z. B. <b>${name(m)}</b>. Er besetzt das Zentrum und macht Platz für Dame und Läufer.`;
-  }
-  // 2. Springer
-  for (const [from, tos] of [[`g${r1}`, [me === 'w' ? 'f3' : 'f6']], [`b${r1}`, [me === 'w' ? 'c3' : 'c6']]]) {
-    const m = at(from, 'n') && can(from, tos);
-    if (m) return `Bring einen <b>Springer</b> heraus: <b>${name(m)}</b>. Springer gehören Richtung Mitte – „Springer am Rand bringt Kummer und Schand“.`;
-  }
-  // 3. Läufer
-  for (const from of [`f${r1}`, `c${r1}`]) {
-    if (!at(from, 'b')) continue;
-    const m = legal.filter((x) => x.from === from && !x.captured).sort((a, b) => Math.abs(3.5 - (a.to.charCodeAt(0) - 97)) - Math.abs(3.5 - (b.to.charCodeAt(0) - 97)))[0];
-    if (m) return `Entwickle einen <b>Läufer</b>, z. B. <b>${name(m)}</b>. Prüfe vorher: Kann er dort geschlagen werden?`;
-  }
-  // 4. Rochade
-  const castle = legal.find((m) => m.san === 'O-O') || legal.find((m) => m.san === 'O-O-O');
-  if (castle) return `Jetzt <b>rochieren</b> (${castle.san === 'O-O' ? 'kurz' : 'lang'}): Ziehe den König zwei Felder zur Seite – dann steht er sicher und dein Turm kommt ins Spiel.`;
-  if (plies < 20) return 'Deine Figuren sind draußen. Jetzt: <b>Was greift der Gegner an?</b> Und: Gibt es eine gegnerische Figur, die <b>ungedeckt</b> ist?';
-  return null;
-}
-
-/** Kurze Rückmeldung nach der Lernpartie */
-function guideSummary(game, me) {
-  const first = (game.startFen || '').split(' ')[1] === 'b' ? 'b' : 'w';
-  const isMine = (_, i) => ((i % 2 === 0) ? first : first === 'w' ? 'b' : 'w') === me;
-  const castled = (game.sans || []).filter(isMine).some((x) => x.startsWith('O-O'));
-  const cls = (game.cls || []).filter(isMine);
-  const bad = cls.filter((x) => x === 'blunder' || x === 'mistake').length;
-  const good = cls.filter((x) => ['best', 'excellent', 'great', 'brilliant', 'book'].includes(x)).length;
-  const won = game.result !== '1/2-1/2' && (game.result === '1-0') === (me === 'w');
-  const points = [
-    won ? '🎉 <b>Gewonnen!</b>' : game.result === '1/2-1/2' ? 'Remis – gar nicht schlecht!' : 'Diesmal verloren – das gehört dazu, jede Partie macht dich besser.',
-    good ? `${good} richtig starke Züge.` : null,
-    castled ? '✓ Du hast rochiert – dein König stand sicher.' : 'Tipp fürs nächste Mal: früh rochieren.',
-    bad ? `${bad} Fehler – schau sie dir mit „Partie besprechen“ an.` : '✓ Keine groben Fehler!',
-  ].filter(Boolean);
-  return `<div class="msg-head">🧭 Deine Lernpartie</div>${points.join('<br>')}`;
-}
-
-// ---------------- Spiel-Einstellungen ----------------
 export function renderSetup(root) {
   const s = store.settings();
   let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening; let rated = s.lastRated; let style = s.lastStyle || 'balanced';
@@ -237,8 +187,6 @@ export function renderGame(root) {
   const chess = () => model.chess();
   /** Stellung nach Halbzug n (−1 = Startstellung). */
   const chessAt = (n) => model.chessAt(n);
-  /** Zug im Coach-Text, der beim Darüberfahren als Pfeil aufs Brett kommt. */
-  const ref = (uci, label) => `<span class="mv-ref" data-uci="${uci}">${label}</span>`;
 
   // ---- Layout ----
   const evalBar = new EvalBar();
@@ -365,7 +313,7 @@ export function renderGame(root) {
     browseEl.hidden = true;
     const c = chess();
     const last = game.moves.length ? [game.moves.at(-1).slice(0, 2), game.moves.at(-1).slice(2, 4)] : null;
-    board.set(c, { lastMove: last, interactive: game.result ? null : userColor, shapes: shapes || [...(candCollecting(c) ? cand.list.map((u) => arrow(u, 'blue')) : []), ...(hintState && hintState.fen === c.fen() && hintLevel > 0 && !candCollecting(c) ? hintState.shapes || [] : []), ...(showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? [arrow(threatInfo.uci, 'red')] : [])] });
+    board.set(c, { lastMove: last, interactive: game.result ? null : userColor, shapes: shapes || [...(candCollecting(c) ? cand.list.map((u) => arrow(u, 'blue')) : []), ...(hintState && hintState.fen === c.fen() && hintLevel > 0 && !candCollecting(c) ? (hintState.arrows || []).map((a) => arrow(a.uci, a.brush)) : []), ...(showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? [arrow(threatInfo.uci, 'red')] : [])] });
     moveList.render(game.sans.map((s, i) => ({ san: s, cls: game.cls?.[i] })));
     // hängende eigene Figuren markieren (nur mit Coach)
     board.setMarks(new Map(game.help && showHanging && !game.result ? hangingSquares(c, userColor).map((sq) => [sq, 'hanging']) : []));
@@ -442,7 +390,7 @@ export function renderGame(root) {
     if (lastFeedback) {
       const fb = h('div', { class: 'coach-msg fb' }, lastFeedback.cls ? clsBadge(lastFeedback.cls) : null, ' ', h('span', { html: lastFeedback.html }));
       if (lastFeedback.canUndo && !game.result) fb.append(h('div', {}, h('button', { class: 'btn small', onclick: takeback }, icon('undo', 16), 'Zurücknehmen und besser spielen')));
-      const bad = ['inaccuracy', 'mistake', 'blunder', 'miss'].includes(lastFeedback.cls);
+      const bad = BAD.includes(lastFeedback.cls);
       msgs.push([bad ? 0 : 2, fb]); // dein letzter Zug zuerst, dann Tipps
     }
     if (botNote) msgs.push([5, h('div', { class: 'coach-msg opp', html: botNote })]);
@@ -497,72 +445,37 @@ export function renderGame(root) {
 
   /** Kandidaten mit den besten Engine-Zügen vergleichen. */
   async function evaluateCandidates() {
-    const c = chess();
-    const fen = c.fen();
+    const fen = chess().fen();
     if (!cand.list.length || cand.fen !== fen) return;
     cand.done = true;
     cand.html = '<span class="muted">Vergleiche mit der Engine …</span>';
     redraw();
-    const e = await cachedEval(fen);
-    if (destroyed || chess().fen() !== fen || !e?.lines?.length) return;
-    const me = c.turn();
-    const bestWin = winPctFor(e.lines[0].score, me);
-    const grades = await Promise.all(cand.list.map(async (u) => {
-      const t = new Chess(fen); t.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
-      const r = await cachedEval(t.fen(), 11, 1);
-      const loss = r ? bestWin - winPctFor(r.score, me) : 99;
-      return { u, loss };
-    }));
-    if (destroyed || chess().fen() !== fen) return;
-    const best = e.lines[0].pv[0];
-    const label = (l) => (l < 2 ? '<b style="color:var(--accent)">bester Zug</b>' : l < 6 ? '<b style="color:var(--accent)">gut</b>' : l < 15 ? '<b style="color:var(--gold)">ungenau</b>' : '<b style="color:var(--danger)">schlecht</b>');
-    const found = grades.some((g) => g.u === best || g.loss < 2);
-    const reasons = describeMove(fen, best);
-    cand.html = `<div class="msg-head">Auswertung deiner Kandidaten</div><ul class="cand-list">${grades.map((g) => `<li>${sanDe(uciToSan(fen, g.u))}: ${label(g.loss)}</li>`).join('')}</ul>`
-      + (found ? '<p>Du hattest den besten Zug unter deinen Kandidaten – genau so denken starke Spieler.</p>'
-        : `<p>Der beste Zug <b>${sanDe(uciToSan(fen, best))}</b> war nicht dabei${reasons.length ? ': ' + sentence(reasons, 2).replace(/^./, (x) => x.toLowerCase()) : '.'} Frage dich beim nächsten Mal zuerst nach Schachs, Schlagzügen und Drohungen.</p>`)
-      + '<p class="muted small">Jetzt spiele deinen Zug.</p>';
+    const r = await gradeCandidates(fen, cand.list, cachedEval);
+    if (destroyed || chess().fen() !== fen || !r) return;
+    cand.html = r.html;
     store.logActivity('candidates');
     redraw();
   }
 
   /** Was droht der Gegner? (Nullzug: Gegner dürfte noch einmal ziehen) */
   async function detectThreat() {
-    const c = chess();
-    if (!game.help || !showThreat || game.result || c.turn() !== userColor) return;
-    const fen = c.fen();
-    if (c.inCheck()) { threatInfo = { fen, uci: null, html: '⚠️ <b>Du stehst im Schach!</b> Zuerst das Schach abwehren.' }; renderCoach(); return; }
-    const p = fen.split(' '); p[1] = p[1] === 'w' ? 'b' : 'w'; p[3] = '-';
-    const nfen = p.join(' ');
-    let nm;
-    try { nm = new Chess(nfen); } catch { return; }
-    if (nm.inCheck()) return;
-    const [cur, nul] = await Promise.all([cachedEval(fen), cachedEval(nfen, 11, 1)]);
-    if (destroyed || !cur || !nul || chess().fen() !== fen || !nul.best) return;
-    const opp = userColor === 'w' ? 'b' : 'w';
-    const gain = winPctFor(nul.score, opp) - winPctFor(cur.score, opp);
-    if (gain >= 15) {
-      const reasons = describeMove(nfen, nul.best);
-      const mate = nul.score.mate !== undefined && ((opp === 'w' && nul.score.mate > 0) || (opp === 'b' && nul.score.mate < 0));
-      threatInfo = { fen, uci: nul.best, html: `⚠️ <b>Drohung:</b> ${bot.name} will <b>${ref(nul.best, sanDe(uciToSan(nfen, nul.best)))}</b> spielen${mate ? ' – mit Matt!' : reasons.length ? ' – ' + sentence(reasons, 2).replace(/^./, (x) => x.toLowerCase()) : '.'}` };
-    } else threatInfo = { fen, uci: null, html: '✓ Keine akute Drohung – du kannst deinen eigenen Plan verfolgen.' };
+    const fen = chess().fen();
+    if (!game.help || !showThreat || game.result || chess().turn() !== userColor) return;
+    const t = await findThreat(fen, bot.name, cachedEval);
+    if (destroyed || !t || chess().fen() !== fen) return;
+    threatInfo = t;
     redraw();
   }
 
   async function showHint(manual) {
     const c = chess();
     if (game.result || c.turn() !== userColor) return;
-    if (manual) { game.hintsUsed++; hintLevel = game.help ? (hintLevel >= 1 ? 2 : 1) : 2; if (!game.help) hintLevel = 2; }
+    if (manual) { game.hintsUsed++; hintLevel = game.help ? (hintLevel >= 1 ? 2 : 1) : 2; }
     const fen = c.fen();
     const bm = bookMove();
     if (bm) {
-      hintState = {
-        fen,
-        html1: `Buchzug der Eröffnung: Ziehe mit ${PIECE_ACC[c.get(bm.uci.slice(0, 2)).type]} von ${bm.uci.slice(0, 2)}.`,
-        html: `<div class="msg-head">📖 Buchzug: ${ref(bm.uci, sanDe(bm.san))}</div>${bm.expl}`,
-        shapes: [arrow(bm.uci, 'blue')],
-      };
-      if (!game.help) toast(`Buchzug: ${sanDe(bm.san)}`);
+      hintState = bookHint(fen, bm);
+      if (!game.help) toast(`Buchzug: ${hintState.san}`);
       redraw();
       return;
     }
@@ -571,35 +484,10 @@ export function renderGame(root) {
     const e = await cachedEval(fen);
     if (destroyed || !e || chess().fen() !== fen) return;
     if (game.help) evalBar.set(e.score);
-    const best = e.lines[0];
-    if (!best) return;
-    const san = sanDe(uciToSan(fen, best.pv[0]));
-    const reasons = describeMove(fen, best.pv[0]);
-    const alt = e.lines.slice(1).filter((l) => Math.abs(winDiff(l.score, best.score)) < 8).map((l) => ref(l.pv[0], sanDe(uciToSan(fen, l.pv[0]))));
-    const piece = c.get(best.pv[0].slice(0, 2));
-    hintState = {
-      fen,
-      html1: `Tipp: Schau dir ${PIECE_ACC[piece.type]} auf ${best.pv[0].slice(0, 2)} an.${threatText(c)}`,
-      html: `<div class="msg-head">★ Bester Zug: ${ref(best.pv[0], san)} <span class="muted small">${formatScore(best.score)}</span></div>${reasons.length ? 'Warum? ' + sentence(reasons) : 'Verbessert die Stellung laut Engine am meisten.'}`
-        + `<br><span class="muted">Plan: ${pvToSan(fen, best.pv, 6)}</span>`
-        + (alt.length ? `<br><span class="muted">Ebenfalls gut: ${alt.join(', ')}</span>` : '')
-        + threatText(c),
-      shapes: [arrow(best.pv[0], 'green'), ...e.lines.slice(1, 2).map((l) => arrow(l.pv[0], 'paleGreen'))],
-    };
-    if (!game.help) toast(`Tipp: ${san}`);
+    hintState = engineHint(fen, e);
+    if (!hintState) return;
+    if (!game.help) toast(`Tipp: ${hintState.san}`);
     redraw();
-  }
-
-  function winDiff(a, b) {
-    const f = (s) => (s.mate !== undefined ? (s.mate > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * s.cp)) - 1));
-    return f(a) - f(b);
-  }
-
-  function threatText(c) {
-    const hang = [];
-    for (const row of c.board()) for (const p of row) if (p && p.color === userColor && p.type !== 'p' && isHanging(c, p.square)) hang.push(p);
-    if (!hang.length) return '';
-    return `<br>⚠️ Achtung: ${hang.map((p) => `${PIECE_ACC[p.type]} auf ${p.square}`).join(', ')} ${hang.length > 1 ? 'sind' : 'ist'} bedroht!`;
   }
 
   // ---- Züge ----
@@ -634,10 +522,7 @@ export function renderGame(root) {
     lastFeedback = null;
     if (checkEnd()) return;
     if (game.help) {
-      if (wasBook) {
-        if (wasBook.uci === uci) lastFeedback = { cls: 'book', html: `Richtig, <b>${sanDe(m.san)}</b> ist der Buchzug. ${wasBook.expl}` };
-        else lastFeedback = { cls: null, html: `Du hast die Eröffnungslinie verlassen. Buchzug wäre <b>${sanDe(wasBook.san)}</b> gewesen: ${wasBook.expl}`, canUndo: true };
-      }
+      lastFeedback = bookFeedback(wasBook, uci, m.san);
       if (!lastFeedback) lastFeedback = { cls: null, pending: true, html: '<span class="muted">Coach bewertet deinen Zug …</span>' };
       redraw();
       evaluateUserMove(fenBefore, uci, wasBook, game.moves.length - 1);
@@ -646,32 +531,20 @@ export function renderGame(root) {
   }
 
   async function evaluateUserMove(fenBefore, uci, wasBook, idx) {
-    const before = await cachedEval(fenBefore);
-    const c = new Chess(fenBefore); c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-    // Steht dein Zug unter den besten Varianten, ist die Bewertung danach schon bekannt – keine neue Rechnung nötig.
-    const line = before?.lines?.find((l) => l.pv[0] === uci && l.pv.length > 1);
-    const after = line ? { score: line.score, best: line.pv[1], lines: [{ score: line.score, pv: line.pv.slice(1) }], terminal: false }
-      : before ? await cachedEval(c.fen(), 12, 1, 1500) : null;
-    if (line && line.depth > 1) rememberEval(c.fen(), line.depth - 1, 1, after); // für die Partieanalyse danach
-    if (destroyed || !before || !after) {
+    const r = await rateMove({ fenBefore, uci, san: game.sans[idx], sans: game.sans, idx, wasBook }, cachedEval);
+    if (destroyed || !r || game.moves[idx] !== uci) { // abgebrochen oder zurückgenommen
       if (lastFeedback?.pending && game.moves[idx] === uci) { lastFeedback = null; if (!destroyed) renderCoach(); }
       return;
     }
-    const sansSoFar = game.sans.slice(0, idx + 1);
-    if (game.moves[idx] !== uci) return; // wurde zurückgenommen
-    const cl = classifyMove({ fenBefore, uci, before, after, sans: sansSoFar, index: idx });
     game.cls = game.cls || [];
-    game.cls[idx] = cl.cls;
-    evalBar.set(after.score);
-    if (!(wasBook && wasBook.uci === uci)) {
-      const mv = { ...cl, fenBefore, fenAfter: c.fen(), uci, san: game.sans[idx], before, after };
-      const bad = ['inaccuracy', 'mistake', 'blunder', 'miss'].includes(cl.cls);
-      const prefix = wasBook && !bad ? `Du hast die Eröffnungslinie verlassen (Buchzug: <b>${sanDe(wasBook.san)}</b>). Dein Zug ist aber in Ordnung. ` : wasBook ? `Buchzug wäre <b>${sanDe(wasBook.san)}</b> gewesen. ` : '';
-      lastFeedback = { cls: cl.cls, html: `<b>${CLS[cl.cls].label}.</b> ` + prefix + explainMove(mv), canUndo: bad };
-      if (bad) sound.bad();
+    game.cls[idx] = r.cls;
+    evalBar.set(r.after.score);
+    if (r.feedback) {
+      lastFeedback = r.feedback;
+      if (r.feedback.canUndo) sound.bad();
     }
     store.saveCurrentGame(game);
-    if (!destroyed) renderCoach();
+    renderCoach();
   }
 
   async function botTurn() {
@@ -695,13 +568,7 @@ export function renderGame(root) {
     const fenBefore = c.fen();
     const { m } = applyMove(uci);
     thinking = false;
-    if (game.help) {
-      if (bm) botNote = `🤖 ${bot.name} spielt den Buchzug <b>${sanDe(m.san)}</b>: ${bm.expl}`;
-      else {
-        const r = describeMove(fenBefore, uci);
-        botNote = `🤖 ${bot.name} spielt <b>${sanDe(m.san)}</b>${r.length ? ': ' + sentence(r, 2).replace(/^./, (x) => x.toLowerCase()) : '.'}`;
-      }
-    }
+    if (game.help) botNote = botMoveNote(bot.name, fenBefore, uci, m.san, bm);
     if (checkEnd()) return;
     redraw();
     prefetch();
