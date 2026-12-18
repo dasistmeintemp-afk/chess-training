@@ -78,8 +78,8 @@ jobs:
         run: node tools/check-traps.mjs
       - name: Konter-Training prüfen (Stockfish)
         run: node tools/check-counters.mjs
-      - name: Unit-Tests (Synchronisierung, Server)
-        run: npm run test:unit
+      - name: Unit-Tests mit Abdeckung (Mindestwerte für js/ und server/)
+        run: npm run test:coverage
 
   # Browser-Tests in zwei gleichzeitigen Teilen
   e2e:
