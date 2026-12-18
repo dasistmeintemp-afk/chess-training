@@ -1,7 +1,10 @@
 // Holt Puzzles aus der Lichess-Puzzle-Datenbank (CC0, https://database.lichess.org/#puzzles) und schreibt
 // data/puzzles-lichess.json: gut bewertete, oft gespielte Aufgaben, gleichmäßig über die Wertungen verteilt.
 //
-//   node tools/import-lichess-puzzles.mjs [anzahl=20000]
+//   node tools/import-lichess-puzzles.mjs [anzahl=60000]
+//
+// Vorhandene Puzzles bleiben immer erhalten (ihre IDs stecken in Woodpecker-Sätzen, Wiederholungen und im
+// Fortschritt); neue werden nur ergänzt, bis je Wertungsfach die Zielmenge erreicht ist.
 //
 // Format wie data/puzzles.json: { id, fen, moves, rating, themes, src: { lichess } }.
 // fen = Stellung VOR dem Gegnerzug, moves[0] = Gegnerzug, danach die Lösung (gleiche Konvention wie bisher).
@@ -9,10 +12,13 @@
 import { createZstdDecompress } from 'node:zlib';
 import { Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { Chess } from 'chess.js';
 
-const TARGET = +(process.argv[2] || 20000);
+const TARGET = +(process.argv[2] || 60000);
+const OUT = 'data/puzzles-lichess.json';
+const existing = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : [];
+const have = new Set(existing.map((p) => p.id));
 const URL = 'https://database.lichess.org/lichess_db_puzzle.csv.zst';
 const MIN_R = 400; const MAX_R = 2900; const BIN = 100;
 const KNOWN = new Set(['mateIn1', 'mateIn2', 'mateIn3', 'mateIn4', 'mateIn5', 'mate', 'backRank', 'fork', 'pin', 'skewer', 'discoveredAttack',
@@ -89,9 +95,11 @@ const out = [];
 for (const [, list] of [...bins.entries()].sort((a, b) => a[0] - b[0])) {
   // die meistgespielten zuerst, Themen möglichst gemischt (höchstens 1/4 eines Fachs mit demselben Hauptthema)
   list.sort((a, b) => b.plays - a.plays);
-  const perTheme = new Map(); let taken = 0;
+  const perTheme = new Map();
+  let taken = existing.filter((p) => Math.floor(p.rating / BIN) === Math.floor(list[0].rating / BIN)).length; // vorhandene zählen mit
   for (const p of list) {
     if (taken >= perBin) break;
+    if (have.has(idOf(p.pid))) continue;
     const main = p.themes.find((t) => t.startsWith('mateIn') || ['fork', 'pin', 'skewer', 'discoveredAttack', 'hangingPiece', 'backRank', 'sacrifice', 'promotion'].includes(t)) || 'other';
     if ((perTheme.get(main) || 0) >= perBin / 4) continue;
     // Prüfen: alle Züge legal
@@ -112,7 +120,7 @@ for (const [, list] of [...bins.entries()].sort((a, b) => a[0] - b[0])) {
   }
 }
 const seenIds = new Set();
-const uniq = out.filter((p) => !seenIds.has(p.id) && seenIds.add(p.id));
+const uniq = [...existing, ...out].filter((p) => !seenIds.has(p.id) && seenIds.add(p.id));
 uniq.sort((a, b) => a.rating - b.rating);
-writeFileSync('data/puzzles-lichess.json', JSON.stringify(uniq));
-console.log(`data/puzzles-lichess.json: ${uniq.length} Puzzles`);
+writeFileSync(OUT, JSON.stringify(uniq));
+console.log(`${OUT}: ${uniq.length} Puzzles (${uniq.length - existing.length} neu)`);

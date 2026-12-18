@@ -1,8 +1,9 @@
 // Puzzles ohne Oberfläche: Themen und Laden in Häppchen.
-// Die Puzzles liegen nach Wertung aufgeteilt in data/puzzles-rNNNN.json (je 200 Punkte), dazu ein kleines
+// Die Puzzles liegen nach Wertung aufgeteilt in data/puzzles-rNNNN.json (je 50 Punkte), dazu ein kleines
 // Verzeichnis data/puzzles-index.json mit Anzahl je Teil und je Thema. Geladen wird nur, was gebraucht wird –
 // meist zwei, drei Teile rund um die eigene Wertung statt aller 21.000 Puzzles.
 // Erzeugt werden die Teile mit: node tools/split-puzzles.mjs (aus data/puzzles.json und data/puzzles-lichess.json)
+import { readJSON, safeSetItem } from './storage.js';
 
 export const THEMES = {
   all: 'Alle Themen', review: 'Wiederholen', mate: 'Matt', mateIn1: 'Matt in 1', mateIn2: 'Matt in 2', mateIn3: 'Matt in 3+', backRank: 'Grundreihe', fork: 'Gabel', pin: 'Fesselung', skewer: 'Spieß', discovered: 'Abzug', hanging: 'Hängende Figur schlagen',
@@ -17,7 +18,7 @@ export function hasTheme(p, t) {
   return p.themes.includes(t);
 }
 
-export const BUCKET = 200;
+export const BUCKET = 50;
 export const MIN_BUCKET = 400;
 /** Teil zu einer Wertung (Untergrenze, z. B. 1400 für 1400–1599) */
 export const bucketOf = (rating) => Math.max(MIN_BUCKET, Math.floor(rating / BUCKET) * BUCKET);
@@ -73,4 +74,57 @@ export async function puzzlesById(ids) {
   const find = (all) => { const m = new Map(all.map((p) => [p.id, p])); return ids.map((id) => m.get(id)).filter(Boolean); };
   const have = find(await loadedPuzzles());
   return have.length === ids.length ? have : find(await loadPuzzles());
+}
+
+// ---------- Auswahl ohne Wiederholungen ----------
+// Gemerkt werden die zuletzt gezeigten Puzzles aller Modi (auch übersprungene und im Lernmodus),
+// damit nichts kurz hintereinander wiederkommt. Verpatzte kommen gezielt über die Wiederholung (1/3/7/16 Tage).
+const SEEN_KEY = 'sct.puzzleseen';
+const SEEN_MAX = 3000;
+/** IDs der zuletzt gezeigten Puzzles (älteste zuerst) */
+export const recentSeen = () => readJSON(SEEN_KEY, []).filter((x) => typeof x === 'number');
+/** Puzzle als gezeigt merken */
+export function markSeen(id) {
+  const list = recentSeen().filter((x) => x !== id);
+  list.push(id);
+  safeSetItem(SEEN_KEY, JSON.stringify(list.slice(-SEEN_MAX)));
+}
+
+const WINDOWS = [40, 100, 200, 350, 500, Infinity];
+/**
+ * Nächstes Puzzle für den gewerteten Modus: zuerst nie gespielte, dann nicht kürzlich gezeigte (aber nie gelöste),
+ * dann alle nicht kürzlich gezeigten, zuletzt irgendeins – jeweils so nah an der eigenen Wertung wie möglich.
+ * @param {{ rating: number, theme: string, done: Record<string, number>, seen: number[], load?: (min: number, max: number) => Promise<any[]>, rnd?: () => number }} o
+ * @returns {Promise<{ puzzle: any, tier: 'new'|'unsolved'|'unseen'|'any' }|null>}
+ */
+export async function pickRated({ rating, theme, done, seen, load = loadPuzzleRange, rnd = Math.random }) {
+  const recent = new Set(seen);
+  const tiers = /** @type {const} */ ([
+    ['new', (p) => !(p.id in done) && !recent.has(p.id)],
+    ['unsolved', (p) => done[p.id] !== 1 && !recent.has(p.id)],
+    ['unseen', (p) => !recent.has(p.id)],
+    ['any', () => true],
+  ]);
+  for (const [tier, ok] of tiers) {
+    for (const w of WINDOWS) {
+      const near = await load(rating - w, rating + w);
+      const pool = near.filter((p) => hasTheme(p, theme) && Math.abs(p.rating - rating) <= w && ok(p));
+      if (pool.length >= (w === Infinity ? 1 : 3)) return { puzzle: pool[Math.floor(rnd() * pool.length)], tier };
+    }
+  }
+  return null;
+}
+
+/**
+ * Teile rund um die eigene Wertung im Hintergrund holen, damit Puzzles auch offline gehen
+ * (der Service Worker merkt sich jeden geladenen Teil). Nur abrufen, nicht auswerten.
+ * @param {number} rating
+ * @param {number} [spread]
+ */
+export async function prefetchPuzzles(rating, spread = 250) {
+  const idx = await puzzleIndex();
+  for (const b of idx.buckets.filter((x) => x.max >= rating - spread && x.min <= rating + spread)) {
+    if (parts.has(b.file)) continue;
+    try { await fetch(b.file, { priority: 'low' }); } catch { return; } // offline: später erneut
+  }
 }

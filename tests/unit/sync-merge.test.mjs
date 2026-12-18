@@ -62,3 +62,8 @@ test('deepMerge: Listen mit id werden je Eintrag zusammengeführt', () => {
   const m = deepMerge([{ id: 1, due: 5 }, { id: 2, due: 1 }], [{ id: 1, due: 9 }, { id: 3, due: 2 }]);
   assert.deepEqual(m.map((x) => [x.id, x.due]), [[1, 9], [2, 1], [3, 2]]);
 });
+
+test('zuletzt gezeigte Puzzles: beide Geräte vereint', () => {
+  const merged = MERGERS['sct.puzzleseen']([1, 2, 3], [3, 4]);
+  assert.deepEqual([...merged].sort(), [1, 2, 3, 4]);
+});

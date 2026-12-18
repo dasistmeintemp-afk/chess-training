@@ -133,6 +133,8 @@ const MERGERS = {
   // Laufende Partie: die zuletzt gespeicherte gewinnt (auf beiden Geräten weitergespielt)
   'sct.current': (l, r) => ((l?.savedAt || 0) >= (r?.savedAt || 0) ? l : r),
   'sct.deleted': (l, r) => [...new Set([...(l || []), ...(r || [])])].slice(-5000),
+  // zuletzt gezeigte Puzzles: beide Geräte zusammen (gegen Wiederholungen auf dem anderen Gerät)
+  'sct.puzzleseen': (l, r) => [...new Set([...(r || []), ...(l || [])])].slice(-3000),
 };
 
 function mergeKV(base = {}, local = {}, remote = {}) {

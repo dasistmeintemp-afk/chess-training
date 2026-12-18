@@ -15,6 +15,8 @@ test('offline: Engine, Puzzles und Explorer funktionieren ohne Netz', async ({ p
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  // Puzzles rund um die eigene Wertung holt die App kurz nach dem Start im Hintergrund (danach auch offline)
+  await expect.poll(() => page.evaluate(async () => { for (const k of await caches.keys()) if (await (await caches.open(k)).match('/data/puzzles-r0800.json', { ignoreSearch: true })) return true; return false; }), { timeout: 20_000 }).toBe(true);
   await context.setOffline(true);
   await page.goto('/#/analysis');
   await expect(page.locator('.engine-lines .muted').first()).toContainText(/Tiefe \d+/, { timeout: 30_000 });

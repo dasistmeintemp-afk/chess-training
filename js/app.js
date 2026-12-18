@@ -3,6 +3,7 @@
 import { shownGame } from './game.js';
 import { dueMistakes, dueOpenings, openTaskCount, refreshTasks } from './due.js';
 import { loadProgram, weekProgress } from './program.js';
+import { prefetchPuzzles } from './puzzles.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast, preloadSounds, sound } from './ui.js';
@@ -326,5 +327,7 @@ showWhatsNew();
 { const p = loadProgram(); if (p?.goal) { weekProgress(p); if (loadProgram()?.pendingReport) loadView('program').then((m) => m.maybeShowWeeklyReport()).catch(() => {}); } }
 // Häufige Seiten im Leerlauf vorladen, damit der erste Wechsel sofort geht
 setTimeout(() => { for (const v of ['home', 'play', 'puzzles']) loadView(v).catch(() => {}); }, 2500);
+// Puzzles rund um die eigene Wertung für offline bereithalten (nur abrufen; der Service Worker merkt sie sich)
+setTimeout(() => { if (navigator.onLine !== false && navigator.serviceWorker?.controller) prefetchPuzzles(store.puzzleState().rating).catch(() => {}); }, 4000);
 // Android-App: erfolgreichen Start melden (sonst kehrt die App nach 3 Fehlstarts zur vorigen Version zurück)
 setTimeout(() => { try { window.AndroidApp?.confirmStarted?.(); } catch { /* ältere App */ } }, 2000);

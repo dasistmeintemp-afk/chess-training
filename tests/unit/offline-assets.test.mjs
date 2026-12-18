@@ -22,7 +22,10 @@ test('alle JS-Dateien und Daten der App sind offline verfügbar', () => {
   const notCached = js.filter((f) => !assets.includes(f));
   for (const f of readdirSync('sounds', { recursive: true })) if (String(f).endsWith('.mp3')) assert.ok(assets.includes(join('sounds', String(f))), `Klang nicht offline: ${f}`);
   assert.deepEqual(notCached, []);
-  for (const f of readdirSync('data')) if (/^puzzles-(r\d{4}|index)\.json$/.test(f)) assert.ok(assets.includes(`data/${f}`), `Puzzle-Teil nicht offline: ${f}`);
+  // Puzzle-Teile: Verzeichnis bei der Installation, die Teile bei Bedarf (ON_DEMAND) – beides muss passen
+  assert.ok(assets.includes('data/puzzles-index.json'), 'Puzzle-Verzeichnis offline');
+  const onDemand = new RegExp(/const ON_DEMAND = \/(.+)\/;/.exec(sw)[1]);
+  for (const f of readdirSync('data')) if (/^puzzles-r\d{4}\.json$/.test(f)) assert.ok(onDemand.test(`/data/${f}`), `Puzzle-Teil wird nicht gemerkt: ${f}`);
   for (const f of ['engine/stockfish.js', 'engine/stockfish.wasm', 'engine/stockfish-mt.js', 'engine/stockfish-mt.wasm', 'index.html']) assert.ok(assets.includes(f), f);
 });
 

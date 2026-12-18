@@ -2,6 +2,8 @@
 const VERSION = 'v2.29.0'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
 const FULL_CACHE = 'engine-full-19'; // gleich wie in js/fullengine.js
+// Erst bei Bedarf geladen und dann für offline gemerkt (nicht bei der Installation): die Puzzle-Teile nach Wertung
+const ON_DEMAND = /\/data\/puzzles-r\d{4}\.json$/;
 const ASSETS = [
   './',
   'index.html',
@@ -72,19 +74,6 @@ const ASSETS = [
   'engine/stockfish-mt.js',
   'engine/stockfish-mt.wasm',
   'data/puzzles-index.json',
-  'data/puzzles-r0400.json',
-  'data/puzzles-r0600.json',
-  'data/puzzles-r0800.json',
-  'data/puzzles-r1000.json',
-  'data/puzzles-r1200.json',
-  'data/puzzles-r1400.json',
-  'data/puzzles-r1600.json',
-  'data/puzzles-r1800.json',
-  'data/puzzles-r2000.json',
-  'data/puzzles-r2200.json',
-  'data/puzzles-r2400.json',
-  'data/puzzles-r2600.json',
-  'data/puzzles-r2800.json',
   'data/threats.json',
   'data/repertoire.json',
   'data/explorer.json',
@@ -214,7 +203,7 @@ self.addEventListener('fetch', (e) => {
     if (cached) return cached;
     try {
       const res = await fetch(req);
-      if (res && res.ok && ASSETS.some((a) => req.url.endsWith('/' + a) || req.url.endsWith(a))) cache.put(req, res.clone());
+      if (res && res.ok && (ASSETS.some((a) => req.url.endsWith('/' + a) || req.url.endsWith(a)) || ON_DEMAND.test(path))) cache.put(req, res.clone());
       return res;
     } catch {
       if (req.mode === 'navigate') return (await cache.match('index.html')) || new Response('Offline', { status: 503 });
