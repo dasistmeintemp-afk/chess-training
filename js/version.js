@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.28.0';
+export const APP_VERSION = '2.29.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.29.0',
+    date: '2026-12-18',
+    items: [
+      'Analysebrett: Stellung aufbauen – Figuren antippen oder aufs Brett ziehen, Zugrecht und Rochade einstellen; die App prüft, ob die Stellung spielbar ist',
+      'Analysebrett: Meisterpartien – welche Züge starke Spieler in der Stellung spielen und wie es ausging; antippen spielt den Zug',
+    ],
+  },
   {
     version: '2.28.0',
     date: '2026-12-18',
