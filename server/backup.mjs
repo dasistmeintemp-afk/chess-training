@@ -4,23 +4,26 @@
 //
 // Umgebungsvariable: BACKUP_KEEP=14 (so viele Backups behalten; 0 = keine automatischen Backups)
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync, renameSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 
 const NAME_RE = /^schachtrainer-\d{4}-\d{2}-\d{2}-\d{6}(-[a-z-]+)?\.json\.gz$/;
 // nur diese Dateien gehören zum Backup (und dürfen beim Wiederherstellen geschrieben werden)
 const FILE_RE = /^(accounts\.json|settings\.json|tournaments\.json|tasks\.json|vapid\.json|push\.json|users\/[0-9a-f]{16}\.json|online\/[0-9a-f]{16}\.json)$/;
 
-export function createBackups({ dataDir }) {
+/**
+ * @param {{ dataDir: string, storage: import('./storage.mjs').Storage }} deps  Backups liegen als Dateien in dataDir/backups; die Daten kommen aus dem Speicher (Dateien oder SQLite)
+ */
+export function createBackups({ dataDir, storage }) {
   const KEEP = Math.max(0, Math.min(365, Number.parseInt(process.env.BACKUP_KEEP ?? '14', 10) || 0));
   const dir = join(dataDir, 'backups');
   mkdirSync(dir, { recursive: true });
 
   function collect() {
     const files = {};
-    const add = (rel) => { if (FILE_RE.test(rel)) { try { files[rel] = readFileSync(join(dataDir, rel), 'utf8'); } catch { /* fehlt */ } } };
+    const add = (rel) => { if (FILE_RE.test(rel)) { try { if (storage.has(rel)) files[rel] = JSON.stringify(storage.read(rel)); } catch { /* beschädigt: nicht sichern */ } } };
     for (const f of ['accounts.json', 'settings.json', 'tournaments.json', 'tasks.json', 'vapid.json', 'push.json']) add(f);
-    for (const sub of ['users', 'online']) { try { for (const f of readdirSync(join(dataDir, sub))) add(`${sub}/${f}`); } catch { /* fehlt */ } }
+    for (const sub of ['users', 'online']) for (const key of storage.list(sub)) add(key);
     return files;
   }
   const stamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/^(\d{4})(\d{2})(\d{2})T(\d{6}).*$/, '$1-$2-$3-$4');
@@ -61,20 +64,10 @@ export function createBackups({ dataDir }) {
     const safety = create('vor-wiederherstellung');
     // Konten und Partien, die es im Backup nicht gibt, beiseitelegen (nicht löschen)
     for (const sub of ['users', 'online']) {
-      try {
-        for (const f of readdirSync(join(dataDir, sub))) {
-          const rel = `${sub}/${f}`;
-          if (FILE_RE.test(rel) && !(rel in bundle.files)) renameSync(join(dataDir, rel), join(dataDir, `${rel}.nach-wiederherstellung`));
-        }
-      } catch { /* fehlt */ }
+      for (const rel of storage.list(sub)) if (FILE_RE.test(rel) && !(rel in bundle.files)) storage.rename(rel, `${rel}.nach-wiederherstellung`);
     }
-    for (const [rel, content] of Object.entries(bundle.files)) {
-      const target = join(dataDir, rel);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(`${target}.tmp`, content);
-      renameSync(`${target}.tmp`, target);
-    }
-    if (!('tournaments.json' in bundle.files) && existsSync(join(dataDir, 'tournaments.json'))) renameSync(join(dataDir, 'tournaments.json'), join(dataDir, 'tournaments.json.nach-wiederherstellung'));
+    for (const [rel, content] of Object.entries(bundle.files)) storage.write(rel, JSON.parse(content));
+    if (!('tournaments.json' in bundle.files) && storage.has('tournaments.json')) storage.rename('tournaments.json', 'tournaments.json.nach-wiederherstellung');
     return { restored: name, safety: safety?.name, files: Object.keys(bundle.files).length };
   }
 

@@ -5,11 +5,13 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFileStorage, createMemoryStorage } from '../../server/storage.mjs';
+import { createSqliteStorage, loadSqlite } from '../../server/storage-sqlite.mjs';
 import { createRouter, createRateLimiter } from '../../server/http.mjs';
 import { createAccounts, cleanSummary, validProgress, checkPassword } from '../../server/accounts.mjs';
 import { leaderboard } from '../../server/routes/account.mjs';
 
-for (const [name, make] of [['Datei', () => createFileStorage(mkdtempSync(join(tmpdir(), 'ct-store-')))], ['Speicher', () => createMemoryStorage()]]) {
+const sqlite = await loadSqlite();
+for (const [name, make] of [['Datei', () => createFileStorage(mkdtempSync(join(tmpdir(), 'ct-store-')))], ['Speicher', () => createMemoryStorage()], ['SQLite', () => createSqliteStorage(join(mkdtempSync(join(tmpdir(), 'ct-store-')), 'db.sqlite'), sqlite)]]) {
   test(`Speicher-Port (${name}): lesen, schreiben, Sicherung, auflisten, umbenennen, löschen`, () => {
     const s = make();
     assert.equal(s.read('a.json', 'fehlt'), 'fehlt');

@@ -14,6 +14,7 @@ import { dirname, join, normalize, sep } from 'node:path';
  * @property {(key: string, to: string) => void} rename
  * @property {(folder: string) => string[]} list  Schlüssel direkt in einem Ordner, z. B. list('online') -> ['online/ab….json', …]
  * @property {(folder?: string) => number} size  Belegter Platz in Bytes (ganzer Speicher oder ein Ordner)
+ * @property {string} [kind]  'file' | 'sqlite' | 'memory'
  */
 
 /** Schlüssel prüfen: relativ, ohne „..“ – kein Weg aus dem Datenordner heraus. */
@@ -43,6 +44,7 @@ export function createFileStorage(dir) {
     try { const st = statSync(p); return st.isDirectory() ? readdirSync(p).reduce((a, f) => a + sizeOf(join(p, f)), 0) : st.size; } catch { return 0; }
   };
   return {
+    kind: 'file',
     read,
     readSafe(key, fallback) {
       try { return read(key, fallback); } catch (e) { console.error(`${key} beschädigt: ${e.message}`); return fallback; }
@@ -76,6 +78,7 @@ export function createMemoryStorage(initial = {}) {
   const raw = (key) => m.get(key) ?? 'null';
   const read = (key, fallback) => (m.has(checkKey(key)) ? JSON.parse(raw(key)) : fallback);
   return {
+    kind: 'memory',
     read,
     readSafe(key, fallback) { try { return read(key, fallback); } catch { return fallback; } },
     write(key, value, { backup = false } = {}) {

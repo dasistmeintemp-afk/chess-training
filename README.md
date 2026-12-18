@@ -150,6 +150,10 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
   Nur für angemeldete Nutzer, mit Begrenzung pro Nutzer. In der App abschaltbar (Einstellungen → Engine).
 - **Server-Analysen:** Fertige Partien rechnet der Server im Hintergrund (`ANALYSIS_DEPTH`, Standard 20; `ANALYSIS_MS`,
   4000 ms je Stellung) – nur wenn niemand interaktiv rechnet. Online-Partien automatisch für beide Spieler.
+- **Datenbank:** Konten, Fortschritt, Online-Partien, Turniere und Analysen liegen in `DATA_DIR/coachess.sqlite` (SQLite,
+  in Node eingebaut). Beim ersten Start nach dem Update übernimmt der Server die bisherigen JSON-Dateien automatisch und legt
+  die Originale nach `DATA_DIR/json-archiv` (nichts wird gelöscht). Ist `accounts.json` beschädigt, startet er nicht und
+  verändert nichts. `STORAGE=json` schaltet zurück auf einzelne JSON-Dateien (dann aus `json-archiv` zurückkopieren).
 - **Backups:** täglich nach `DATA_DIR/backups` (gzip-JSON mit Konten, Fortschritt, Online-Partien, Turnieren),
   `BACKUP_KEEP` (Standard 14, `0` = aus). In der Verwaltung: jetzt sichern, herunterladen, wiederherstellen (der aktuelle
   Stand wird vorher gesichert; danach startet der Server neu – Docker startet ihn wieder). Backups enthalten die

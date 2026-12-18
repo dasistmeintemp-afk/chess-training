@@ -51,7 +51,7 @@ before(async () => {
   }));
   mkdirSync(join(dir, 'users'));
   const port = await freePort(); base = `http://127.0.0.1:${port}`;
-  proc = spawn(process.execPath, ['server/server.mjs'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, INVITE_CODE: '', PUSH_ALLOW_HTTP: '1', PUSH_SUBJECT: 'mailto:test@example.com' }, stdio: 'pipe' });
+  proc = spawn(process.execPath, ['server/server.mjs'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, INVITE_CODE: '', PUSH_ALLOW_HTTP: '1', PUSH_SUBJECT: 'mailto:test@example.com', STORAGE: 'json' }, stdio: 'pipe' });
   for (let i = 0; i < 50; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch { /* startet */ } await new Promise((r) => setTimeout(r, 100)); }
 });
 after(() => { proc?.kill(); pushSrv?.close(); rmSync(dir, { recursive: true, force: true }); });

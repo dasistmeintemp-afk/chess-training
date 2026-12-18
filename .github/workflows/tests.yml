@@ -154,6 +154,12 @@ jobs:
           R=$(curl -fs -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"fen":"6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1","depth":12}' http://127.0.0.1:8080/api/engine/eval)
           echo "$R"; echo "$R" | grep -q '"bestmove":"a1a8"'
           docker logs st | grep 'Server-Engine'
+          # Ablage: SQLite im Image verfügbar; Daten überstehen einen Neustart des Containers
+          docker logs st | grep -q '(SQLite)'
+          docker exec st test -f /data/coachess.sqlite
+          docker restart st
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8080/api/health && break; sleep 1; done
+          curl -fs -X POST -H 'Content-Type: application/json' -d '{"name":"ci-test","password":"geheim1234"}' http://127.0.0.1:8080/api/login | grep -q '"token"'
       - name: Container-Protokoll
         if: always()
         run: docker logs st || true

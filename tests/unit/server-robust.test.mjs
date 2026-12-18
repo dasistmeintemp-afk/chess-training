@@ -10,7 +10,7 @@ import { createServer } from 'node:net';
 const freePort = () => new Promise((res) => { const s = createServer(); s.listen(0, () => { const { port } = s.address(); s.close(() => res(port)); }); });
 async function start(dataDir) {
   const port = await freePort();
-  const proc = spawn(process.execPath, ['server/server.mjs'], { env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, INVITE_CODE: 'code1234' }, stdio: 'pipe' });
+  const proc = spawn(process.execPath, ['server/server.mjs'], { env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, INVITE_CODE: 'code1234', STORAGE: 'json' }, stdio: 'pipe' });
   let stderr = ''; proc.stderr.on('data', (d) => { stderr += d; });
   const exited = new Promise((r) => proc.on('exit', (code) => r(code)));
   const base = `http://127.0.0.1:${port}`;

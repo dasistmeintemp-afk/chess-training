@@ -11,7 +11,7 @@ const freePort = () => new Promise((res) => { const s = createServer(); s.listen
 async function start(env) {
   const dir = mkdtempSync(join(tmpdir(), 'schach-priv-'));
   const port = await freePort(); const base = `http://127.0.0.1:${port}`;
-  const proc = spawn(process.execPath, ['server/server.mjs'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, INVITE_CODE: 'start1234', ...env }, stdio: 'pipe' });
+  const proc = spawn(process.execPath, ['server/server.mjs'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, INVITE_CODE: 'start1234', STORAGE: 'json', ...env }, stdio: 'pipe' });
   for (let i = 0; i < 50; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch { /* startet */ } await new Promise((r) => setTimeout(r, 100)); }
   return { dir, base, proc, stop: () => { proc.kill(); rmSync(dir, { recursive: true, force: true }); } };
 }

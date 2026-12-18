@@ -1,5 +1,5 @@
 // CoaChess-Server: liefert die Web-App aus und synchronisiert den Fortschritt (/api).
-// Ohne Fremdpakete (nur Node.js). Daten als JSON-Dateien in DATA_DIR.
+// Ohne Fremdpakete (nur Node.js). Daten in DATA_DIR: SQLite-Datenbank (Standard) oder JSON-Dateien (STORAGE=json).
 //
 // Umgebungsvariablen:
 //   PORT=8080            Port im Container
@@ -40,12 +40,15 @@
 //   Benachrichtigungen (Web Push): /api/push/… (siehe push.mjs; PUSH_SUBJECT=mailto:… als Kontakt für die Push-Dienste)
 //   Verwaltung: GET /api/admin/stats · GET/POST /api/admin/backups · GET /api/admin/backups/<name> · POST …/<name>/restore
 //   BACKUP_KEEP=14  so viele tägliche Backups in DATA_DIR/backups behalten (0 = keine automatischen)
+//   STORAGE=sqlite  Ablage in DATA_DIR/coachess.sqlite (Standard; übernimmt beim ersten Start die JSON-Dateien)
+//                   oder STORAGE=json für einzelne JSON-Dateien wie früher
 import http from 'node:http';
 import { chownSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { createFileStorage } from './storage.mjs';
+import { createSqliteStorage, importJsonFiles, loadSqlite } from './storage-sqlite.mjs';
 import { createCors, createClientIp, createRateLimiter, createRouter, send, readBody } from './http.mjs';
 import { createAccounts } from './accounts.mjs';
 import { createStatic } from './static.mjs';
@@ -76,7 +79,29 @@ const LIMITS = {
 };
 
 // ---------- Speicher und Konten ----------
-const storage = createFileStorage(DATA_DIR);
+// Standard: SQLite (DATA_DIR/coachess.sqlite). STORAGE=json: wie früher einzelne JSON-Dateien.
+const STORAGE = (env.STORAGE || 'sqlite').toLowerCase() === 'json' ? 'json' : 'sqlite';
+/** @type {(import('./storage.mjs').Storage & { close?: () => void })|null} */
+let chosen = null;
+if (STORAGE === 'sqlite') {
+  let sqlite = null;
+  try { sqlite = await loadSqlite(); } catch (e) { console.error(`SQLite nicht verfügbar (${e.message}) – verwende JSON-Dateien.`); }
+  if (sqlite) {
+    const db = createSqliteStorage(join(DATA_DIR, 'coachess.sqlite'), sqlite);
+    try {
+      const r = importJsonFiles(DATA_DIR, db);
+      if (r) console.log(`Bisherige Daten in die Datenbank übernommen: ${r.imported} Dateien (Originale in ${join(DATA_DIR, 'json-archiv')})${r.skipped.length ? ` · übersprungen (beschädigt): ${r.skipped.join(', ')}` : ''}`);
+    } catch (e) {
+      db.close();
+      console.error(`FEHLER: ${e.message}. Der Server startet nicht, damit keine Konten verloren gehen.`);
+      console.error(`Sicherung prüfen (z. B. ${join(DATA_DIR, 'accounts.json.bak')}) oder die Datei reparieren.`);
+      process.exit(1);
+    }
+    chosen = db;
+  }
+}
+/** @type {import('./storage.mjs').Storage & { close?: () => void }} */
+const storage = chosen || createFileStorage(DATA_DIR);
 let accounts;
 try {
   accounts = createAccounts({
@@ -84,7 +109,7 @@ try {
     adminNames: (env.ADMIN_NAMES || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
   });
 } catch (e) {
-  const file = join(DATA_DIR, 'accounts.json');
+  const file = storage.kind === 'sqlite' ? `accounts.json in ${join(DATA_DIR, 'coachess.sqlite')}` : join(DATA_DIR, 'accounts.json');
   console.error(`FEHLER: ${file} ist beschädigt (${e.message}). Der Server startet nicht, damit keine Konten verloren gehen.`);
   console.error(`Sicherung prüfen (z. B. ${file}.bak) oder die Datei reparieren.`);
   process.exit(1);
@@ -104,7 +129,7 @@ const online = await createOnline({
 analysis = createAnalysisService({ storage, send, readBody, engine: engineService, onlineGame: (id) => online.getGame(id) });
 tournaments = createTournaments({ storage, send, readBody, online, getAccounts, groupsOf, groupById, isGroupAdmin });
 const tasks = createTasks({ storage, send, readBody, getAccounts, shareGroup, notify });
-const backups = createBackups({ dataDir: DATA_DIR });
+const backups = createBackups({ dataDir: DATA_DIR, storage });
 
 /** Alles, was andere Module über ein Konto wissen, vergessen (Konto löschen) */
 const forgetUser = (uid) => { online.forget(uid); analysis.forget(uid); tasks.forget(uid); push.forget(uid); };
@@ -117,7 +142,11 @@ function stats() {
   const now = Date.now();
   const users = accounts.data.users;
   const seen = (u) => Math.max(u.lastSync || 0, online.lastSeen(u.id));
-  const dataUsage = { total: storage.size(), ...Object.fromEntries(['users', 'online', 'analysis', 'backups'].map((d) => [d, storage.size(d)])) };
+  // Backups liegen immer als Dateien in DATA_DIR/backups; bei SQLite zählt die Datenbankdatei selbst
+  const backupBytes = dirSize(join(DATA_DIR, 'backups'));
+  const parts = Object.fromEntries(['users', 'online', 'analysis'].map((d) => [d, storage.size(d)]));
+  const total = storage.kind === 'sqlite' ? dirSize(join(DATA_DIR, 'coachess.sqlite')) + dirSize(join(DATA_DIR, 'coachess.sqlite-wal')) + backupBytes : storage.size();
+  const dataUsage = { total, ...parts, backups: backupBytes, storage: storage.kind };
   return {
     version: APP_VERSION, uptime: Math.round((now - STARTED) / 1000), node: process.version,
     system: { cpus: os.availableParallelism?.() || os.cpus().length, load: os.loadavg().map((x) => Math.round(x * 100) / 100), memTotal: os.totalmem(), memFree: os.freemem(), rss: process.memoryUsage().rss },
@@ -167,7 +196,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 // Sauber beenden (docker stop / Update): keine neuen Anfragen, laufende abschließen
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { engineService.close(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { engineService.close(); server.close(() => { storage.close?.(); process.exit(0); }); setTimeout(() => process.exit(0), 3000).unref(); });
 
 // Zeitlimits gegen hängende Verbindungen (Long-Polling dauert höchstens 25 s)
 server.headersTimeout = 20000;
@@ -178,8 +207,13 @@ server.listen(PORT, () => {
   dropPrivileges();
   engineService.start();
   backups.start();
-  console.log(`CoaChess läuft auf Port ${PORT} · Daten: ${DATA_DIR} · Registrierung ${accounts.registrationOpen() ? 'mit Einladungscode' : 'aus'} · ${accounts.data.groups.length} Gruppe(n)${process.getuid?.() === 0 ? ' · WARNUNG: läuft als root' : ''}`);
+  console.log(`CoaChess läuft auf Port ${PORT} · Daten: ${DATA_DIR} (${storage.kind === 'sqlite' ? 'SQLite' : 'JSON-Dateien'}) · Registrierung ${accounts.registrationOpen() ? 'mit Einladungscode' : 'aus'} · ${accounts.data.groups.length} Gruppe(n)${process.getuid?.() === 0 ? ' · WARNUNG: läuft als root' : ''}`);
 });
+
+/** Größe einer Datei oder eines Ordners in Bytes (0, wenn es ihn nicht gibt) */
+function dirSize(p) {
+  try { const st = statSync(p); return st.isDirectory() ? readdirSync(p).reduce((a, f) => a + dirSize(join(p, f)), 0) : st.size; } catch { return 0; }
+}
 
 /** Als root gestartet (Docker)? Dann den Datenordner übergeben und als einfacher Benutzer weiterlaufen. */
 function dropPrivileges() {
