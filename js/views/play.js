@@ -5,7 +5,7 @@ import { hangingSquares } from '../boardhelp.js';
 import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, CLS, clsBadge, PIECE_ACC, COLOR_NAME, icon, avatar, userAvatar, haptic } from '../ui.js';
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
 import { BOTS, getBot, botMove, adaptiveBot, STYLES } from '../bots.js';
-import { LINES, getLine, detectOpening, strip } from '../openings.js';
+import { LINES, getLine, detectOpening } from '../openings.js';
 import { onlinePending } from '../online.js';
 import { loadRep, loadDeviations, repertoireMove, repertoireReady } from '../repertoire.js';
 import { store, uid } from '../storage.js';
@@ -13,6 +13,7 @@ import { getEngine, formatScore, winPctFor, coachDepth } from '../engine.js';
 import { submitGame } from '../serveranalysis.js';
 import { evalPosition, classifyMove, explainMove, rememberEval } from '../analysis.js';
 import { describeMove, sentence, pvToSan, uciToSan, isHanging } from '../explain.js';
+import { BotGame, START_FEN, inLine, lineMove, scoreFor, botDrawAnswer } from '../game.js';
 
 const TIMES = {
   none: { label: 'Ohne Uhr', base: 0, inc: 0 },
@@ -22,19 +23,6 @@ const TIMES = {
   '15+10': { label: '15 + 10', base: 900, inc: 10 },
   '30+0': { label: '30 Min', base: 1800, inc: 0 },
 };
-
-/** Hat `color` noch genug Material, um theoretisch mattzusetzen? */
-function canMate(chess, color) {
-  let minors = 0;
-  for (const row of chess.board()) for (const p of row) {
-    if (!p || p.color !== color || p.type === 'k') continue;
-    if (p.type === 'p' || p.type === 'r' || p.type === 'q') return true;
-    minors++;
-  }
-  return minors >= 2;
-}
-
-const START_FEN = new Chess().fen();
 
 /**
  * Startet eine Partie gegen den Computer aus einer beliebigen Stellung.
@@ -194,7 +182,7 @@ export function renderSetup(root) {
           const userColor = color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
           const t = TIMES[time];
           const game = {
-            id: uid(), startFen: new Chess().fen(), moves: [], sans: [], userColor, botId: bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive.id : bot, rated, style,
+            id: uid(), startFen: START_FEN, moves: [], sans: [], userColor, botId: bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive.id : bot, rated, style,
             time: t.base ? { base: t.base * 1000, inc: t.inc * 1000 } : null,
             clocks: t.base ? { w: t.base * 1000, b: t.base * 1000 } : null,
             help: help && !rated, openingId: opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
@@ -231,9 +219,7 @@ export function renderGame(root) {
   let destroyed = false;
   let thinking = false;
   let clockTimer = null;
-  let lastTick = Date.now();
   let autoHint = true;
-  let turnStart = Date.now(); // für die Bedenkzeit pro Zug (Einblicke)
   let showThreat = store.settings().coachThreats !== false;
   let threatInfo = null; // { fen, uci, html }
   // Kandidatenzüge: erst 1–3 Kandidaten nennen, dann mit der Engine vergleichen
@@ -246,17 +232,11 @@ export function renderGame(root) {
   let viewPly = null; // Zurückblättern: gezeigter Halbzug (null = aktuelle Stellung)
   let showHanging = store.settings().coachHanging !== false;
 
-  const chess = () => {
-    const c = new Chess(game.startFen);
-    for (const u of game.moves) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
-    return c;
-  };
+  // Regeln, Uhr, Ende und Zurücknehmen stecken im Spielmodell; hier nur Darstellung, Coach und Computerzüge
+  const model = new BotGame(game);
+  const chess = () => model.chess();
   /** Stellung nach Halbzug n (−1 = Startstellung). */
-  const chessAt = (n) => {
-    const c = new Chess(game.startFen);
-    for (const u of game.moves.slice(0, n + 1)) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
-    return c;
-  };
+  const chessAt = (n) => model.chessAt(n);
   /** Zug im Coach-Text, der beim Darüberfahren als Pfeil aufs Brett kommt. */
   const ref = (uci, label) => `<span class="mv-ref" data-uci="${uci}">${label}</span>`;
 
@@ -339,30 +319,16 @@ export function renderGame(root) {
 
   function startClock() {
     if (!game.time || clockTimer) return;
-    lastTick = Date.now();
+    model.lastTick = Date.now();
     clockTimer = setInterval(() => {
       if (game.result || destroyed) return;
-      const now = Date.now();
-      const turn = chess().turn();
-      if (game.moves.length >= 1 || turn !== 'w') game.clocks[turn] -= now - lastTick;
-      lastTick = now;
-      if (game.clocks[turn] <= 0) {
-        game.clocks[turn] = 0;
-        // Zeitüberschreitung: Remis, wenn die andere Seite gar nicht mehr mattsetzen kann
-        const other = turn === 'w' ? 'b' : 'w';
-        if (!canMate(chess(), other)) finish('1/2-1/2', 'Zeit abgelaufen, aber kein Mattmaterial');
-        else finish(other === 'w' ? '1-0' : '0-1', 'Zeit abgelaufen');
-      }
+      const timeout = model.tick();
+      if (timeout) finish(timeout.result, timeout.reason);
       updateClocks();
     }, 200);
   }
 
-  function inBook() {
-    if (!line) return false;
-    if (game.moves.length >= line.moves.length) return false;
-    for (let i = 0; i < game.sans.length; i++) if (strip(game.sans[i]) !== strip(line.moves[i][0])) return false;
-    return true;
-  }
+  const inBook = () => inLine(line, game.sans);
   function bookMove() {
     if (useRep) {
       if (game.startFen !== START_FEN) return null;
@@ -370,12 +336,7 @@ export function renderGame(root) {
       if (!rm) return null;
       return { uci: rm.uci, san: rm.san, expl: rm.expl || (rm.dev ? (chess().turn() === userColor ? 'Antwort aus deinem Repertoire auf die Abweichung des Gegners.' : 'Eine Abweichung, die dein Repertoire abdeckt.') : 'Zug aus deinem Repertoire.') };
     }
-    if (!inBook()) return null;
-    const [san, expl] = line.moves[game.sans.length];
-    const c = chess();
-    let m;
-    try { m = c.move(san); } catch { return null; }
-    return { uci: m.from + m.to + (m.promotion || ''), san: m.san, expl };
+    return lineMove(line, game.startFen, game.sans);
   }
 
   function browse(n) {
@@ -643,15 +604,7 @@ export function renderGame(root) {
 
   // ---- Züge ----
   function applyMove(uci) {
-    const c = chess();
-    const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-    const mover = m.color;
-    game.moves.push(uci);
-    game.sans.push(m.san);
-    game.times = game.times || [];
-    game.times[game.moves.length - 1] = Math.min(600000, Date.now() - turnStart);
-    turnStart = Date.now();
-    if (game.time) game.clocks[mover] += game.time.inc;
+    const { c, m } = model.play(uci);
     playMoveSound(m);
     store.saveCurrentGame(game);
     return { c, m };
@@ -757,28 +710,23 @@ export function renderGame(root) {
   }
 
   function checkEnd() {
-    const c = chess();
-    if (!c.isGameOver()) return false;
-    if (c.isCheckmate()) finish(c.turn() === 'w' ? '0-1' : '1-0', 'Schachmatt');
-    else if (c.isStalemate()) finish('1/2-1/2', 'Patt');
-    else if (c.isThreefoldRepetition()) finish('1/2-1/2', 'dreifache Stellungswiederholung');
-    else if (c.isInsufficientMaterial()) finish('1/2-1/2', 'ungenügendes Material');
-    else finish('1/2-1/2', '50-Züge-Regel');
+    const end = model.end();
+    if (!end) return false;
+    finish(end.result, end.reason);
     return true;
   }
 
   async function finish(result, reason) {
-    if (game.result) return;
-    game.result = result; game.reason = reason; game.endedAt = Date.now();
+    if (!model.finish(result, reason)) return;
     thinking = false;
     clearInterval(clockTimer);
     stopEngines();
-    const won = (result === '1-0' && userColor === 'w') || (result === '0-1' && userColor === 'b');
-    const draw = result === '1/2-1/2';
+    const score = scoreFor(result, userColor);
+    const won = score === 1; const draw = score === 0.5;
     // Gewertete Partie: eigene Elo anpassen (Partien mit weniger als 2 eigenen Zügen zählen nicht)
     let ratingHtml = '';
     if (game.rated && game.moves.length >= 3) {
-      const rc = store.updatePlayerRating(bot.elo, won ? 1 : draw ? 0.5 : 0, game.id);
+      const rc = store.updatePlayerRating(bot.elo, score, game.id);
       game.ratingChange = rc.delta; game.ratingAfter = rc.rating;
       ratingHtml = `<p class="center rating-change ${rc.delta >= 0 ? 'up' : 'down'}"><b>${rc.delta >= 0 ? '+' : ''}${rc.delta}</b> Elo · jetzt <b>${rc.rating}</b></p>`;
     }
@@ -802,17 +750,7 @@ export function renderGame(root) {
     viewPly = null;
     stopEngines();
     thinking = false;
-    // bis zum letzten eigenen Zug zurück
-    let n = 0;
-    const c = chess();
-    if (c.turn() === userColor && game.moves.length >= 2) n = 2;
-    else if (c.turn() !== userColor && game.moves.length >= 1) n = 1;
-    if (!n) return;
-    game.moves.splice(-n); game.sans.splice(-n);
-    if (game.times) game.times.length = Math.min(game.times.length, game.moves.length);
-    turnStart = Date.now();
-    if (game.cls) game.cls.length = Math.min(game.cls.length, game.moves.length);
-    game.takebacks++;
+    if (!model.takeback()) return; // bis vor den letzten eigenen Zug
     lastFeedback = null; botNote = null; hintState = null;
     store.saveCurrentGame(game);
     redraw();
@@ -822,12 +760,10 @@ export function renderGame(root) {
 
   async function offerDraw() {
     if (game.result) return;
-    if (game.moves.length < 20) { toast(`${bot.name} lehnt ab – die Partie hat gerade erst begonnen.`); return; }
+    if (botDrawAnswer({ cp: 0 }, botColor, game.moves.length) === 'early') { toast(`${bot.name} lehnt ab – die Partie hat gerade erst begonnen.`); return; }
     const e = await cachedEval(chess().fen(), 12, 1);
     if (!e) return;
-    const botWin = botColor === 'w' ? e.score : { ...e.score, cp: -(e.score.cp ?? 0), mate: e.score.mate !== undefined ? -e.score.mate : undefined };
-    const cp = botWin.mate !== undefined ? (botWin.mate > 0 ? 9999 : -9999) : botWin.cp;
-    if (cp <= 30) finish('1/2-1/2', 'Remis vereinbart');
+    if (botDrawAnswer(e.score, botColor, game.moves.length) === 'yes') finish('1/2-1/2', 'Remis vereinbart');
     else toast(`${bot.name} lehnt das Remis ab.`);
   }
 

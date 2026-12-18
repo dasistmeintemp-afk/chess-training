@@ -8,6 +8,7 @@ import { header, MoveList, playerBar, renderCaptured } from '../components.js';
 import { store, uid, readJSON, safeSetItem } from '../storage.js';
 import { detectOpening } from '../openings.js';
 import { submitGame } from '../serveranalysis.js';
+import { gameEnd } from '../game.js';
 
 const KEY = 'sct.localGame';
 /** @type {[string, string, number[]|null][]} Kennung, Beschriftung, [Grundzeit s, Zuschlag s] */
@@ -127,11 +128,8 @@ export function renderLocalGame(root) {
     lastTick = performance.now();
     save();
     playMoveSound(m);
-    if (c.isGameOver()) {
-      if (c.isCheckmate()) finish(m.color === 'w' ? '1-0' : '0-1', 'Schachmatt');
-      else finish('1/2-1/2', c.isStalemate() ? 'Patt' : c.isThreefoldRepetition() ? 'Stellungswiederholung' : c.isInsufficientMaterial() ? 'ungenügendes Material' : '50-Züge-Regel');
-      return;
-    }
+    const end = gameEnd(c);
+    if (end) { finish(end.result, end.reason); return; }
     if (g.flip) setTimeout(() => { if (!destroyed) { board.setOrientation(c.turn()); place(); } }, 350);
     redraw();
   }
