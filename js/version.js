@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.27.2';
+export const APP_VERSION = '2.27.3';
 
 export const CHANGELOG = [
+  {
+    version: '2.27.3',
+    date: '2026-12-18',
+    items: [
+      'Unter der Haube: Coach, Online-Partie und Partie-Analyse als eigene, geprüfte Bausteine – Browser und Server nutzen dieselben Schachregeln',
+      'Strengere automatische Prüfungen und viele neue Tests, auch für Speichern und Synchronisieren',
+    ],
+  },
   {
     version: '2.27.2',
     date: '2026-12-18',
