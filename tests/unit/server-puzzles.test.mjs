@@ -74,10 +74,39 @@ test('Puzzle-Vorrat: Import, Auswahl ohne Wiederholungen, gemeldete Puzzles, nac
     assert.equal((await call(base, 'POST', '/api/me/delete', { password: 'geheim123' }, kind)).status, 200);
     const again = await reg('Kind');
     assert.equal((await call(base, 'GET', '/api/puzzles/next?rating=1200&theme=all&n=60', null, again)).body.puzzles.length, 59, 'neues Konto beginnt von vorn');
+    // monatliche Ergänzung: nur der Administrator schaltet sie
+    assert.equal((await call(base, 'POST', '/api/admin/puzzles/auto', { enabled: true }, again)).status, 403);
+    assert.equal((await call(base, 'POST', '/api/admin/puzzles/auto', { enabled: true }, chef)).body.auto, true);
+    assert.equal((await call(base, 'GET', '/api/puzzles/status', null, again)).body.auto, true);
     // Admin-Übersicht zeigt den Vorrat
     assert.equal((await call(base, 'GET', '/api/admin/stats', null, chef)).body.puzzles.count, 59);
   } finally {
     proc.kill();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Monatliche Ergänzung startet nur, wenn eingeschaltet und der letzte Import alt genug ist', async () => {
+  const { loadSqlite } = await import('../../server/storage-sqlite.mjs');
+  const { createPuzzleService } = await import('../../server/puzzles.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'ct-pza-'));
+  const file = join(dir, 'p.csv.zst');
+  writeFileSync(file, zstdCompressSync(Buffer.from(csv)));
+  const sqlite = await loadSqlite();
+  const svc = createPuzzleService({ dataDir: dir, publicDir: process.cwd(), sqlite, send() {}, readBody: async () => ({ enabled: true }), isAdmin: () => true, sourceFile: file });
+  const later = Date.now() + 31 * 86400000;
+  try {
+    assert.equal(svc.checkAuto(later), false, 'noch kein Vorrat');
+    const st = svc.runImport();
+    for (let i = 0; i < 200 && !st.finished; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(svc.status().count, 59);
+    assert.equal(svc.checkAuto(later), false, 'ausgeschaltet');
+    await svc.handle({ method: 'POST', url: '/api/admin/puzzles/auto' }, { writeHead() {}, end() {} }, '/api/admin/puzzles/auto', { id: 'a' });
+    assert.equal(svc.status().auto, true);
+    assert.equal(svc.checkAuto(), false, 'letzter Import ist frisch');
+    assert.equal(svc.checkAuto(later), true, 'nach 31 Tagen: ergänzen');
+    assert.ok(svc.status().importing, 'läuft');
+    for (let i = 0; i < 200 && svc.status().importing; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(svc.status().count, 59, 'nichts doppelt');
+  } finally { svc.close(); rmSync(dir, { recursive: true, force: true }); }
 });

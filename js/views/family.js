@@ -209,6 +209,8 @@ export function renderAdmin(root) {
         run ? h('p', { class: 'small' }, h('span', { class: 'spinner' }), ` Lädt … ${fmt(p.importing.read)} gelesen, ${fmt(p.importing.added)} übernommen`)
           : p.importing?.error ? h('p', { class: 'small', style: { color: 'var(--danger)' } }, `Letzter Versuch fehlgeschlagen: ${p.importing.error}`)
             : p.updated ? h('p', { class: 'muted small' }, `Zuletzt aktualisiert: ${fmtDate(p.updated)}`) : null,
+        p.enabled ? h('label', { class: 'switch-row' }, h('div', {}, h('b', {}, 'Monatlich automatisch ergänzen'), h('div', { class: 'muted small' }, 'Holt alle 30 Tage die neuen Puzzles der Lichess-Datenbank (Download etwa 300 MB, im Hintergrund).')),
+          h('input', { type: 'checkbox', class: 'toggle', checked: !!p.auto, onchange: async (e) => { try { await puzzleApi.setAuto(e.target.checked); toast(e.target.checked ? 'Wird monatlich ergänzt' : 'Automatische Ergänzung aus'); } catch (err) { toast(err.message); e.target.checked = !e.target.checked; } } })) : null,
         run ? null : h('div', { class: 'row-btns' }, h('button', { class: 'btn small primary', onclick: async () => {
           if (!p.enabled && !(await confirmBox('Puzzle-Vorrat laden?', 'Der Server lädt die Lichess-Puzzle-Datenbank (etwa 300 MB) und legt rund 3,6 Millionen Aufgaben in DATA_DIR/puzzles.sqlite ab (etwa 0,9 GB). Das dauert etwa 20–30 Minuten; der Server bleibt dabei nutzbar. Die Datenbank gehört nicht zu den Backups – sie lässt sich jederzeit neu laden.', 'Laden', 'primary'))) return;
           try { await puzzleApi.startImport(); toast('Puzzle-Vorrat wird geladen …'); draw(); } catch (err) { toast(err.message); }

@@ -8,12 +8,15 @@
 //   POST /api/puzzles/played { ids: [...] }      -> gespielte Puzzles merken (auch die aus der App)
 //   GET  /api/puzzles/byid?ids=1,2,3             -> { puzzles: [...] } (für Wiederholungen)
 //   POST /api/admin/puzzles/import               -> Vorrat laden oder ergänzen (nur Administrator; eigener Thread)
+//   POST /api/admin/puzzles/auto { enabled }     -> monatlich automatisch neue Puzzles ergänzen (an/aus)
 // Einstellungen: PUZZLE_MIN_PLAYS=200 (so oft auf Lichess gespielt), PUZZLE_MIN_POP=80 (Beliebtheit, -100…100)
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { openPuzzleDb, THEMES, themeCode } from './puzzle-db.mjs';
 
 const WINDOWS = [40, 100, 200, 350, 500, 5000];
+const AUTO_DAYS = 30;          // automatisch ergänzen, wenn der letzte Import so lange her ist
+const AUTO_CHECK_MS = 6 * 3600000;
 const MAX_N = 60;
 const int = (v, lo, hi, d) => { const n = Number.parseInt(String(v ?? ''), 10); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 
@@ -37,6 +40,7 @@ export function createPuzzleService({ dataDir, publicDir, sqlite, send, readBody
     themeFrom: db.prepare(`SELECT id FROM theme_idx AS x WHERE theme = ? AND rk >= ? AND rating BETWEEN ? AND ? AND ${NOT_SERVED} ORDER BY rk LIMIT ?`),
     themeTo: db.prepare(`SELECT id FROM theme_idx AS x WHERE theme = ? AND rk < ? AND rating BETWEEN ? AND ? AND ${NOT_SERVED} ORDER BY rk LIMIT ?`),
     byId: db.prepare('SELECT id, rating, fen, moves, themes, pid FROM puzzles WHERE id = ?'),
+    setMeta: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
   };
   const meta = (k, d) => { const r = /** @type {any} */ (q.getMeta.get(k)); return r ? JSON.parse(r.v) : d; };
   const transaction = (fn) => { db.exec('BEGIN'); try { fn(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } };
@@ -86,11 +90,24 @@ export function createPuzzleService({ dataDir, publicDir, sqlite, send, readBody
   const status = () => {
     const count = Number(/** @type {any} */ (q.count.get()).n);
     const last = meta('lastImport', null);
-    return { enabled: count > 0, count, themes: meta('themes', {}), updated: last?.finished || null, importing: importing && (!importing.finished || importing.error) ? importing : null };
+    return { enabled: count > 0, count, themes: meta('themes', {}), updated: last?.finished || null, auto: meta('auto', false), importing: importing && (!importing.finished || importing.error) ? importing : null };
   };
+  /** Monatlich ergänzen (wenn eingeschaltet und ein Vorrat da ist): neue Puzzles aus der Lichess-Datenbank */
+  function checkAuto(now = Date.now()) {
+    if (!meta('auto', false) || (importing && !importing.finished)) return false;
+    if (!Number(/** @type {any} */ (q.count.get()).n)) return false;
+    const last = meta('lastImport', null)?.finished || 0;
+    if (now - last < AUTO_DAYS * 86400000) return false;
+    console.log('Puzzle-Vorrat: monatliche Ergänzung startet');
+    runImport();
+    return true;
+  }
+  const autoTimer = setInterval(() => { try { checkAuto(); } catch (e) { console.error('Puzzle-Vorrat:', e.message); } }, AUTO_CHECK_MS);
+  autoTimer.unref();
+  setTimeout(() => { try { checkAuto(); } catch { /* egal */ } }, 60000).unref();
 
   async function handle(req, res, path, user) {
-    if (!path.startsWith('/api/puzzles') && path !== '/api/admin/puzzles/import') return false;
+    if (!path.startsWith('/api/puzzles') && !path.startsWith('/api/admin/puzzles/')) return false;
     const url = new URL(req.url, 'http://x');
     if (path === '/api/puzzles/status' && req.method === 'GET') return send(res, 200, status()), true;
     if (path === '/api/puzzles/next' && req.method === 'GET') {
@@ -110,6 +127,12 @@ export function createPuzzleService({ dataDir, publicDir, sqlite, send, readBody
       const ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 200);
       return send(res, 200, { puzzles: ids.map((id) => q.byId.get(id)).filter(Boolean).map(row) }), true;
     }
+    if (path === '/api/admin/puzzles/auto' && req.method === 'POST') {
+      if (!isAdmin(user)) return send(res, 403, { error: 'Nur für den Administrator.' }), true;
+      const b = await readBody(req, 1024);
+      q.setMeta.run('auto', JSON.stringify(!!b.enabled));
+      return send(res, 200, status()), true;
+    }
     if (path === '/api/admin/puzzles/import' && req.method === 'POST') {
       if (!isAdmin(user)) return send(res, 403, { error: 'Nur für den Administrator.' }), true;
       runImport();
@@ -119,11 +142,11 @@ export function createPuzzleService({ dataDir, publicDir, sqlite, send, readBody
   }
 
   return {
-    handle, status, runImport,
+    handle, status, runImport, checkAuto,
     /** Konto gelöscht: gemerkte Puzzles vergessen */
     forget: (uid) => { q.forget.run(uid); },
     /** Datenexport: nur die Anzahl (die Puzzles selbst sind öffentlich) */
     exportFor: (uid) => ({ servedPuzzles: Number(/** @type {any} */ (q.servedCount.get(uid)).n) }),
-    close: () => { worker?.terminate(); try { db.close(); } catch { /* schon zu */ } },
+    close: () => { clearInterval(autoTimer); worker?.terminate(); try { db.close(); } catch { /* schon zu */ } },
   };
 }
