@@ -5,6 +5,7 @@ import { onlineState, onOnlineChange, refreshOnline, opponentOf } from '../onlin
 import { openChallengeDialog, tcLabel, oppAvatar, recordText } from './online.js';
 import { tournamentsSection } from './tournaments.js';
 import { openTaskCount, refreshTasks } from '../due.js';
+import { dailyResult, dayKey } from '../competitions.js';
 import qrcode from '../vendor/qrcode.js';
 import {
   onlineApi, syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, inviteLink, syncNow, adminOperator,
@@ -346,6 +347,10 @@ export function renderFriends(root) {
     familyEl.replaceChildren(
       h('a', { class: 'list-item' + (open ? ' attention' : ''), href: '#/aufgaben' }, h('div', { class: 'lead g-gold' }, icon('target', 18)),
         h('div', { class: 'grow' }, h('b', {}, 'Aufgaben'), h('div', { class: 'muted small' }, open ? `${open} offen für dich` : 'Stellungen an die Familie schicken und lösen')), open ? h('span', { class: 'chip g-red' }, open) : null, icon('next', 18, 'chev')),
+      h('a', { class: 'list-item', href: '#/puzzleduelle' }, h('div', { class: 'lead g-orange' }, icon('zap', 18)),
+        h('div', { class: 'grow' }, h('b', {}, 'Puzzle-Duelle'), h('div', { class: 'muted small' }, 'Gleiche Puzzles gegen die Uhr – wer löst mehr?')), icon('next', 18, 'chev')),
+      h('a', { class: 'list-item', href: '#/tagespuzzle' }, h('div', { class: 'lead g-blue' }, icon('puzzle', 18)),
+        h('div', { class: 'grow' }, h('b', {}, 'Tagespuzzle'), h('div', { class: 'muted small' }, dailyResult(dayKey()) ? 'Heute gespielt – Rangliste ansehen' : 'Ein Puzzle für alle – wer ist am schnellsten?')), icon('next', 18, 'chev')),
       ...adminOf.map((g) => h('a', { class: 'list-item', href: `#/fortschritt/${g.id}` }, h('div', { class: 'lead g-blue' }, icon('chart', 18)),
         h('div', { class: 'grow' }, h('b', {}, `Fortschritt in „${g.name}“`), h('div', { class: 'muted small' }, 'Eltern-Ansicht: wer wie viel trainiert und woran es hakt')), icon('next', 18, 'chev'))));
   };

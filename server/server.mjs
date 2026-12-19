@@ -63,6 +63,7 @@ import { createTasks } from './tasks.mjs';
 import { createPush } from './push.mjs';
 import { createBackups } from './backup.mjs';
 import { createPuzzleService } from './puzzles.mjs';
+import { createCompetitions } from './competitions.mjs';
 
 // ---------- Einstellungen ----------
 const here = dirname(fileURLToPath(import.meta.url));
@@ -132,6 +133,7 @@ const online = await createOnline({
 analysis = createAnalysisService({ storage, send, readBody, engine: engineService, onlineGame: (id) => online.getGame(id) });
 tournaments = createTournaments({ storage, send, readBody, online, getAccounts, groupsOf, groupById, isGroupAdmin });
 const tasks = createTasks({ storage, send, readBody, getAccounts, shareGroup, notify });
+const competitions = createCompetitions({ storage, publicDir: PUBLIC_DIR, send, readBody, getAccounts, groupsOf, groupById, shareGroup, notify });
 const backups = createBackups({ dataDir: DATA_DIR, storage });
 // Puzzle-Vorrat (eigene Datenbank DATA_DIR/puzzles.sqlite; braucht SQLite). Geladen wird er erst auf Knopfdruck in der Verwaltung.
 // PUZZLE_SOURCE_FILE: statt des Downloads eine lokale lichess_db_puzzle.csv.zst lesen (Tests, Server ohne Internet)
@@ -140,7 +142,7 @@ const puzzles = sqlite ? createPuzzleService({
 }) : null;
 
 /** Alles, was andere Module über ein Konto wissen, vergessen (Konto löschen) */
-const forgetUser = (uid) => { online.forget(uid); analysis.forget(uid); tasks.forget(uid); push.forget(uid); puzzles?.forget(uid); };
+const forgetUser = (uid) => { online.forget(uid); analysis.forget(uid); tasks.forget(uid); push.forget(uid); puzzles?.forget(uid); competitions.forget(uid); };
 
 const STARTED = Date.now();
 let APP_VERSION = '?';
@@ -177,11 +179,13 @@ router
   .mount('/api/analysis', analysis.handle)
   .mount('/api/tournaments', tournaments.handle)
   .mount('/api/tasks', tasks.handle)
+  .mount('/api/daily', competitions.handle)
+  .mount('/api/duels', competitions.handle)
   .mount('/api/push/', push.handle);
 if (puzzles) router.mount('/api/puzzles', puzzles.handle).mount('/api/admin/puzzles', puzzles.handle);
 accountRoutes(router, {
   accounts, limiter, limits: LIMITS, forgetUser,
-  exportExtras: (uid) => ({ onlineGames: online.exportFor(uid), tasks: tasks.exportFor(uid), ...(puzzles ? puzzles.exportFor(uid) : {}) }),
+  exportExtras: (uid) => ({ onlineGames: online.exportFor(uid), tasks: tasks.exportFor(uid), ...competitions.exportFor(uid), ...(puzzles ? puzzles.exportFor(uid) : {}) }),
 });
 adminRoutes(router, { accounts, backups, limits: LIMITS, forgetUser, revokePush: push.forget, stats, restart: () => setTimeout(() => process.exit(0), 500) });
 groupRoutes(router, { accounts, limiter, limits: LIMITS, taskStats: tasks.statsFor });

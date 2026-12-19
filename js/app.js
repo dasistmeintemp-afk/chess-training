@@ -4,6 +4,7 @@ import { shownGame } from './game.js';
 import { dueMistakes, dueOpenings, openTaskCount, refreshTasks } from './due.js';
 import { loadProgram, weekProgress } from './program.js';
 import { prefetchPuzzles } from './puzzles.js';
+import { DAILY_MIN, DAILY_MAX, flushCompetitions } from './competitions.js';
 import { watchOnline, onOnlineChange, onlinePending } from './online.js';
 import { getEngine } from './engine.js';
 import { h, icon, applyTheme, toast, preloadSounds, sound } from './ui.js';
@@ -54,6 +55,9 @@ const routes = [
   [/^online\/([0-9a-f]{16})$/, view('online', 'renderOnlineGame'), 'play', false],
   [/^review\/(.+)$/, view('review', 'renderReview'), 'train', false],
   [/^puzzles(?:\/(\w+))?$/, (r, t) => view('puzzles', 'renderPuzzles')(r, 'rated', t || 'all'), 'puzzles', true],
+  [/^tagespuzzle$/, view('daily', 'renderDaily'), 'puzzles', false],
+  [/^puzzleduelle$/, view('duels', 'renderDuels'), 'friends', true],
+  [/^puzzleduell\/([0-9a-f]{16})$/, view('duels', 'renderPuzzleDuel'), 'friends', false],
   [/^rush$/, (r) => view('puzzles', 'renderPuzzles')(r, 'rush'), 'puzzles', false],
   [/^train$/, view('home', 'renderTraining'), 'train', true],
   [/^lessons$/, view('lessons', 'renderLessonList'), 'train', true],
@@ -328,6 +332,14 @@ showWhatsNew();
 // Häufige Seiten im Leerlauf vorladen, damit der erste Wechsel sofort geht
 setTimeout(() => { for (const v of ['home', 'play', 'puzzles']) loadView(v).catch(() => {}); }, 2500);
 // Puzzles rund um die eigene Wertung für offline bereithalten (nur abrufen; der Service Worker merkt sie sich)
-setTimeout(() => { if (navigator.onLine !== false && navigator.serviceWorker?.controller) prefetchPuzzles(store.puzzleState().rating).catch(() => {}); }, 4000);
+setTimeout(() => {
+  if (navigator.onLine === false || !navigator.serviceWorker?.controller) return;
+  prefetchPuzzles(store.puzzleState().rating)
+    .then(() => prefetchPuzzles((DAILY_MIN + DAILY_MAX) / 2, (DAILY_MAX - DAILY_MIN) / 2)) // Tagespuzzle auch offline
+    .catch(() => {});
+}, 4000);
+// Tagespuzzle- und Duell-Ergebnisse, die offline entstanden sind, nachmelden
+flushCompetitions().catch(() => {});
+addEventListener('online', () => { flushCompetitions().catch(() => {}); });
 // Android-App: erfolgreichen Start melden (sonst kehrt die App nach 3 Fehlstarts zur vorigen Version zurück)
 setTimeout(() => { try { window.AndroidApp?.confirmStarted?.(); } catch { /* ältere App */ } }, 2000);

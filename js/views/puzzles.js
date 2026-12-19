@@ -135,6 +135,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
       h('div', { class: 'board-col' }, mode === 'rush' ? rushBar : null, h('div', { class: 'board-row' }, boardHost)),
       // Aufgabe direkt unter dem Brett, Wertung und Filter kompakt darunter
       h('div', { class: 'side-col' }, info, mode === 'rated' ? h('div', { class: 'card puzzle-bar' }, ratingEl,
+        h('div', { class: 'row-btns puzzle-more' }, h('a', { class: 'btn small', href: '#/tagespuzzle' }, icon('zap', 16), 'Tagespuzzle'), h('a', { class: 'btn small', href: '#/puzzleduelle' }, icon('users', 16), 'Duell')),
         h('div', { class: 'puzzle-filters' }, themeSel,
           h('label', { class: 'learn-toggle', title: 'Lernmodus: ungewertet, Fehler werden erklärt, beliebig viele Versuche' }, h('span', { class: 'small' }, 'Lernmodus'),
             h('input', { type: 'checkbox', class: 'toggle', checked: learn, onchange: (e) => { learn = e.target.checked; state.learnMode = learn; store.savePuzzleState(state); drawRating(); } })))) : null)));

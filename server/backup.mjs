@@ -9,7 +9,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 
 const NAME_RE = /^schachtrainer-\d{4}-\d{2}-\d{2}-\d{6}(-[a-z-]+)?\.json\.gz$/;
 // nur diese Dateien gehören zum Backup (und dürfen beim Wiederherstellen geschrieben werden)
-const FILE_RE = /^(accounts\.json|settings\.json|tournaments\.json|tasks\.json|vapid\.json|push\.json|users\/[0-9a-f]{16}\.json|online\/[0-9a-f]{16}\.json)$/;
+const FILE_RE = /^(accounts\.json|settings\.json|tournaments\.json|tasks\.json|daily\.json|duels\.json|vapid\.json|push\.json|users\/[0-9a-f]{16}\.json|online\/[0-9a-f]{16}\.json)$/;
 
 /**
  * @param {{ dataDir: string, storage: import('./storage.mjs').Storage }} deps  Backups liegen als Dateien in dataDir/backups; die Daten kommen aus dem Speicher (Dateien oder SQLite)
@@ -22,7 +22,7 @@ export function createBackups({ dataDir, storage }) {
   function collect() {
     const files = {};
     const add = (rel) => { if (FILE_RE.test(rel)) { try { if (storage.has(rel)) files[rel] = JSON.stringify(storage.read(rel)); } catch { /* beschädigt: nicht sichern */ } } };
-    for (const f of ['accounts.json', 'settings.json', 'tournaments.json', 'tasks.json', 'vapid.json', 'push.json']) add(f);
+    for (const f of ['accounts.json', 'settings.json', 'tournaments.json', 'tasks.json', 'daily.json', 'duels.json', 'vapid.json', 'push.json']) add(f);
     for (const sub of ['users', 'online']) for (const key of storage.list(sub)) add(key);
     return files;
   }

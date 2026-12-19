@@ -78,7 +78,7 @@ export function createSqliteStorage(file, sqlite) {
 }
 
 // Dateien der bisherigen Ablage, die übernommen werden (Sicherungen .bak eingeschlossen)
-const TOP = ['accounts.json', 'settings.json', 'tournaments.json', 'tasks.json', 'vapid.json', 'push.json'];
+const TOP = ['accounts.json', 'settings.json', 'tournaments.json', 'tasks.json', 'daily.json', 'duels.json', 'vapid.json', 'push.json'];
 const FOLDERS = ['users', 'online', 'analysis'];
 const DATA_FILE = /^[\w-]+\.json(\.bak)?$/;
 

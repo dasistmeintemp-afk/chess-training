@@ -11,7 +11,7 @@ const STATE_KEY = 'sct.sync';
 const BASE_KEY = 'sct.syncbase';
 // Gerätebezogen, wird nicht synchronisiert
 // (die laufende Partie 'sct.current' wird mitgenommen: am Handy anfangen, am PC weiterspielen)
-const EXCLUDE = new Set([STATE_KEY, BASE_KEY, 'sct.seenVersion', 'sct.settings', 'sct.games', 'sct.board', 'sct.puzzlepool']);
+const EXCLUDE = new Set([STATE_KEY, BASE_KEY, 'sct.seenVersion', 'sct.settings', 'sct.games', 'sct.board', 'sct.puzzlepool', 'sct.duelcache', 'sct.duelout']);
 
 // ---------- Zustand ----------
 const isApp = () => location.hostname === 'appassets.androidplatform.net';
@@ -135,6 +135,15 @@ const MERGERS = {
   'sct.deleted': (l, r) => [...new Set([...(l || []), ...(r || [])])].slice(-5000),
   // zuletzt gezeigte Puzzles: beide Geräte zusammen (gegen Wiederholungen auf dem anderen Gerät)
   'sct.puzzleseen': (l, r) => [...new Set([...(r || []), ...(l || [])])].slice(-3000),
+  // Tagespuzzle: je Tag zählt der frühere Versuch (gemeldet ist gemeldet)
+  'sct.daily': (l, r) => {
+    const out = { ...r };
+    for (const [d, v] of Object.entries(l || {})) {
+      const o = out[d];
+      out[d] = !o || (v.at || 0) < (o.at || 0) ? { ...v, sent: !!(v.sent || o?.sent) } : { ...o, sent: !!(v.sent || o.sent) };
+    }
+    return out;
+  },
 };
 
 function mergeKV(base = {}, local = {}, remote = {}) {
@@ -402,6 +411,16 @@ export const puzzleApi = {
   played: (ids) => apiJson('/puzzles/played', { method: 'POST', body: { ids }, timeout: 20000 }),
   byId: (ids) => apiJson(`/puzzles/byid?ids=${ids.join(',')}`, { timeout: 10000 }),
   startImport: () => apiJson('/admin/puzzles/import', { method: 'POST', body: {} }),
+  setAuto: (enabled) => apiJson('/admin/puzzles/auto', { method: 'POST', body: { enabled } }),
+};
+// Tagespuzzle und Puzzle-Duell (Rangliste der Gruppe)
+export const competitionApi = {
+  daily: (day) => apiJson(`/daily?day=${day}`, { timeout: 8000 }),
+  dailyResult: (r) => apiJson('/daily', { method: 'POST', body: r, timeout: 8000 }),
+  duels: () => apiJson('/duels', { timeout: 8000 }),
+  createDuel: (group, seconds) => apiJson('/duels', { method: 'POST', body: { group, seconds } }),
+  duel: (id) => apiJson(`/duels/${id}`, { timeout: 8000 }),
+  duelResult: (id, r) => apiJson(`/duels/${id}/result`, { method: 'POST', body: r, timeout: 8000 }),
 };
 export const adminStats = () => apiJson('/admin/stats');
 export const adminBackupCreate = () => apiJson('/admin/backups', { method: 'POST', body: {} });
