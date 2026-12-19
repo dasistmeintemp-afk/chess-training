@@ -1,8 +1,19 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.31.0';
+export const APP_VERSION = '2.32.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.32.0',
+    date: '2026-12-19',
+    items: [
+      'Tagespuzzle: jeden Tag ein Puzzle für alle, der erste Versuch zählt – mit Rangliste der Gruppe und Serie (auch offline spielbar)',
+      'Puzzle-Duell: fordere deine Gruppe heraus – alle lösen dieselben 40 Puzzles gegen die Uhr, wer mehr schafft, gewinnt',
+      'Endspiel-Datenbank auf dem Server (Verwaltung): Endspiele mit bis zu 5 Steinen werden exakt bewertet – „Weiß gewinnt“ oder „Remis“ im Analysebrett',
+      'Über 1.700 Puzzles zum Thema Grundreihe',
+      'Server-Puzzle-Vorrat kann sich monatlich automatisch ergänzen',
+    ],
+  },
   {
     version: '2.31.0',
     date: '2026-12-19',
