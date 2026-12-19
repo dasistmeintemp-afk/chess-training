@@ -37,6 +37,12 @@ export const ENDGAMES = [
   { id: 'wrongbishop', name: 'Falscher Läufer (Remis halten)', goal: 'draw', level: 2,
     fen: 'k7/8/8/P7/8/8/8/2B1K3 b - - 0 1',
     tip: 'Bleib mit dem König in der Ecke a8/b7. Der weiße Läufer kann das helle Feld a8 nie angreifen.' },
+  { id: 'kqkp', name: 'Dame gegen Bauer auf der 7. Reihe', goal: 'win', level: 3,
+    fen: '8/8/8/8/8/K7/3pk3/7Q w - - 0 1',
+    tip: 'Mit Schachs und Fesselungen den König vor den Bauern zwingen – dann hat dein König einen Tempo zum Herankommen. Wiederholen, bis er da ist.' },
+  { id: 'krkp', name: 'Turm gegen Bauer', goal: 'win', level: 3,
+    fen: 'R7/8/8/8/8/4k3/4p3/6K1 w - - 0 1',
+    tip: 'Den gegnerischen König mit dem Turm abschneiden, damit er den Bauern nicht begleiten kann; dein König holt den Bauern.' },
   { id: 'kqkr', name: 'Dame gegen Turm', goal: 'win', level: 5,
     fen: '8/8/3k4/8/8/2r5/8/4K2Q w - - 0 1',
     tip: 'Schwer! Dame und König arbeiten zusammen, Ziel ist eine Gabel von König und Turm oder eine Zugzwangstellung.' },
@@ -44,3 +50,18 @@ export const ENDGAMES = [
     fen: '8/8/8/4k3/8/8/8/1N2KB2 w - - 0 1',
     tip: 'Die Königsdisziplin: Matt nur in der Ecke mit der Farbe deines Läufers (hier: h1 oder a8). „W-Manöver“ des Springers.' },
 ];
+
+/**
+ * Zug laut Endspiel-Datenbank beurteilen.
+ * @param {{ result: 'win'|'draw'|'loss', moves: { uci: string, result: 'win'|'draw'|'loss' }[] }|null} probe Stellung vor dem Zug
+ * @param {string} uci gespielter Zug
+ * @returns {{ kind: 'ok'|'lostWin'|'lostDraw', now: 'win'|'draw'|'loss', better: string[] }|null}
+ */
+export function judgeTablebaseMove(probe, uci) {
+  const m = probe?.moves.find((x) => x.uci === uci.slice(0, 5) || x.uci === uci.slice(0, 4));
+  if (!probe || !m) return null;
+  const better = probe.moves.filter((x) => x.result === probe.result).map((x) => x.uci);
+  if (probe.result === 'win' && m.result !== 'win') return { kind: 'lostWin', now: m.result, better };
+  if (probe.result === 'draw' && m.result === 'loss') return { kind: 'lostDraw', now: m.result, better };
+  return { kind: 'ok', now: m.result, better };
+}

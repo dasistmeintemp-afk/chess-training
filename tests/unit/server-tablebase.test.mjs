@@ -92,3 +92,44 @@ test('App: Ergebnis laut Endspiel-Datenbank nur mit Server-Treffern und höchste
   assert.equal(formatScore({ cp: 19980 }), '+TB');
   assert.equal(formatScore({ cp: 35 }), '+0.35');
 });
+
+test('Server: Züge laut Datenbank (Gewinn zuerst), nur mit Datenbank und höchstens 5 Steinen', async () => {
+  const { spawn } = await import('node:child_process');
+  const { createServer: netServer } = await import('node:net');
+  const port = await new Promise((ok) => { const s = netServer(); s.listen(0, () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const dir = mkdtempSync(join(tmpdir(), 'schach-tbsrv-'));
+  const own = join(dir, 'syzygy-own'); mkdirSync(own); writeFileSync(join(own, 'KPvK.rtbw'), 'x');
+  const base = `http://127.0.0.1:${port}`;
+  const start = (extra) => spawn(process.execPath, ['server/server.mjs'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, INVITE_CODE: 'start1234', STOCKFISH_PATH: process.execPath, STOCKFISH_ARGS: 'tests/fixtures/fake-uci-tb.mjs', ENGINE_THREADS: '1', ...extra }, stdio: 'ignore' });
+  const up = async () => { for (let i = 0; i < 80; i++) { try { if ((await fetch(`${base}/api/health`)).ok) return; } catch { /* startet */ } await new Promise((r) => setTimeout(r, 100)); } };
+  const tb = (fen, token) => fetch(`${base}/api/engine/tb`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ fen }) });
+  let proc = start({ SYZYGY_PATH: '' });
+  try {
+    await up();
+    const token = (await (await fetch(`${base}/api/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Endspiel', password: 'geheim123', invite: 'start1234' }) })).json()).token;
+    const OPP = '4k3/8/4K3/4P3/8/8/8/8 w - - 0 1';
+    assert.equal((await tb(OPP, token)).status, 503, 'ohne Datenbank');
+    proc.kill(); await new Promise((r) => setTimeout(r, 300));
+    proc = start({ SYZYGY_PATH: own });
+    await up();
+    assert.equal((await (await fetch(`${base}/api/engine`, { headers: { Authorization: `Bearer ${token}` } })).json()).tablebase, true);
+    const r = await (await tb(OPP, token)).json();
+    assert.equal(r.result, 'win');
+    assert.deepEqual(r.moves.map((m) => `${m.uci}:${m.result}`), ['e6d6:win', 'e6f6:win', 'e6f5:draw', 'e6d5:draw']);
+    assert.equal((await tb('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', token)).status, 409, 'zu viele Steine');
+    assert.equal((await tb('4k3/8/4K3/8/4P3/8/8/8 w - - 0 1', token)).status, 409, 'nicht in der Datenbank');
+    assert.equal((await tb('kaputt', token)).status, 400);
+  } finally { proc.kill(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('App: Zug laut Datenbank beurteilen', async () => {
+  const { judgeTablebaseMove } = await import('../../js/endgames.js');
+  const win = { result: 'win', moves: [{ uci: 'e6d6', result: 'win' }, { uci: 'e6f6', result: 'win' }, { uci: 'e6f5', result: 'draw' }] };
+  assert.deepEqual(judgeTablebaseMove(win, 'e6f5'), { kind: 'lostWin', now: 'draw', better: ['e6d6', 'e6f6'] });
+  assert.equal(judgeTablebaseMove(win, 'e6d6').kind, 'ok');
+  const draw = { result: 'draw', moves: [{ uci: 'e5f4', result: 'draw' }, { uci: 'e5d5', result: 'loss' }] };
+  assert.equal(judgeTablebaseMove(draw, 'e5d5').kind, 'lostDraw');
+  assert.equal(judgeTablebaseMove(draw, 'e5f4').kind, 'ok');
+  assert.equal(judgeTablebaseMove(null, 'e5f4'), null);
+  assert.equal(judgeTablebaseMove(draw, 'a1a2'), null, 'unbekannter Zug: nichts behaupten');
+});

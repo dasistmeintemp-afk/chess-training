@@ -79,3 +79,26 @@ export async function serverAnalyse({ fen, depth = 16, multipv = 1, movetime }, 
   const toWhite = (s) => (turn === 'w' ? { ...s } : s.mate !== undefined ? { mate: -s.mate } : { cp: -s.cp });
   return { bestmove: j.bestmove, turn, server: true, tb: (j.tbhits || 0) > 0, lines: j.lines.map((l) => ({ multipv: l.multipv, depth: l.depth, scoreStm: l.scoreStm, score: toWhite(l.scoreStm), pv: l.pv })) };
 }
+
+/** Darf die Endspiel-Datenbank des Servers gefragt werden? (höchstens 5 Steine, keine Rochade) */
+export const tablebaseUsable = (fen) => serverUsable() && !!st.info?.tablebase && (fen.split(' ')[0].match(/[a-z]/gi) || []).length <= 5 && fen.split(' ')[2] === '-';
+
+/**
+ * Züge laut Endspiel-Datenbank: { result, moves: [{ uci, result }] } aus Sicht der Seite am Zug, bestes zuerst –
+ * oder null (keine Datenbank, nicht erreichbar, Stellung nicht drin). Ohne Verbindung rechnet die App wie bisher.
+ * @param {string} fen
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<{ result: 'win'|'draw'|'loss', moves: { uci: string, result: 'win'|'draw'|'loss' }[] }|null>}
+ */
+export async function tablebaseProbe(fen, signal) {
+  if (!tablebaseUsable(fen)) return null;
+  try {
+    const r = await fetch(`${base()}/api/engine/tb`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` }, body: JSON.stringify({ fen }), cache: 'no-store',
+      signal: signal && AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j?.moves?.length ? j : null;
+  } catch { return null; }
+}

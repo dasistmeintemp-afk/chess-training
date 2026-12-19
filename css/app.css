@@ -383,6 +383,9 @@ cg-board piece.anim { z-index: 8; }
 .daily-head b::first-letter { text-transform: uppercase; }
 .puzzle-more { margin-top: 8px; }
 .board-col[hidden] { display: none; }
+.tb-status { margin-top: 8px; color: var(--muted); }
+.tb-status[hidden] { display: none; }
+.tb-slip { border-left: 3px solid var(--danger); padding: 4px 0 4px 10px; }
 .lives { display: flex; gap: 4px; }
 .lives span { width: 12px; height: 12px; border-radius: 50%; background: var(--cta); transition: background .3s; }
 .lives span.lost { background: var(--danger); }

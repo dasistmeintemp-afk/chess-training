@@ -12,11 +12,31 @@
 // API (Authorization: Bearer <token>):
 //   GET  /api/engine                                  -> { available, name, threads, processes, maxDepth, maxMs, tablebase }
 //   POST /api/engine/eval { fen, depth, multipv, movetime } -> { bestmove, tbhits, lines: [{ multipv, depth, scoreStm, pv }] }
+//   POST /api/engine/tb { fen }                       -> { result, moves: [{ uci, result }] } laut Endspiel-Datenbank
+//        (result aus Sicht der Seite am Zug: win/draw/loss; Züge bestes zuerst; 409, wenn die Stellung nicht drin ist)
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 
 const int = (v, min, max, def) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : def; };
+
+/** Ab hier meldet Stockfish einen Datenbank-Gewinn (20000, je nach Version minus Halbzüge) */
+const TB_CP = 19000;
+/**
+ * Ergebnis eines Zugs laut Endspiel-Datenbank aus Sicht der ziehenden Seite (null: unklar).
+ * @param {{ cp?: number, mate?: number }|null} sc
+ */
+export function tbClass(sc) {
+  if (!sc) return null;
+  if (sc.mate !== undefined) return sc.mate > 0 ? 'win' : 'loss';
+  const cp = sc.cp || 0;
+  if (cp >= TB_CP) return 'win';
+  if (cp <= -TB_CP) return 'loss';
+  if (Math.abs(cp) <= 2) return 'draw'; // auch „verfluchter“ Gewinn (50-Züge-Regel) zählt als Remis
+  return null;
+}
+/** Steine auf dem Brett und Rochaderechte (die Datenbank kennt keine Rochade) */
+export const tbEligible = (fen) => (fen.split(' ')[0].match(/[a-z]/gi) || []).length <= 5 && fen.split(' ')[2] === '-';
 
 /** Strenge FEN-Prüfung: nur gültige Zeichen und Aufbau – verhindert auch eingeschleuste UCI-Befehle. */
 export function validFen(fen) {
@@ -218,6 +238,27 @@ export function createEngineService({ send, readBody, syzygyPath = () => null })
       try {
         const r = await submit(user, params, res);
         if (!res.writableEnded && !res.destroyed) send(res, 200, r);
+      } catch (e) {
+        if (!res.headersSent && !res.destroyed) send(res, e.status || 503, { error: e.message });
+      }
+      return true;
+    }
+    if (path === '/api/engine/tb' && req.method === 'POST') {
+      if (!available() || !syzygyPath()) return send(res, 503, { error: 'Keine Endspiel-Datenbank auf dem Server' }), true;
+      const b = await readBody(req, 2048);
+      const fen = String(b.fen || '').trim();
+      if (!validFen(fen)) return send(res, 400, { error: 'Ungültige Stellung' }), true;
+      if (!tbEligible(fen)) return send(res, 409, { error: 'Mehr als 5 Steine oder Rochade möglich' }), true;
+      try {
+        // Tiefe 1 reicht: Stockfish bewertet die Züge an der Wurzel direkt aus der Datenbank
+        const r = await submit(user, { fen, depth: 1, multipv: 100, movetime: 2000 }, res);
+        if (res.writableEnded || res.destroyed) return true;
+        const moves = r.lines.map((l) => ({ uci: l.pv[0], result: tbClass(l.scoreStm) }));
+        if (!r.tbhits || !moves.length || moves.some((m) => !m.result)) return send(res, 409, { error: 'Stellung nicht in der Datenbank' }), true;
+        const order = { win: 0, draw: 1, loss: 2 };
+        // stabil nach Ergebnis sortieren; innerhalb gleicher Ergebnisse bleibt Stockfishs Reihenfolge (kürzester Gewinn, zähester Widerstand)
+        moves.sort((a, b2) => order[a.result] - order[b2.result]);
+        send(res, 200, { result: moves[0].result, moves });
       } catch (e) {
         if (!res.headersSent && !res.destroyed) send(res, e.status || 503, { error: e.message });
       }

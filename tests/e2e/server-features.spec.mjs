@@ -95,3 +95,33 @@ test('Analyse vom Server: fertige Partie wird dort gerechnet und sofort übernom
   await expect(page.locator('main')).toContainText('Genauigkeit', { timeout: 20000 });
   expect(calls).toContain(`GET /api/analysis/${gameId}`);
 });
+
+test('Endspiel-Training mit Datenbank: verschenkter Gewinn wird gemeldet, Gegner verteidigt laut Datenbank', async ({ page }, info) => {
+  test.skip(info.project.name === 'handy', 'einmal reicht');
+  // Server mit Endspiel-Datenbank vortäuschen (die Test-Engine hat keine Syzygy-Tabellen)
+  await page.route('**/api/engine', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), tablebase: true } }); });
+  const probes = [];
+  await page.route('**/api/engine/tb', async (route) => {
+    const { fen } = route.request().postDataJSON();
+    probes.push(fen);
+    if (fen.startsWith('4k3/8/4K3/4P3/8/8/8/8 w')) return route.fulfill({ json: { result: 'win', moves: [{ uci: 'e6d6', result: 'win' }, { uci: 'e6f6', result: 'win' }, { uci: 'e6f5', result: 'draw' }, { uci: 'e6d5', result: 'draw' }] } });
+    if (fen.startsWith('4k3/8/8/4PK2/8/8/8/8 b')) return route.fulfill({ json: { result: 'draw', moves: [{ uci: 'e8e7', result: 'draw' }] } });
+    return route.fulfill({ status: 409, json: { error: 'nicht drin' } });
+  });
+  await signUp(page, `tb-${Date.now() % 100000}`);
+  await page.goto('/#/endgame/opp'); await settle(page);
+  await expect(page.locator('.tb-status')).toContainText('Stellung ist für dich gewonnen');
+  await playMove(page, 'e6f5');
+  await expect(page.locator('.tb-slip')).toContainText('Mit Kf5 ist der Gewinn weg');
+  await expect(page.locator('.tb-slip')).toContainText('Kd6, Kf6');
+  // Antwort des Gegners kommt aus der Datenbank
+  await page.waitForFunction(() => (document.querySelector('.board-wrap')?.dataset.fen || '').startsWith('8/4k3/8/4PK2'));
+  await page.locator('.tb-slip').getByRole('button', { name: 'Zug zurücknehmen' }).click();
+  await page.waitForFunction(() => (document.querySelector('.board-wrap')?.dataset.fen || '').startsWith('4k3/8/4K3/4P3'));
+  // Tipp nennt die gewinnenden Züge
+  await page.getByRole('button', { name: 'Tipp' }).click();
+  await expect(page.locator('.side-col')).toContainText('Laut Endspiel-Datenbank gewinnen: Kd6, Kf6');
+  await playMove(page, 'e6d6');
+  await expect(page.locator('.tb-slip')).toHaveCount(0);
+  expect(probes.length).toBeGreaterThan(1);
+});
