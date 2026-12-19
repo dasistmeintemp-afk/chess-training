@@ -128,3 +128,44 @@ test('Analysebrett: Meisterpartien-Statistik spielt Züge, Stellungseditor baut 
   await expect(page.locator('.editor-card')).toBeHidden();
   await expect(page.locator('.engine-lines .eline').first()).toBeVisible({ timeout: 30_000 });
 });
+
+test('Statistik: gespielte Stärke, Eröffnungen, Partiephasen und Zeitnot', async ({ page }) => {
+  await page.goto('/#/games');
+  await expect(page.locator('main')).toContainText('Noch keine Partien');
+  await page.evaluate(async () => {
+    const { store } = await import('/js/storage.js');
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    // Italienisch: 1.e4 e5 2.Sf3 Sc6 3.Lc4 Lc5 – dann Springerzüge hin und her (gibt genug Züge für Phasen und Zeitnot)
+    const base = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'f8c5'];
+    const shuffle = ['b1c3', 'g8f6', 'c3b1', 'f6g8'];
+    const moves = [...base, ...shuffle, ...shuffle, ...shuffle];
+    for (let k = 0; k < 6; k++) {
+      const italian = k < 4;
+      const won = k % 2 === 0;
+      const am = moves.map((_, i) => {
+        const mine = i % 2 === 0;
+        return { color: i % 2 ? 'b' : 'w', cls: mine && i > 12 ? 'mistake' : 'good', accuracy: mine && i > 12 ? 40 : 90, motif: 'hanging', loss: 0, winBefore: 50, winAfter: 50 };
+      });
+      store.saveGame({
+        id: `ins-${k}`, startFen: START, moves, sans: [], userColor: 'w', botId: 'b5', rated: false, help: false,
+        startedAt: Date.now() - (10 - k) * 3600000, endedAt: Date.now(), result: won ? '1-0' : '0-1', reason: won ? 'Schachmatt' : 'Zeit abgelaufen',
+        opening: italian ? 'Italienische Partie: Giuoco Piano' : 'Spanische Partie', time: { base: 60000, inc: 0 },
+        times: moves.map((_, i) => (i % 2 === 0 ? 8000 : 1000)),
+        analysis: { v: 2, depth: 10, evals: [], accuracy: { w: 70 + k, b: 60 }, rating: { w: 1000 + k * 100, b: 900 }, moves: am },
+      });
+    }
+  });
+  await page.goto('/#/stats');
+  await expect(page.locator('.perf-card')).toContainText('≈ 1300'); // Schnitt der letzten 5: 1100–1500
+  const op = page.locator('.opening-stats');
+  await expect(op).toContainText('Italienische Partie');
+  await expect(op.locator('tr', { hasText: 'Italienische Partie' })).toContainText('50 %');
+  await expect(op.locator('tr', { hasText: 'Spanische Partie' })).toContainText('2');
+  const ins = page.locator('section', { hasText: 'Einblicke' }).first();
+  await expect(ins).toContainText('Nach Partiephase');
+  await expect(ins).toContainText('In Zeitnot');
+  await expect(ins).toContainText('In Zeitnot machst du deutlich mehr Fehler');
+  await expect(ins).toContainText('auf Zeit verloren');
+  await page.goto('/#/games');
+  await expect(page.locator('.game-acc').first()).toContainText('≈ 1500');
+});

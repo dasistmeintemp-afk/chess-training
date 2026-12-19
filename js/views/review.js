@@ -12,7 +12,8 @@ import { pvToSan, uciToSan, uciToMove, describeMove, sentence } from '../explain
 import { addMistakesFromGame } from './mistakes.js';
 import { playFromPosition } from './play.js';
 import { counterForGame } from '../counters.js';
-import { isError, nextMistake as findNextMistake, judgeAttempt, guideMoments, GUIDE_PROMPT, guideVerdict, variationOf, playerName, toPgn, extendVariation, startVariation, variationBoardState } from '../reviewlogic.js';
+import { getBot } from '../bots.js';
+import { isError, nextMistake as findNextMistake, judgeAttempt, guideMoments, retryMoments, performanceText, GUIDE_PROMPT, guideVerdict, variationOf, playerName, toPgn, extendVariation, startVariation, variationBoardState } from '../reviewlogic.js';
 
 export function renderReview(root, idParam) {
   // „…?besprechen“: nach der Analyse gleich die geführte Besprechung starten
@@ -29,6 +30,7 @@ export function renderReview(root, idParam) {
   let variation = null; // { fen, pv, idx }
   let retry = null; // { index }
   let guide = null; // geführte Besprechung: { list, idx, tries, results, revealed }
+  /** @type {(mode?: string) => void} */
   let startGuide = () => {};
   const userColor = game.userColor || 'w';
   /** @type {(ply: number) => void} */
@@ -339,15 +341,17 @@ export function renderReview(root, idParam) {
     // ---------- Geführte Besprechung ----------
     // Die Schlüsselmomente der Reihe nach: erst selbst den Zug suchen, dann die Auflösung.
     const quiz = guideMoments(A, userColor);
-    startGuide = () => {
-      if (!quiz.length) { toast('Keine kritischen Momente – sehr sauber gespielt!'); return; }
-      guide = { list: quiz, idx: 0, tries: 0, results: [], revealed: false };
+    const retries = retryMoments(A, userColor);
+    startGuide = (mode = 'guide') => {
+      const list = mode === 'retry' ? retries : quiz;
+      if (!list.length) { toast(mode === 'retry' ? 'Keine Fehler in dieser Partie – stark!' : 'Keine kritischen Momente – sehr sauber gespielt!'); return; }
+      guide = { list, idx: 0, tries: 0, results: [], revealed: false, mode };
       showGuide();
     };
     const gMove = () => moves[guide.list[guide.idx].quizPly];
     function guideHead() {
       return h('div', { class: 'guide-head' },
-        h('b', {}, `Besprechung · Moment ${guide.idx + 1} von ${guide.list.length}`),
+        h('b', {}, guide.mode === 'retry' ? `Fehler nochmal versuchen · ${guide.idx + 1} von ${guide.list.length}` : `Besprechung · Moment ${guide.idx + 1} von ${guide.list.length}`),
         h('div', { class: 'guide-dots' }, guide.list.map((_, i) => h('span', { class: 'gdot' + (i === guide.idx ? ' cur' : '') + (guide.results[i] === true ? ' ok' : guide.results[i] === false ? ' fail' : '') }))),
         h('button', { class: 'icon-btn', title: 'Besprechung beenden', onclick: () => go(guide.list[guide.idx].quizPly) }, icon('x', 18)));
     }
@@ -416,12 +420,13 @@ export function renderReview(root, idParam) {
     function finishGuide() {
       const n = guide.list.length; const got = guide.results.filter((x) => x === true).length;
       const g = guide;
+      const again = g.mode;
       guideEl.replaceChildren(
-        h('div', { class: 'guide-head' }, h('b', {}, 'Besprechung abgeschlossen'),
+        h('div', { class: 'guide-head' }, h('b', {}, g.mode === 'retry' ? 'Alle Fehler durchgegangen' : 'Besprechung abgeschlossen'),
           h('div', { class: 'guide-dots' }, g.list.map((_, i) => h('span', { class: 'gdot' + (g.results[i] === true ? ' ok' : ' fail') })))),
-        h('p', {}, h('b', {}, `${got} von ${n}`), ` Momenten selbst gefunden. ${guideVerdict(got, n)}`),
+        h('p', {}, h('b', {}, `${got} von ${n}`), g.mode === 'retry' ? ` Fehlern selbst korrigiert. ${guideVerdict(got, n)}` : ` Momenten selbst gefunden. ${guideVerdict(got, n)}`),
         h('div', { class: 'row-btns' },
-          h('button', { class: 'btn small', onclick: () => startGuide() }, icon('refresh', 16), 'Nochmal'),
+          h('button', { class: 'btn small', onclick: () => startGuide(again) }, icon('refresh', 16), 'Nochmal'),
           h('a', { class: 'btn small', href: '#/mistakes' }, icon('target', 16), 'Fehler-Training'),
           h('button', { class: 'btn small primary', onclick: () => go(-1) }, 'Ganze Partie ansehen')));
       guide = null;
@@ -489,6 +494,8 @@ export function renderReview(root, idParam) {
       h('div', { class: 'phases' }, phaseEls),
       ins.moments.some((k) => (k.kind === 'chance' ? A.moves[k.ply + 1]?.color === userColor : true))
         ? h('button', { class: 'btn primary guide-btn', onclick: () => startGuide() }, icon('cap', 18), 'Partie besprechen – die wichtigsten Momente selbst finden') : null,
+      (() => { const n = A.moves.filter((m) => m.color === userColor && ['mistake', 'blunder', 'miss'].includes(m.cls) && m.before?.best).length;
+        return n ? h('button', { class: 'btn retry-all-btn', onclick: () => startGuide('retry') }, icon('refresh', 18), `Fehler nochmal versuchen (${n})`) : null; })(),
       (() => { // Partie begann mit einer Eröffnung aus dem Konter-Training
         const k = counterForGame(game);
         if (!k) return null;
@@ -514,7 +521,12 @@ export function renderReview(root, idParam) {
         h('div', { class: 'cls-table' }, CLS_ORDER.map((k) => h('div', { class: 'cls-row' + (counts[k] ? '' : ' zero') }, clsBadge(k), h('span', {}, CLS[k].label), h('b', {}, counts[k] || 0)))));
     };
     const res = game.result ? `${game.result} · ${game.reason}` : '';
+    // Gespielte Stärke: groß, mit Vergleich zur eigenen Wertung (bzw. zum Computergegner)
+    const pr = store.playerRating();
+    const bot = game.botId && !game.local && !game.external && !game.imported ? getBot(game.botId) : null;
+    const perf = game.local ? null : performanceText(A.rating?.[userColor], { myElo: pr.games ? pr.r : null, oppElo: bot?.elo || null });
     return h('div', { class: 'card summary' },
+      perf ? h('div', { class: 'perf-banner' + (perf.up === true ? ' up' : perf.up === false ? ' down' : '') }, h('b', {}, perf.title), perf.sub ? h('span', { class: 'muted small' }, perf.sub) : null) : null,
       h('div', { class: 'muted small' }, `${game.opening || ''} ${res ? '· ' + res : ''}`),
       h('div', { class: 'sum-grid' }, col('w'), col('b')));
   }

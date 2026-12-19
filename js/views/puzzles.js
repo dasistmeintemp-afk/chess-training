@@ -95,6 +95,13 @@ export function solveSequence({ board, fen, moves, onSolved, onFail, onStep }) {
   };
 }
 
+/** Rush-Varianten: Zeit (null = ohne Uhr) und wo der Rekord steht */
+const RUSH = {
+  3: { label: '3 Minuten', desc: 'Der Klassiker', ms: 180000, key: 'rushBest' },
+  5: { label: '5 Minuten', desc: 'Mehr Zeit – wie weit kommst du?', ms: 300000, key: 'rushBest5' },
+  survival: { label: 'Survival', desc: 'Ohne Uhr – nur 3 Fehler', ms: null, key: 'rushBestSurvival' },
+};
+
 function updateRating(state, puzzleRating, win) {
   const k = state.rd > 150 ? 40 : 24;
   const exp = 1 / (1 + Math.pow(10, (puzzleRating - state.rating) / 400));
@@ -218,7 +225,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     const src = p.src?.lichess ? h('div', { class: 'puzzle-src' }, icon('book', 14), h('span', {}, 'Aus einer Partie auf '), h('a', { href: p.src.lichess, target: '_blank', rel: 'noopener' }, 'Lichess'))
       : p.src ? h('div', { class: 'puzzle-src' }, icon('book', 14), h('span', {}, `${p.src.w}${p.src.we ? ` (${p.src.we})` : ''} – ${p.src.b}${p.src.be ? ` (${p.src.be})` : ''}`), h('span', { class: 'muted' }, ` · ${p.src.ev}${p.src.y && !String(p.src.ev).includes(p.src.y) ? ` ${p.src.y}` : ''}`)) : null;
     const weakEl = theme === 'weak' && mode === 'rated' && !isReview ? h('div', { class: 'muted small weak-tag' }, icon('target', 14), weakNow ? ` Deine Schwäche: ${THEMES[weakNow]}` : ' Noch zu wenig gelöst, um Schwächen zu erkennen – erst gemischte Puzzles.') : null;
-    info.append(...[msg, weakEl, src, mode === 'rated' ? h('div', { class: 'muted small' }, isReview ? h('span', { class: 'review-tag' }, '↻ Wiederholung') : null, `${isReview ? ' ' : ''}Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}${isReview ? ' · zählt nicht für die Wertung' : ''}`) : null, btns, expl].filter(Boolean));
+    info.append(...[msg, weakEl, src, mode === 'rated' ? h('div', { class: 'muted small' }, isReview ? h('span', { class: 'review-tag' }, '↻ Wiederholung') : null, `${isReview ? ' ' : ''}Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}${isReview ? ' · zählt nicht für die Wertung' : ''}`) : h('div', { class: 'muted small' }, `Puzzle #${p.id} · Wertung ${p.rating}`), btns, expl].filter(Boolean));
     if (mode === 'rated') {
       btns.append(
         h('button', { class: 'btn small', 'data-key': 'h', onclick: () => { countAttempt(false); solver.hint(); } }, icon('bulb', 16), 'Hinweis'),
@@ -411,42 +418,54 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     return d;
   }
 
-  // ----- Rush -----
+  // ----- Rush: 3 oder 5 Minuten gegen die Uhr, oder Survival (ohne Uhr) – jeweils 3 Fehler und Schluss -----
   let rushTimer = null;
   function drawRush() {
     rushBar.innerHTML = '';
+    const v = RUSH[rush.variant];
     rushBar.append(h('span', { class: 'big-num' }, `${rush.solved} gelöst`), h('span', { class: 'lives' }, [0, 1, 2].map((i) => h('span', { class: i < rush.errors ? 'lost' : '' }))),
-      h('span', { class: 'clock running' }, fmtTime(rush.left)));
+      h('span', { class: 'clock' + (v.ms ? ' running' : '') }, v.ms ? fmtTime(rush.left) : fmtTime(Date.now() - rush.start)));
   }
   function endRush() {
     clearInterval(rushTimer);
-    const best = store.puzzleState().rushBest || 0;
+    const key = RUSH[rush.variant].key;
+    const best = store.puzzleState()[key] || 0;
     const s = store.puzzleState();
-    s.rushBest = Math.max(best, rush.solved);
+    s[key] = Math.max(best, rush.solved);
+    s.rushVariant = rush.variant;
     store.savePuzzleState(s);
     board.set(new Chess(current.fen), {});
     info.innerHTML = '';
     info.append(h('div', { class: 'result-ico g-gold' }, icon('trophy', 32)), h('h2', { class: 'center' }, `${rush.solved} gelöst`), h('p', { class: 'center' }, rush.solved > best ? 'Neuer Rekord!' : `Rekord: ${best}`),
-      h('button', { class: 'btn primary', onclick: startRush }, 'Nochmal'));
+      h('p', { class: 'center muted small' }, RUSH[rush.variant].label),
+      h('div', { class: 'row-btns' }, h('button', { class: 'btn primary', onclick: () => startRush(rush.variant) }, 'Nochmal'), h('button', { class: 'btn', onclick: rushIntro }, 'Andere Variante')));
   }
-  function startRush() {
-    rush = { solved: 0, errors: 0, left: 180000, seen: new Set() };
+  function startRush(variant = '3') {
+    const v = RUSH[variant] || RUSH['3'];
+    rush = { variant: RUSH[variant] ? variant : '3', solved: 0, errors: 0, left: v.ms || 0, start: Date.now(), seen: new Set() };
     clearInterval(rushTimer);
     let last = Date.now();
     rushTimer = setInterval(() => {
       const now = Date.now(); rush.left -= now - last; last = now;
-      if (rush.left <= 0) { rush.left = 0; drawRush(); endRush(); return; }
+      if (v.ms && rush.left <= 0) { rush.left = 0; drawRush(); endRush(); return; }
       drawRush();
     }, 250);
     drawRush();
     next();
   }
 
-  if (mode === 'rush') {
-    info.append(h('div', { class: 'result-ico g-gold' }, icon('zap', 32)), h('h2', { class: 'center' }, 'Puzzle-Rush'), h('p', {}, 'Löse in 3 Minuten so viele Puzzles wie möglich. Sie werden immer schwerer. Nach 3 Fehlern ist Schluss.'),
-      h('p', { class: 'muted' }, `Rekord: ${state.rushBest || 0}`),
-      h('button', { class: 'btn primary big', onclick: startRush }, 'Start'));
-  } else { drawRating(); next(); }
+  function rushIntro() {
+    clearInterval(rushTimer);
+    const s = store.puzzleState();
+    rushBar.innerHTML = '';
+    info.innerHTML = '';
+    info.append(h('div', { class: 'result-ico g-gold' }, icon('zap', 32)), h('h2', { class: 'center' }, 'Puzzle-Rush'),
+      h('p', {}, 'Löse so viele Puzzles wie möglich – sie werden immer schwerer. Nach 3 Fehlern ist Schluss.'),
+      h('div', { class: 'rush-variants' }, Object.entries(RUSH).map(([k, v]) => h('button', { class: 'rush-variant' + (k === (s.rushVariant || '3') ? ' last' : ''), onclick: () => startRush(k) },
+        h('b', {}, v.label), h('span', { class: 'muted small' }, v.desc), h('span', { class: 'small' }, `Rekord: ${s[v.key] || 0}`)))));
+  }
+  if (mode === 'rush') rushIntro();
+  else { drawRating(); next(); }
 
   return () => { destroyed = true; clearInterval(rushTimer); board.destroy(); };
 }

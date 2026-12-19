@@ -69,3 +69,37 @@ test('Schwächen: Statistik zeigt schwache Themen, „Schwächen üben“ bringt
   const fork = await page.evaluate(() => JSON.parse(localStorage.getItem('sct.puzzlethemes')).themes.fork);
   expect(fork).toEqual({ n: 31, ok: 10, recent: '1' });
 });
+
+test('Puzzle-Rush: Varianten wählen, Survival ohne Uhr bis 3 Fehler, eigener Rekord je Variante', async ({ page }) => {
+  await page.goto('/#/rush');
+  const variants = page.locator('.rush-variant');
+  await expect(variants).toHaveCount(3);
+  await expect(variants.nth(1)).toContainText('5 Minuten');
+  await variants.filter({ hasText: 'Survival' }).click();
+  const pz = await currentPuzzle(page);
+  await solve(page, pz);
+  await expect(page.locator('.rush-bar')).toContainText('1 gelöst');
+  // ohne Uhr: die Zeit läuft vorwärts
+  await expect(page.locator('.rush-bar .clock')).not.toHaveClass(/running/);
+  let prev = pz.id;
+  for (let i = 0; i < 3; i++) {
+    await expect(page.locator('.side-col')).not.toContainText(`Puzzle #${prev} `, { timeout: 10_000 }); // nächstes Puzzle da
+    const p = await currentPuzzle(page);
+    prev = p.id;
+    const wrong = await page.evaluate(async ({ fen, first, sol }) => {
+      const { Chess } = await import('/js/vendor/chess.js');
+      const c = new Chess(fen); c.move({ from: first.slice(0, 2), to: first.slice(2, 4), promotion: first[4] });
+      const m = c.moves({ verbose: true }).find((x) => x.from + x.to !== sol.slice(0, 4) && !x.san.includes('#') && !x.promotion);
+      return m.from + m.to;
+    }, { fen: p.fen, first: p.moves[0], sol: p.moves[1] });
+    await waitForFen(page, afterSetup(p));
+    await playMove(page, wrong);
+    if (i === 2) break;
+  }
+  await expect(page.locator('.side-col h2')).toContainText('1 gelöst');
+  await expect(page.locator('.side-col')).toContainText('Neuer Rekord!');
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem('sct.puzzles')));
+  expect([st.rushBestSurvival, st.rushBest || 0]).toEqual([1, 0]);
+  await page.getByRole('button', { name: 'Andere Variante' }).click();
+  await expect(page.locator('.rush-variant.last')).toContainText('Rekord: 1');
+});

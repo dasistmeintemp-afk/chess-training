@@ -43,6 +43,27 @@ export function guideMoments(A, userColor) {
     .map((k) => ({ ...k, quizPly: k.kind === 'chance' ? k.ply + 1 : k.ply }))
     .filter((k) => A.moves[k.quizPly]?.color === userColor && A.moves[k.quizPly].before?.best);
 }
+/** „Fehler nochmal versuchen“: alle eigenen Fehler, Patzer und verpassten Chancen der Partie, der Reihe nach */
+export function retryMoments(A, userColor) {
+  return A.moves.map((m, i) => ({ m, i }))
+    .filter(({ m }) => m.color === userColor && ['mistake', 'blunder', 'miss'].includes(m.cls) && m.before?.best)
+    .map(({ i }) => ({ kind: 'bad', ply: i, quizPly: i }));
+}
+
+/**
+ * Gespielte Stärke in Worten, verglichen mit der eigenen Wertung bzw. dem Gegner.
+ * @param {number|null|undefined} rating geschätzte Stärke dieser Partie
+ * @param {{ myElo?: number|null, oppElo?: number|null }} [ref]
+ */
+export function performanceText(rating, { myElo = null, oppElo = null } = {}) {
+  if (!rating) return null;
+  const cmp = (d, what) => (Math.abs(d) < 50 ? `etwa auf ${what}` : `${Math.abs(d)} ${d > 0 ? 'über' : 'unter'} ${what}`);
+  const parts = [];
+  if (myElo) parts.push(cmp(rating - myElo, 'deiner Wertung'));
+  else if (oppElo) parts.push(cmp(rating - oppElo, 'der Stärke deines Gegners'));
+  return { title: `Gespielt wie ≈ ${rating}`, sub: parts.join(' · '), up: myElo ? rating >= myElo : oppElo ? rating >= oppElo : null };
+}
+
 export const GUIDE_PROMPT = {
   bad: 'Hier ist dir in der Partie ein Fehler passiert. Welcher Zug ist besser?',
   chance: 'Dein Gegner hat gerade danebengegriffen. Wie nutzt du das am besten?',

@@ -93,6 +93,7 @@ const ASSETS = [
   'js/due.js',
   'js/competitions.js',
   'js/puzzlestats.js',
+  'js/statinsights.js',
   'js/mistakes.js',
   'js/reviewlogic.js',
   'js/onlinegame.js',

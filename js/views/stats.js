@@ -5,6 +5,8 @@ import { store } from '../storage.js';
 import { getBot } from '../bots.js';
 import { achievementStatus } from '../achievements.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
+import { performanceSeries, openingStats, phaseStats, timePressureStats } from '../statinsights.js';
+import { PHASE_NAME } from '../analysis.js';
 import { themeStats, rankThemes, backfillThemeStats, MIN_N } from '../puzzlestats.js';
 
 let chartSeq = 0;
@@ -205,6 +207,56 @@ function insightsCard(analysed) {
       card.append(row(label, score, `${gs.length} Partie${gs.length === 1 ? "" : "n"} · Ø Genauigkeit ${Math.round(mean(gs.map((g) => g.analysis.accuracy[g.userColor] ?? 0)))} %`));
     }
   }
+  // Partiephasen über alle Partien
+  const phs = phaseStats(games);
+  const phList = Object.entries(phs).filter(([, x]) => x.n >= 10);
+  if (phList.length) {
+    card.append(section('Nach Partiephase'));
+    for (const [k, x] of phList) card.append(row(PHASE_NAME[k], x.acc, `${x.n} Züge · ${x.errors} Fehler (${x.per10.toFixed(1)} je 10 Züge)`));
+    if (phList.length >= 2) {
+      const worst = phList.slice().sort((a, b) => (a[1].acc ?? 0) - (b[1].acc ?? 0))[0];
+      card.append(h('p', { class: 'small muted' }, `Am meisten Punkte lässt du ${worst[0] === 'opening' ? 'in der Eröffnung' : worst[0] === 'endgame' ? 'im Endspiel' : 'im Mittelspiel'} liegen.`,
+        worst[0] === 'endgame' ? h('a', { href: '#/endgames' }, ' Zum Endspiel-Training') : worst[0] === 'opening' ? h('a', { href: '#/openings' }, ' Zu den Eröffnungen') : null));
+    }
+  }
+  // Zeitnot
+  const tp = timePressureStats(games);
+  if (tp.low.n >= 5 && tp.rest.n >= 10) {
+    card.append(section('In Zeitnot'));
+    card.append(row('Mit genug Zeit', tp.rest.acc, `${tp.rest.n} Züge · ${tp.rest.per10.toFixed(1)} Fehler je 10 Züge`));
+    card.append(row('In Zeitnot', tp.low.acc, `${tp.low.n} Züge · ${tp.low.per10.toFixed(1)} Fehler je 10 Züge`));
+    const worse = tp.low.per10 - tp.rest.per10;
+    card.append(h('p', { class: 'small' }, worse > 0.5 ? `In Zeitnot machst du deutlich mehr Fehler. Teile dir die Zeit früher ein – in der Eröffnung reichen oft wenige Sekunden pro Zug.` : 'Auch mit wenig Zeit auf der Uhr spielst du sicher – stark!',
+      tp.lostOnTime ? ` ${tp.lostOnTime} Partie${tp.lostOnTime === 1 ? '' : 'n'} hast du auf Zeit verloren.` : ''));
+  }
+  return card;
+}
+
+/** Erfolg je eigener Eröffnung (alle Partien mit Ergebnis, auch ohne Analyse) */
+function openingsCard(allGames) {
+  const list = openingStats(allGames);
+  const card = h('section', { class: 'card opening-stats' }, h('h3', {}, icon('book', 18), 'Deine Eröffnungen'));
+  if (!list.length) { card.append(h('p', { class: 'muted small' }, 'Ab zwei Partien mit derselben Eröffnung siehst du hier, wie gut sie dir liegt.')); return card; }
+  const scoreColor = (v) => (v >= 60 ? 'var(--cta)' : v <= 40 ? 'var(--danger)' : 'inherit');
+  const tableRow = (x) => h('tr', {}, h('td', {}, h('span', { class: 'op-name' }, h('span', { class: `turn-dot ${x.color}`, title: x.color === 'w' ? 'mit Weiß' : 'mit Schwarz' }), x.name)), h('td', {}, x.n), h('td', { style: { color: scoreColor(x.score) } }, `${Math.round(x.score)} %`), h('td', {}, x.acc != null ? `${Math.round(x.acc)} %` : '–'));
+  card.append(h('table', { class: 'table' }, h('tr', {}, h('th', {}, 'Eröffnung'), h('th', {}, 'Partien'), h('th', {}, 'Punkte'), h('th', {}, 'Genauigkeit')), list.slice(0, 8).map(tableRow)));
+  const enough = list.filter((x) => x.n >= 3);
+  if (enough.length >= 2) {
+    const best = enough.slice().sort((a, b) => b.score - a.score)[0]; const worst = enough.slice().sort((a, b) => a.score - b.score)[0];
+    if (best !== worst && best.score - worst.score >= 20) card.append(h('p', { class: 'small' }, `Am besten läuft ${best.name} (${Math.round(best.score)} %), am schwersten tust du dich mit ${worst.name} (${Math.round(worst.score)} %).`));
+  }
+  return card;
+}
+
+/** Gespielte Stärke je Partie (aus der Genauigkeit geschätzt) */
+function performanceCard(analysed) {
+  const { points, recentAvg } = performanceSeries(analysed);
+  const pr = store.playerRating();
+  const card = h('section', { class: 'card perf-card' }, h('h3', {}, icon('chart', 18), 'Gespielte Stärke'));
+  if (!points.length) { card.append(h('p', { class: 'muted small' }, 'Analysiere Partien – dann siehst du, auf welchem Niveau du jeweils gespielt hast.')); return card; }
+  card.append(h('p', {}, h('b', { class: 'big-num' }, `≈ ${recentAvg}`), h('span', { class: 'muted small' }, ` im Schnitt deiner letzten ${Math.min(5, points.length)} analysierten Partien${pr.games ? ` · deine Wertung: ${pr.r}` : ''}`)),
+    lineChart(points.slice(-40).map((x) => ({ v: x.r, label: fmtDate(x.t) })), { label: 'Gespielte Stärke je Partie' }),
+    h('p', { class: 'muted small' }, 'Geschätzt aus der Genauigkeit deiner Züge – eine einzelne Partie kann stark schwanken, der Schnitt sagt mehr.'));
   return card;
 }
 
@@ -245,7 +297,9 @@ export function renderStats(root) {
       h('section', { class: 'card' }, h('h3', {}, 'Puzzle-Wertung'), lineChart(ratingPts, { label: 'Verlauf der Puzzle-Wertung' })),
       puzzleThemeCard(ps),
       weaknessCard(analysed),
+      performanceCard(analysed),
       insightsCard(analysed),
+      openingsCard(games),
       achievementsCard(),
       h('section', { class: 'card' }, h('h3', {}, 'Deine Zugqualität'), bars),
       h('section', { class: 'card' }, h('h3', {}, 'Bilanz pro Gegner'),

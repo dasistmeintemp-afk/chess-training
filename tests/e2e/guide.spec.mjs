@@ -106,3 +106,36 @@ test('Partieanalyse: beim Fehler frei ziehen, Engine antwortet, zurück zur Part
   await expect(page.locator('.var-tree')).toContainText('g6');
   await expect(page.locator('.board-wrap')).toHaveAttribute('data-fen', /^r1bqkbnr\/pppp1p1p\/2n3p1\/4p2Q\/2B1P3/);
 });
+
+test('Fehler nochmal versuchen: alle eigenen Fehler der Reihe nach selbst korrigieren', async ({ page }) => {
+  await page.goto('/#/games');
+  await expect(page.locator('main')).toContainText('Noch keine Partien');
+  await page.evaluate(async () => {
+    const s = JSON.parse(localStorage.getItem('sct.settings') || '{}');
+    localStorage.setItem('sct.settings', JSON.stringify({ ...s, analysisDepth: 10 }));
+    const { store } = await import('/js/storage.js');
+    store.saveGame({
+      id: 'retry-1', startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'], sans: ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'],
+      userColor: 'b', botId: 'b3', rated: false, help: false, startedAt: Date.now() - 60000, endedAt: Date.now(), result: '1-0', reason: 'Schachmatt',
+    });
+  });
+  await page.goto('/#/review/retry-1');
+  const btn = page.getByRole('button', { name: /Fehler nochmal versuchen \(\d+\)/ });
+  await btn.click({ timeout: 60000 });
+  const panel = page.locator('.guide-panel');
+  await expect(panel).toContainText(/Fehler nochmal versuchen · 1 von \d/);
+  await settle(page);
+  // durch alle Fehler: beim Patzer 3…Sf6 selbst De7 finden, die übrigen auflösen
+  for (let i = 0; i < 6; i++) {
+    if (await panel.getByText('Alle Fehler durchgegangen').count()) break;
+    const fen = await page.locator('.board-wrap').getAttribute('data-fen');
+    if (fen.startsWith('r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3')) { await playMove(page, 'd8e7'); await expect(panel).toContainText('Richtig!', { timeout: 20000 }); }
+    else await panel.getByRole('button', { name: 'Lösung zeigen' }).click();
+    await panel.locator('button', { hasText: /Nächster Moment|Abschluss/ }).click();
+  }
+  await expect(panel).toContainText('Alle Fehler durchgegangen');
+  await expect(panel).toContainText(/1 von \d Fehlern selbst korrigiert/);
+  await panel.getByRole('button', { name: 'Nochmal' }).click();
+  await expect(panel).toContainText(/Fehler nochmal versuchen · 1 von/);
+});

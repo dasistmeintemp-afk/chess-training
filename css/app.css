@@ -385,6 +385,19 @@ cg-board piece.anim { z-index: 8; }
 .board-col[hidden] { display: none; }
 .tb-status { margin-top: 8px; color: var(--muted); }
 .tb-status[hidden] { display: none; }
+.perf-banner { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; background: var(--surface2); }
+.perf-banner b { font-size: 1.25em; }
+.perf-banner.up b { color: var(--cta); }
+.game-acc { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.rush-variants { display: grid; gap: 8px; margin-top: 8px; }
+.rush-variant { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); color: inherit; cursor: pointer; font: inherit; }
+.rush-variant .muted { grid-column: 1; }
+.rush-variant > span:last-child { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.rush-variant.last { border-color: var(--accent); }
+.rush-variant:hover { border-color: var(--accent); }
+.op-name { display: inline-flex; align-items: center; gap: 6px; }
+.op-name .turn-dot { flex: none; }
+.retry-all-btn { width: 100%; margin-top: 8px; }
 .tb-slip { border-left: 3px solid var(--danger); padding: 4px 0 4px 10px; }
 .lives { display: flex; gap: 4px; }
 .lives span { width: 12px; height: 12px; border-radius: 50%; background: var(--cta); transition: background .3s; }
