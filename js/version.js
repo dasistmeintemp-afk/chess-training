@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.33.0';
+export const APP_VERSION = '2.34.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.34.0',
+    date: '2026-12-19',
+    items: [
+      'Partieanalyse: „Gespielt wie ≈ 1350“ – deine gespielte Stärke im Vergleich zu deiner Wertung, auch in der Partienliste und als Verlauf in der Statistik',
+      '„Fehler nochmal versuchen“: alle eigenen Fehler einer Partie der Reihe nach selbst korrigieren',
+      'Puzzle-Rush in drei Varianten: 3 Minuten, 5 Minuten oder Survival ohne Uhr – jeweils mit eigenem Rekord',
+      'Statistik: Erfolg je eigener Eröffnung, Genauigkeit je Partiephase und Fehler in Zeitnot',
+    ],
+  },
   {
     version: '2.33.0',
     date: '2026-12-19',
