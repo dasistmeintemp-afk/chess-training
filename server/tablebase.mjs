@@ -2,7 +2,8 @@
 // Danach rechnet die Server-Engine Endspiele mit höchstens 5 Steinen exakt (Gewinn, Remis oder Verlust).
 //
 // Umgebungsvariablen:
-//   SYZYGY_URL=…   Quelle (Verzeichnis mit *.rtbw/*.rtbz), Standard: tablebase.lichess.ovh (3-4-5 Steine)
+//   SYZYGY_URL=…   Quelle(n), durch Komma getrennt (Verzeichnisse mit *.rtbw/*.rtbz),
+//                  Standard: tablebase.lichess.ovh, 3-4-5 Steine (WDL ~400 MB und DTZ ~590 MB in zwei Ordnern)
 //   SYZYGY_PATH=…  vorhandenes Verzeichnis mit Syzygy-Dateien statt Download (z. B. ein eigenes Share)
 //
 // API:
@@ -14,7 +15,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-export const SYZYGY_URL = 'https://tablebase.lichess.ovh/tables/standard/3-4-5/';
+export const SYZYGY_URL = 'https://tablebase.lichess.ovh/tables/standard/3-4-5-wdl/,https://tablebase.lichess.ovh/tables/standard/3-4-5-dtz/';
 const FILE_RE = /^[KQRBNP]{1,4}v[KQRBNP]{1,4}\.rtb[wz]$/;
 
 /** Dateinamen aus einer Verzeichnisseite (nginx/Apache-Liste) */
@@ -34,7 +35,7 @@ export function createTablebase({ dataDir, send, isAdmin, url = SYZYGY_URL, ownP
   const dir = ownPath || join(dataDir, 'syzygy');
   const marker = join(dir, '.complete');
   const job = { downloading: false, done: 0, total: 0, error: '' };
-  const base = url.endsWith('/') ? url : `${url}/`;
+  const bases = url.split(',').map((u) => u.trim()).filter(Boolean).map((u) => (u.endsWith('/') ? u : `${u}/`));
 
   const files = () => { try { return readdirSync(dir).filter((f) => FILE_RE.test(f)); } catch { return []; } };
   const complete = () => (ownPath ? files().length > 0 : existsSync(marker));
@@ -54,14 +55,19 @@ export function createTablebase({ dataDir, send, isAdmin, url = SYZYGY_URL, ownP
     Object.assign(job, { downloading: true, done: 0, total: 0, error: '' });
     try {
       mkdirSync(dir, { recursive: true });
-      const r = await fetchImpl(base, { signal: AbortSignal.timeout(30000) });
-      if (!r.ok) throw new Error(`Liste nicht abrufbar (${r.status})`);
-      const names = parseListing(await r.text());
+      /** @type {Map<string, string>} Datei -> Quelle */
+      const from = new Map();
+      for (const base of bases) {
+        const r = await fetchImpl(base, { signal: AbortSignal.timeout(30000) });
+        if (!r.ok) throw new Error(`Liste nicht abrufbar (${r.status}): ${base}`);
+        for (const n of parseListing(await r.text())) if (!from.has(n)) from.set(n, base);
+      }
+      const names = [...from.keys()];
       if (names.length < 2) throw new Error('Keine Syzygy-Dateien gefunden');
       job.total = names.length;
       const todo = names.filter((n) => existsSync(join(dir, n)) ? (job.done++, false) : true);
       const one = async (name) => {
-        const res = await fetchImpl(base + encodeURIComponent(name));
+        const res = await fetchImpl(from.get(name) + encodeURIComponent(name));
         if (!res.ok || !res.body) throw new Error(`${name}: ${res.status}`);
         const tmp = join(dir, `${name}.part`);
         await pipeline(Readable.fromWeb(/** @type {any} */ (res.body)), createWriteStream(tmp));
@@ -74,7 +80,7 @@ export function createTablebase({ dataDir, send, isAdmin, url = SYZYGY_URL, ownP
         while (i < todo.length) { const n = todo[i++]; try { await one(n); } catch (e) { errors.push(e); } }
       }));
       if (errors.length) throw new Error(`${errors.length} Datei(en) fehlgeschlagen, z. B. ${errors[0].message} – bitte erneut starten`);
-      writeFileSync(marker, JSON.stringify({ files: names.length, at: Date.now(), source: base }));
+      writeFileSync(marker, JSON.stringify({ files: names.length, at: Date.now(), source: bases.join(',') }));
       log(`Endspiel-Datenbank: ${names.length} Dateien bereit`);
     } catch (e) {
       job.error = e.message || String(e);

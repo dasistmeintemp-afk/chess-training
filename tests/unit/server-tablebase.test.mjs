@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { createTablebase, parseListing } from '../../server/tablebase.mjs';
 
 const FILES = { 'KQvK.rtbw': 'a'.repeat(1000), 'KQvK.rtbz': 'b'.repeat(500), 'KRPvKR.rtbw': 'c'.repeat(3000), 'KRPvKR.rtbz': 'd'.repeat(10) };
-const LISTING = `<html><body><h1>Index of /tables/standard/3-4-5/</h1><pre><a href="../">../</a>
-${Object.keys(FILES).map((f) => `<a href="${f}">${f}</a>   01-Jan-2020 00:00   ${FILES[f].length}`).join('\n')}
+const listing = (ext) => `<html><body><h1>Index of /tables/standard/3-4-5-${ext}/</h1><pre><a href="../">../</a>
+${Object.keys(FILES).filter((f) => f.endsWith(ext === 'wdl' ? 'w' : 'z')).map((f) => `<a href="${f}">${f}</a>   01-Jan-2020 00:00   ${FILES[f].length}`).join('\n')}
 <a href="README.txt">README.txt</a></pre></body></html>`;
+const LISTING = listing('wdl') + listing('dtz');
 
 test('Verzeichnisliste: nur Syzygy-Dateien', () => {
   assert.deepEqual(parseListing(LISTING), Object.keys(FILES).sort());
@@ -22,14 +23,16 @@ test('Download: alle Dateien, fortsetzen, erst vollständig für die Engine, Adm
   let gets = 0; let failOnce = 'KRPvKR.rtbw';
   const srv = createServer((req, res) => {
     const name = decodeURIComponent(req.url.split('/').pop());
-    if (req.url.endsWith('/')) { res.end(LISTING); return; }
+    if (req.url.endsWith('/')) { res.end(listing(req.url.includes('wdl') ? 'wdl' : 'dtz')); return; }
+    if (req.url.includes('wdl') !== name.endsWith('w')) { res.statusCode = 404; res.end(); return; } // richtiger Ordner
     gets++;
     if (name === failOnce) { failOnce = ''; res.statusCode = 500; res.end(); return; }
     if (!FILES[name]) { res.statusCode = 404; res.end(); return; }
     res.end(FILES[name]);
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const url = `http://127.0.0.1:${srv.address().port}/tables/`;
+  const host = `http://127.0.0.1:${srv.address().port}/tables`;
+  const url = `${host}/3-4-5-wdl/, ${host}/3-4-5-dtz`;
   const dataDir = mkdtempSync(join(tmpdir(), 'schach-tb-'));
   const sent = [];
   const send = (res, status, body) => { sent.push({ status, body }); };
