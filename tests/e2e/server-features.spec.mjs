@@ -64,6 +64,9 @@ test('Administrator: Server-Übersicht und Backup anlegen', async ({ page }) => 
   await page.goto('/#/verwaltung'); await settle(page);
   await expect(page.locator('.stat-grid')).toContainText('Server-Engine', { timeout: 10000 });
   await expect(page.locator('.stat-grid')).toContainText('2 Kerne');
+  // Endspiel-Datenbank: noch nicht geladen, Knopf zum Laden (nicht gedrückt – wären 1 GB)
+  await expect(page.locator('.tablebase-card')).toContainText('höchstens 5 Steinen');
+  await expect(page.locator('.tablebase-card').getByRole('button', { name: 'Laden' })).toBeVisible();
   const before = await page.locator('.admin-user', { hasText: /kB|MB/ }).count();
   await page.getByRole('button', { name: 'Backup jetzt erstellen' }).click();
   await expect(page.locator('.toast').last()).toContainText('erstellt');

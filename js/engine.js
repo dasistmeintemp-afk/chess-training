@@ -343,9 +343,29 @@ export function winPctFor(score, color) {
 }
 
 /** Score als Text in Weiß-Sicht, z.B. "+1.25" oder "#3" / "#-2". */
+/** Ab dieser Wertung meldet Stockfish einen Gewinn laut Endspiel-Datenbank (20000 minus Halbzüge) */
+export const TB_CP = 19000;
+
+/**
+ * Ergebnis laut Endspiel-Datenbank (nur Server-Engine mit Syzygy, höchstens 5 Steine), sonst null.
+ * @param {string} fen
+ * @param {{ tb?: boolean, lines?: { score: { cp?: number, mate?: number } }[] }|null|undefined} r
+ */
+export function tablebaseVerdict(fen, r) {
+  if (!r?.tb || !r.lines?.[0]) return null;
+  if ((fen.split(' ')[0].match(/[a-z]/gi) || []).length > 5) return null;
+  const s = r.lines[0].score;
+  const win = (w) => (w ? 'Weiß gewinnt' : 'Schwarz gewinnt');
+  if (s.mate !== undefined) return s.mate === 0 ? null : win(s.mate > 0);
+  if (Math.abs(s.cp || 0) >= TB_CP) return win((s.cp || 0) > 0);
+  if (Math.abs(s.cp || 0) <= 2) return 'Remis';
+  return null;
+}
+
 export function formatScore(score) {
   if (!score) return '–';
   if (score.mate !== undefined) return score.mate === 0 ? '#' : (score.mate > 0 ? '#' : '#-') + Math.abs(score.mate);
+  if (Math.abs(score.cp) >= TB_CP) return score.cp > 0 ? '+TB' : '−TB'; // Gewinn laut Endspiel-Datenbank
   const v = score.cp / 100;
   return (v > 0 ? '+' : '') + v.toFixed(2);
 }

@@ -5,7 +5,7 @@ import { h, icon, toast, modal, sanDe, playMoveSound, keyed, moveText } from '..
 import { header, EvalBar, wdlBar } from '../components.js';
 import { loadExplorer, explorerMoves } from '../explorer.js';
 import { castlingPossible, buildFen, positionProblems, START_PLACEMENT, EMPTY } from '../editor.js';
-import { getEngine, formatScore } from '../engine.js';
+import { getEngine, formatScore, tablebaseVerdict } from '../engine.js';
 import { pvToSan, uciToSan, describeMove, sentence, uciToMove } from '../explain.js';
 import { detectOpening } from '../openings.js';
 import { sendTaskDialog } from './tasks.js';
@@ -333,6 +333,8 @@ export function renderAnalysisBoard(root, fenParam) {
     const r = await engine.analyse({ fen: f, depth: 22, multipv: 3, onInfo: draw });
     if (!r || destroyed || cur.fen !== f) return;
     draw(r.lines, r.lines[0]?.depth || 22);
+    const tbv = tablebaseVerdict(f, r);
+    if (tbv) list.prepend(h('p', { class: 'tb-verdict small' }, icon('crown', 14), h('b', {}, ` Endspiel-Datenbank: ${tbv}`), ' – das steht bei bestem Spiel sicher fest.'));
     const best = r.lines[0];
     if (best) {
       const reasons = describeMove(f, best.pv[0]);

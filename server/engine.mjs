@@ -7,10 +7,11 @@
 //   ENGINE_MAX_MS=3000   höchste Rechenzeit pro Anfrage
 //   STOCKFISH_PATH=…     eigenes Programm (Standard: passende Variante aus /usr/local/bin, siehe Dockerfile)
 //   STOCKFISH_ARGS=…     Argumente dafür (durch Leerzeichen getrennt)
+//   Endspiel-Datenbank: siehe tablebase.mjs (SyzygyPath wird gesetzt, sobald sie vollständig ist)
 //
 // API (Authorization: Bearer <token>):
-//   GET  /api/engine                                  -> { available, name, threads, processes, maxDepth, maxMs }
-//   POST /api/engine/eval { fen, depth, multipv, movetime } -> { bestmove, lines: [{ multipv, depth, scoreStm, pv }] }
+//   GET  /api/engine                                  -> { available, name, threads, processes, maxDepth, maxMs, tablebase }
+//   POST /api/engine/eval { fen, depth, multipv, movetime } -> { bestmove, tbhits, lines: [{ multipv, depth, scoreStm, pv }] }
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
@@ -49,7 +50,9 @@ function findBinary() {
 
 /** Ein Stockfish-Prozess: nimmt nacheinander Aufgaben an. */
 class Proc {
-  constructor(bin, threads, hash, onDead) {
+  /** @param {any} bin @param {number} threads @param {number} hash @param {Function} onDead @param {() => string|null} [syzygyPath] */
+  constructor(bin, threads, hash, onDead, syzygyPath = () => null) {
+    this.syzygyPath = syzygyPath; this.sp = '';
     this.bin = bin; this.threads = threads; this.hash = hash; this.onDead = onDead;
     this.busy = false; this.listeners = new Set(); this.buf = '';
     this.child = spawn(bin.cmd, bin.args, { stdio: ['pipe', 'pipe', 'ignore'] });
@@ -90,10 +93,17 @@ class Proc {
   async run({ fen, moves = [], depth, multipv, movetime }, job) {
     await this.ready;
     this.send(`setoption name MultiPV value ${multipv}`);
+    // Endspiel-Datenbank: Pfad setzen, sobald sie da ist (oder wieder weg)
+    const sp = this.syzygyPath() || '';
+    if (sp !== this.sp) { this.send(`setoption name SyzygyPath value ${sp || '<empty>'}`); this.sp = sp; }
     const r = this.wait((l) => l === 'readyok', 10000); this.send('isready'); await r;
     const lines = [];
+    let tbhits = 0;
     const onInfo = (l) => {
-      if (!l.startsWith('info ') || !l.includes(' pv ') || l.includes('bound')) return;
+      if (!l.startsWith('info ')) return;
+      const tb = / tbhits (\d+)/.exec(l);
+      if (tb) tbhits = Math.max(tbhits, +tb[1]);
+      if (!l.includes(' pv ') || l.includes('bound')) return;
       const t = l.split(' ');
       /** @type {{ multipv: number, depth: number, scoreStm: { cp?: number, mate?: number }|null, pv: string[] }} */
       const x = { multipv: 1, depth: 0, scoreStm: null, pv: [] };
@@ -112,7 +122,7 @@ class Proc {
       this.send(`position fen ${fen}${moves.length ? ` moves ${moves.join(' ')}` : ''}`);
       this.send(`go depth ${depth} movetime ${movetime}`);
       const bm = await done;
-      return { bestmove: bm.split(' ')[1] || null, lines: lines.filter(Boolean) };
+      return { bestmove: bm.split(' ')[1] || null, tbhits, lines: lines.filter(Boolean) };
     } finally {
       this.listeners.delete(onInfo);
       job.stop = null;
@@ -120,7 +130,8 @@ class Proc {
   }
 }
 
-export function createEngineService({ send, readBody }) {
+/** @param {{ send: Function, readBody: Function, syzygyPath?: () => string|null }} deps */
+export function createEngineService({ send, readBody, syzygyPath = () => null }) {
   const cores = os.availableParallelism?.() || os.cpus().length || 1;
   const THREADS = int(process.env.ENGINE_THREADS, 0, 256, Math.max(1, Math.floor(cores / 2)));
   const HASH = int(process.env.ENGINE_HASH_MB, 16, 16384, 256);
@@ -146,7 +157,7 @@ export function createEngineService({ send, readBody }) {
       const i = procs.indexOf(dead); if (i >= 0) procs.splice(i, 1);
       if (dead.job) { dead.job.fail(new Error('Engine abgestürzt')); dead.job = null; }
       if (++restarts <= 20) setTimeout(() => { spawnProc(); pump(); }, 500); else console.error('Server-Engine: zu viele Abstürze, abgeschaltet');
-    });
+    }, syzygyPath);
     p.ready.catch((e) => { console.error('Server-Engine startet nicht:', e.message); p.die(); });
     procs.push(p);
   };
@@ -191,7 +202,7 @@ export function createEngineService({ send, readBody }) {
   /** true, wenn die Anfrage behandelt wurde */
   async function handle(req, res, path, user) {
     if (path === '/api/engine' && req.method === 'GET') {
-      return send(res, 200, { available: available(), name: 'Stockfish 19', threads: available() ? THREADS : 0, processes: procs.length, maxDepth: MAX_DEPTH, maxMs: MAX_MS }), true;
+      return send(res, 200, { available: available(), name: 'Stockfish 19', threads: available() ? THREADS : 0, processes: procs.length, maxDepth: MAX_DEPTH, maxMs: MAX_MS, tablebase: !!syzygyPath() }), true;
     }
     if (path === '/api/engine/eval' && req.method === 'POST') {
       if (!available()) return send(res, 503, { error: 'Keine Server-Engine verfügbar' }), true;

@@ -10,7 +10,7 @@ import qrcode from '../vendor/qrcode.js';
 import {
   onlineApi, syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, inviteLink, syncNow, adminOperator,
   getGroups, createGroup, joinGroup, groupDetail, updateGroup, deleteGroup, setGroupAdmin, removeGroupMember, adminResetPassword, adminBlock,
-  adminStats, adminBackupCreate, adminBackupRestore, adminBackupDownload, puzzleApi,
+  adminStats, adminBackupCreate, adminBackupRestore, adminBackupDownload, puzzleApi, tablebaseApi,
 } from '../sync.js';
 
 const fmtDur = (ms) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = s % 60; return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
@@ -181,6 +181,7 @@ export function renderAdmin(root) {
             tile('System', `${s.system.cpus} Kerne · Last ${s.system.load[0]}`, `Speicher frei ${mb(s.system.memFree)} von ${mb(s.system.memTotal)} · App ${mb(s.system.rss)} · läuft seit ${dur(s.uptime)} · Version ${s.version}`)),
           h('div', { class: 'row-btns' }, h('button', { class: 'btn small', onclick: draw }, icon('refresh', 16), 'Aktualisieren'))),
         puzzleCard(s.puzzles),
+        s.tablebase ? tablebaseCard(s.tablebase) : null,
         h('div', { class: 'section-title' }, 'Backups'),
         h('section', { class: 'card' },
           h('p', { class: 'muted small', style: 'margin-top:0' }, s.backups.keep ? `Jeden Tag automatisch, die letzten ${s.backups.keep} bleiben (Ordner „backups“ im Datenordner). Enthält Konten, Fortschritt, Online-Partien und Turniere. Zusätzlich eine Kopie herunterladen und woanders aufbewahren schadet nie.` : 'Automatische Backups sind ausgeschaltet (BACKUP_KEEP=0).'),
@@ -216,6 +217,29 @@ export function renderAdmin(root) {
           if (!p.enabled && !(await confirmBox('Puzzle-Vorrat laden?', 'Der Server lädt die Lichess-Puzzle-Datenbank (etwa 300 MB) und legt rund 3,6 Millionen Aufgaben in DATA_DIR/puzzles.sqlite ab (etwa 0,9 GB). Das dauert etwa 20–30 Minuten; der Server bleibt dabei nutzbar. Die Datenbank gehört nicht zu den Backups – sie lässt sich jederzeit neu laden.', 'Laden', 'primary'))) return;
           try { await puzzleApi.startImport(); toast('Puzzle-Vorrat wird geladen …'); draw(); } catch (err) { toast(err.message); }
         } }, icon('download', 16), p.enabled ? 'Neue Puzzles ergänzen' : 'Vorrat laden')));
+    }
+    /** Endspiel-Datenbank (Syzygy bis 5 Steine, etwa 1 GB): Download auf Knopfdruck */
+    let tbPoll = null;
+    function tablebaseCard(t) {
+      clearTimeout(tbPoll);
+      if (t.downloading) tbPoll = setTimeout(draw, 3000);
+      const text = t.own ? `Eigenes Verzeichnis (SYZYGY_PATH) mit ${t.files} Dateien – die Server-Engine nutzt es.`
+        : t.complete ? `Bereit: ${t.files} Dateien (${mb(t.bytes)}). Endspiele mit höchstens 5 Steinen rechnet die Server-Engine exakt – Gewinn, Remis oder Verlust stehen fest.`
+          : 'Mit der Endspiel-Datenbank kennt die Server-Engine jedes Endspiel mit höchstens 5 Steinen (z. B. Turm + Bauer gegen Turm) exakt. Download etwa 1 GB (Syzygy-Tabellen von Lichess), Platzbedarf ebenso; der Server bleibt dabei nutzbar.';
+      return h('section', { class: 'card tablebase-card' },
+        h('h3', {}, icon('crown', 18), 'Endspiel-Datenbank'),
+        h('p', { class: 'muted small' }, text),
+        t.downloading ? h('p', { class: 'small' }, h('span', { class: 'spinner' }), ` Lädt … ${t.done} von ${t.total || '?'} Dateien (${mb(t.bytes)})`)
+          : t.error ? h('p', { class: 'small', style: { color: 'var(--danger)' } }, `Letzter Versuch fehlgeschlagen: ${t.error}`) : null,
+        t.own || t.downloading ? null : h('div', { class: 'row-btns' },
+          t.complete ? null : h('button', { class: 'btn small primary', onclick: async () => {
+            if (!t.files && !(await confirmBox('Endspiel-Datenbank laden?', 'Der Server lädt die Syzygy-Tabellen für Endspiele mit bis zu 5 Steinen (etwa 1 GB) nach DATA_DIR/syzygy. Je nach Leitung dauert das einige Minuten bis eine Stunde; ein Abbruch lässt sich später fortsetzen.', 'Laden', 'primary'))) return;
+            try { await tablebaseApi.download(); toast('Endspiel-Datenbank wird geladen …'); draw(); } catch (err) { toast(err.message); }
+          } }, icon('download', 16), t.files ? 'Download fortsetzen' : 'Laden'),
+          t.files ? h('button', { class: 'btn small ghost', onclick: async () => {
+            if (!(await confirmBox('Endspiel-Datenbank löschen?', 'Die Dateien werden entfernt (gibt etwa 1 GB frei). Sie lassen sich jederzeit neu laden.', 'Löschen'))) return;
+            try { await tablebaseApi.remove(); toast('Gelöscht'); draw(); } catch (err) { toast(err.message); }
+          } }, icon('trash', 16), 'Löschen') : null));
     }
     draw();
     return h('div', {}, h('div', { class: 'section-title' }, 'Server'), box);

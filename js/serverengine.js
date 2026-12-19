@@ -77,5 +77,5 @@ export async function serverAnalyse({ fen, depth = 16, multipv = 1, movetime }, 
   try { j = await res.json(); } catch { return undefined; }
   if (!j?.lines?.length) return undefined;
   const toWhite = (s) => (turn === 'w' ? { ...s } : s.mate !== undefined ? { mate: -s.mate } : { cp: -s.cp });
-  return { bestmove: j.bestmove, turn, server: true, lines: j.lines.map((l) => ({ multipv: l.multipv, depth: l.depth, scoreStm: l.scoreStm, score: toWhite(l.scoreStm), pv: l.pv })) };
+  return { bestmove: j.bestmove, turn, server: true, tb: (j.tbhits || 0) > 0, lines: j.lines.map((l) => ({ multipv: l.multipv, depth: l.depth, scoreStm: l.scoreStm, score: toWhite(l.scoreStm), pv: l.pv })) };
 }

@@ -57,6 +57,7 @@ import { adminRoutes } from './routes/admin.mjs';
 import { groupRoutes } from './routes/groups.mjs';
 import { createOnline } from './online.mjs';
 import { createEngineService } from './engine.mjs';
+import { createTablebase } from './tablebase.mjs';
 import { createAnalysisService } from './analysis.mjs';
 import { createTournaments } from './tournaments.mjs';
 import { createTasks } from './tasks.mjs';
@@ -122,7 +123,9 @@ const getAccounts = () => accounts.data;
 const { groupsOf, groupById, shareGroup, isGroupAdmin } = accounts;
 
 // ---------- Fachmodule ----------
-const engineService = createEngineService({ send, readBody });
+// Endspiel-Datenbank (Syzygy bis 5 Steine): Download auf Knopfdruck nach DATA_DIR/syzygy, oder SYZYGY_PATH
+const tablebase = createTablebase({ dataDir: DATA_DIR, send, isAdmin: accounts.isAdmin, url: env.SYZYGY_URL || undefined, ownPath: env.SYZYGY_PATH || '' });
+const engineService = createEngineService({ send, readBody, syzygyPath: tablebase.path });
 let analysis = null; let tournaments = null;
 const push = createPush({ storage, send, readBody });
 const notify = (uid, msg) => { push.notify(uid, msg).catch(() => {}); };
@@ -165,6 +168,7 @@ function stats() {
     groups: accounts.data.groups.length, games: online.stats(), tournaments: tournaments.stats(),
     engine: engineService.stats(), analysis: analysis.stats(), data: dataUsage,
     backups: { keep: backups.keep, list: backups.list().slice(0, 20) },
+    tablebase: tablebase.status(),
     puzzles: puzzles ? { ...puzzles.status(), bytes: dirSize(join(DATA_DIR, 'puzzles.sqlite')) } : null,
   };
 }
@@ -176,6 +180,7 @@ const router = createRouter({ authenticate: accounts.authenticate });
 router
   .mount('/api/online/', online.handle)
   .mount('/api/engine', engineService.handle)
+  .mount('/api/admin/tablebase', tablebase.handle)
   .mount('/api/analysis', analysis.handle)
   .mount('/api/tournaments', tournaments.handle)
   .mount('/api/tasks', tasks.handle)

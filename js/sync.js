@@ -413,6 +413,11 @@ export const puzzleApi = {
   startImport: () => apiJson('/admin/puzzles/import', { method: 'POST', body: {} }),
   setAuto: (enabled) => apiJson('/admin/puzzles/auto', { method: 'POST', body: { enabled } }),
 };
+// Endspiel-Datenbank (nur Administrator)
+export const tablebaseApi = {
+  download: () => apiJson('/admin/tablebase/download', { method: 'POST', body: {} }),
+  remove: () => apiJson('/admin/tablebase', { method: 'DELETE' }),
+};
 // Tagespuzzle und Puzzle-Duell (Rangliste der Gruppe)
 export const competitionApi = {
   daily: (day) => apiJson(`/daily?day=${day}`, { timeout: 8000 }),
