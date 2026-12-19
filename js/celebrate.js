@@ -62,19 +62,86 @@ function comboBadge(n) {
   setTimeout(() => b.remove(), 2000);
 }
 
-/** Neue Erfolge feierlich zeigen: Karte gleitet von oben herein (blockiert nichts), dazu Konfetti. */
+/** Neue Erfolge feierlich zeigen: Karte gleitet von oben herein (blockiert nichts), dazu Konfetti.
+ *  Wegwischen nach oben (am Computer auch nach rechts), Schließen-Knopf, Klick daneben oder Esc schließen sie;
+ *  Antippen öffnet die Statistik. */
 export function revealAchievements(list) {
   if (!list.length) return;
   document.querySelector('.ach-pop')?.remove();
-  const card = h('a', { class: 'ach-pop', href: '#/stats' },
+  const close = h('button', { class: 'ach-close', type: 'button', 'aria-label': 'Schließen', title: 'Schließen' }, icon('x', 16));
+  const card = h('a', { class: 'ach-pop', href: '#/stats', role: 'status', draggable: 'false' },
     h('div', { class: 'ach-badge' }, icon('trophy', 26)),
     h('div', { class: 'grow' }, h('div', { class: 'eyebrow' }, list.length === 1 ? 'Neuer Erfolg' : `${list.length} neue Erfolge`),
       h('b', {}, list.map((a) => a.title).slice(0, 3).join(' · ')),
-      list.length === 1 && list[0].desc ? h('div', { class: 'muted small' }, list[0].desc) : null));
+      list.length === 1 && list[0].desc ? h('div', { class: 'muted small' }, list[0].desc) : null),
+    close);
   document.body.append(card);
   setTimeout(() => confetti({ count: 110 }), 250);
-  setTimeout(() => card.classList.add('out'), 5200);
-  setTimeout(() => card.remove(), 5800);
+
+  let timers = [];
+  let gone = false;
+  const autoHide = (ms = 5200) => { timers.forEach(clearTimeout); timers = [setTimeout(() => card.classList.add('out'), ms), setTimeout(() => dismiss(null), ms + 600)]; };
+  const cleanup = () => { removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onOutside, true); };
+  /** wegfliegen lassen (dir: 'up' | 'right' | null = einfach entfernen) */
+  function dismiss(dir) {
+    if (gone) return;
+    gone = true;
+    timers.forEach(clearTimeout);
+    cleanup();
+    if (!dir) { card.remove(); return; }
+    card.style.transition = 'translate .25s ease-in, opacity .25s ease-in';
+    card.style.translate = dir === 'up' ? '0 -160%' : '120% 0';
+    card.style.opacity = '0';
+    setTimeout(() => card.remove(), 260);
+  }
+  const wide = () => matchMedia('(min-width: 1024px)').matches;
+  const onKey = (e) => { if (e.key === 'Escape') dismiss(wide() ? 'right' : 'up'); };
+  const onOutside = (e) => { if (!card.contains(/** @type {Node} */ (e.target))) dismiss(wide() ? 'right' : 'up'); };
+  addEventListener('keydown', onKey);
+  setTimeout(() => { if (!gone) document.addEventListener('pointerdown', onOutside, true); }, 0);
+  close.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); dismiss(wide() ? 'right' : 'up'); });
+  card.addEventListener('click', () => { if (!dragged) dismiss(null); }); // Antippen: zur Statistik (Karte verschwindet)
+
+  // Wischen: die Karte folgt dem Finger; weit genug nach oben (oder am Computer nach rechts) = weg, sonst zurück
+  let start = null; let dragged = false;
+  card.addEventListener('pointerdown', (e) => {
+    if (/** @type {Element} */ (e.target).closest('.ach-close')) return;
+    start = { x: e.clientX, y: e.clientY, t: performance.now() }; dragged = false;
+    timers.forEach(clearTimeout);
+    card.classList.remove('out');
+    card.style.transition = 'none';
+    card.setPointerCapture(e.pointerId);
+  });
+  card.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    const dy = e.clientY - start.y; const dx = e.clientX - start.x;
+    if (Math.abs(dx) + Math.abs(dy) > 6) dragged = true;
+    const y = dy < 0 ? dy : dy / 4; // nach unten nur zögerlich
+    const x = wide() && dx > 0 ? dx : 0;
+    card.style.translate = `${x}px ${y}px`;
+    card.style.opacity = String(Math.max(0.3, 1 - Math.max(-y, x) / 200));
+  });
+  const snapBack = () => {
+    card.style.transition = 'translate .2s ease-out, opacity .2s ease-out';
+    card.style.translate = '0 0'; card.style.opacity = '';
+    autoHide(3000);
+  };
+  const end = (e) => {
+    if (!start) return;
+    if (e.type === 'pointercancel') { start = null; snapBack(); return; } // Geste vom Browser abgebrochen: nichts schließen
+    const dy = e.clientY - start.y; const dx = e.clientX - start.x;
+    const fast = (performance.now() - start.t) < 250;
+    start = null;
+    if (dy < -40 || (fast && dy < -15)) { dismiss('up'); return; }
+    if (wide() && (dx > 70 || (fast && dx > 25))) { dismiss('right'); return; }
+    snapBack();
+  };
+  card.addEventListener('pointerup', end);
+  card.addEventListener('pointercancel', end);
+  card.addEventListener('dragstart', (e) => e.preventDefault()); // Link nicht als Drag-and-drop ziehen
+  // nach dem Wischen kein Sprung zur Statistik
+  card.addEventListener('click', (e) => { if (dragged) { e.preventDefault(); e.stopImmediatePropagation(); dragged = false; } }, true);
+  autoHide();
 }
 
 /** Auf Erfolgs-Klänge reagieren (sound.good / sound.end in ui.js lösen das Ereignis aus). */

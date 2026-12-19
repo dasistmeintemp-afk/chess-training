@@ -1157,6 +1157,10 @@ kbd { font: 600 .72em/1 "Inter var", system-ui, sans-serif; padding: 4px 6px; bo
   background: linear-gradient(135deg, var(--whistle-soft), transparent 60%), var(--surface); border: 1px solid rgba(255, 210, 63, .4); box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .6); animation: achIn .7s var(--spring) both; }
 .ach-pop.out { animation: achOut .5s var(--ease) both; }
 .ach-pop .grow { flex: 1; min-width: 0; }
+.ach-pop { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; cursor: grab; }
+.ach-pop:active { cursor: grabbing; }
+.ach-close { align-self: flex-start; flex: none; width: 30px; height: 30px; margin: -4px -8px 0 0; display: grid; place-items: center; border: none; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.ach-close:hover { background: var(--surface2); color: var(--text); }
 .ach-pop .eyebrow { color: var(--whistle); }
 .ach-badge { width: 54px; height: 54px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--whistle); color: #2a1f00; box-shadow: 0 0 0 6px var(--whistle-soft); animation: badgeSpin 1s var(--spring) .15s both; }
 @keyframes achIn { from { opacity: 0; transform: translate(-50%, -40px) scale(.9); } }

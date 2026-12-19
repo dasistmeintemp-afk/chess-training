@@ -52,3 +52,43 @@ test('Start lädt nur die Startseite; andere Seiten erst beim Öffnen', async ({
   await expect(page.locator('.topbar')).toContainText('Statistik');
   await expect.poll(() => views.has('stats')).toBe(true);
 });
+
+test('Erfolgs-Karte: wegwischen, Schließen-Knopf, daneben klicken, Esc; Antippen öffnet die Statistik', async ({ page }) => {
+  await page.goto('/#/train');
+  await expect(page.locator('main').first()).toBeVisible();
+  const show = () => page.evaluate(async () => { const { revealAchievements } = await import('/js/celebrate.js'); revealAchievements([{ title: 'Testerfolg', desc: 'nur zum Testen' }]); });
+  const pop = page.locator('.ach-pop');
+  const swipe = async (dx, dy) => {
+    const b = await pop.boundingBox();
+    const x = b.x + b.width / 2; const y = b.y + b.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 }); await page.mouse.move(x + dx, y + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+  // zu kurz gewischt: Karte springt zurück und bleibt
+  await show(); await expect(pop).toBeVisible(); await page.waitForTimeout(800);
+  await swipe(0, -15);
+  await page.waitForTimeout(400);
+  await expect(pop).toBeVisible();
+  // nach oben weggewischt: weg, ohne zur Statistik zu springen
+  await swipe(0, -90);
+  await expect(pop).toHaveCount(0);
+  expect(page.url()).toContain('#/train');
+  // Schließen-Knopf
+  await show(); await page.locator('.ach-close').click();
+  await expect(pop).toHaveCount(0);
+  expect(page.url()).toContain('#/train');
+  // daneben klicken
+  await show(); await expect(pop).toBeVisible();
+  await page.mouse.click(5, 400);
+  await expect(pop).toHaveCount(0);
+  // Esc
+  await show(); await expect(pop).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+  // Antippen öffnet die Statistik
+  await show(); await page.waitForTimeout(800);
+  await pop.click();
+  await expect(page).toHaveURL(/#\/stats$/);
+  await expect(pop).toHaveCount(0);
+});
