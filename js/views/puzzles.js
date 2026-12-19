@@ -8,6 +8,7 @@ import { uciToMove, pvToSan, explainSolution, explainWrongMove } from '../explai
 import { evalPosition } from '../analysis.js';
 import { formatScore, getEngine } from '../engine.js';
 import { reviewFailed, reviewResult, dueReviews, REVIEW_DAYS } from '../puzzlereview.js';
+import { recordThemeResult, pickWeakTheme, backfillThemeStats } from '../puzzlestats.js';
 import { THEMES, loadPuzzles, loadPuzzleRange, puzzleIndex, pickRated, markSeen, recentSeen, serverPoolStatus, takeFromPool, refillPool, rememberShown, anyPuzzlesById } from '../puzzles.js';
 
 export { loadPuzzles, THEMES };
@@ -105,7 +106,8 @@ function updateRating(state, puzzleRating, win) {
 
 export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   let destroyed = false;
-  let theme = THEMES[initialTheme] ? initialTheme : 'all';
+  let theme = THEMES[initialTheme] || initialTheme === 'weak' ? initialTheme : 'all';
+  let weakNow = null; // bei „Meine Schwächen“: das gerade geübte Thema
   let current = null; let solver = null; let attemptCounted = false;
   let isReview = false; let reviewOutcome = null; // Wiederholung eines verpatzten Puzzles?
   let rush = null;
@@ -118,12 +120,14 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
   const info = h('div', { class: 'card' });
   const ratingEl = h('div', { class: 'puzzle-rating' });
   const themeSel = h('select', { class: 'select', onchange: (e) => { theme = e.target.value; next(); } },
-    Object.entries(THEMES).map(([k, v]) => h('option', { value: k, selected: k === theme }, v)));
+    [h('option', { value: 'weak', selected: theme === 'weak' }, 'Meine Schwächen'), ...Object.entries(THEMES).map(([k, v]) => h('option', { value: k, selected: k === theme }, v))]);
+  backfillThemeStats(state).catch(() => {}); // einmalig: bisher gespielte Puzzles auswerten
   // Anzahl je Thema nachtragen, sobald die Puzzles geladen sind
   // Anzahl je Thema: mit Server-Vorrat dessen Zahlen (die Puzzles der App sind darin enthalten)
   Promise.all([puzzleIndex(), serverPoolStatus().catch(() => null)]).then(([idx, srv]) => {
     const counts = srv?.enabled && srv.themes?.all ? srv.themes : idx.themes;
     for (const o of themeSel.options) {
+      if (o.value === 'weak') continue;
       if (o.value === 'review') { const n = dueReviews().length; o.textContent = `Wiederholen (${n} fällig)`; o.disabled = !n && theme !== 'review'; continue; }
       const n = Math.max(counts[o.value] || 0, idx.themes[o.value] || 0); o.textContent = `${THEMES[o.value]} (${n.toLocaleString('de-DE')})`; o.disabled = !n;
     }
@@ -163,31 +167,34 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
       if (pool.length < 3) pool = (await loadPuzzleRange(target - 300, Infinity)).filter((p) => !rush.seen.has(p.id) && p.rating >= target - 300);
       if (stale()) return;
     } else {
+      // Meine Schwächen: eines der schwächsten Themen (ohne genug Daten: alle Themen)
+      weakNow = theme === 'weak' ? pickWeakTheme() : null;
+      const th = theme === 'weak' ? weakNow || 'all' : theme;
       // Fällige Wiederholungen: als eigenes Thema oder eingestreut (etwa jedes dritte Puzzle)
       const due = dueReviews();
-      const duePz = due.length && (theme === 'review' || theme === 'all') ? await anyPuzzlesById(due) : [];
+      const duePz = due.length && (th === 'review' || th === 'all') ? await anyPuzzlesById(due) : [];
       if (stale()) return;
-      if (theme === 'review' || (theme === 'all' && duePz.length && (Math.random() < 0.34 || duePz.length >= 10))) {
+      if (th === 'review' || (th === 'all' && duePz.length && (Math.random() < 0.34 || duePz.length >= 10))) {
         if (duePz.length) {
           current = duePz[0]; isReview = true; reviewOutcome = null; attemptCounted = false;
           start();
           return;
         }
-        if (theme === 'review') { info.innerHTML = '<p><b>Keine Wiederholungen fällig.</b> Verpatzte Puzzles kommen nach 1, 3, 7 und 16 Tagen wieder.</p>'; return; }
+        if (th === 'review') { info.innerHTML = '<p><b>Keine Wiederholungen fällig.</b> Verpatzte Puzzles kommen nach 1, 3, 7 und 16 Tagen wieder.</p>'; return; }
       }
       // zuerst der Vorrat vom eigenen Server (wenn vorhanden), sonst die Puzzles der App;
       // nie gespielte zuerst, nicht kürzlich gezeigte danach; verpatzte nur über die Wiederholung
-      const want = { rating: state.rating, theme, done: state.done, seen: recentSeen() };
+      const want = { rating: state.rating, theme: th, done: state.done, seen: recentSeen() };
       let fromServer = takeFromPool(want);
       if (!fromServer && (await serverPoolStatus().catch(() => null))?.enabled && navigator.onLine !== false) {
-        await Promise.race([refillPool(state.rating, theme), new Promise((r) => setTimeout(r, 2500))]);
+        await Promise.race([refillPool(state.rating, th), new Promise((r) => setTimeout(r, 2500))]);
         if (stale()) return;
         fromServer = takeFromPool(want);
       }
       const pick = fromServer ? null : await pickRated(want);
       if (stale()) return;
       pool = fromServer ? [fromServer] : pick ? [pick.puzzle] : [];
-      refillPool(state.rating, theme).catch(() => {}); // im Hintergrund nachfüllen
+      refillPool(state.rating, th).catch(() => {}); // im Hintergrund nachfüllen
     }
     if (!pool.length) { info.innerHTML = '<p>Keine Puzzles in dieser Kategorie gefunden.</p>'; return; }
     current = pool[Math.floor(Math.random() * pool.length)];
@@ -210,7 +217,8 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     const showExplanation = () => { expl.innerHTML = `<div class="section-title" style="margin:12px 0 6px">Erklärung</div>${explainSolution(p.fen, p.moves)}`; };
     const src = p.src?.lichess ? h('div', { class: 'puzzle-src' }, icon('book', 14), h('span', {}, 'Aus einer Partie auf '), h('a', { href: p.src.lichess, target: '_blank', rel: 'noopener' }, 'Lichess'))
       : p.src ? h('div', { class: 'puzzle-src' }, icon('book', 14), h('span', {}, `${p.src.w}${p.src.we ? ` (${p.src.we})` : ''} – ${p.src.b}${p.src.be ? ` (${p.src.be})` : ''}`), h('span', { class: 'muted' }, ` · ${p.src.ev}${p.src.y && !String(p.src.ev).includes(p.src.y) ? ` ${p.src.y}` : ''}`)) : null;
-    info.append(...[msg, src, mode === 'rated' ? h('div', { class: 'muted small' }, isReview ? h('span', { class: 'review-tag' }, '↻ Wiederholung') : null, `${isReview ? ' ' : ''}Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}${isReview ? ' · zählt nicht für die Wertung' : ''}`) : null, btns, expl].filter(Boolean));
+    const weakEl = theme === 'weak' && mode === 'rated' && !isReview ? h('div', { class: 'muted small weak-tag' }, icon('target', 14), weakNow ? ` Deine Schwäche: ${THEMES[weakNow]}` : ' Noch zu wenig gelöst, um Schwächen zu erkennen – erst gemischte Puzzles.') : null;
+    info.append(...[msg, weakEl, src, mode === 'rated' ? h('div', { class: 'muted small' }, isReview ? h('span', { class: 'review-tag' }, '↻ Wiederholung') : null, `${isReview ? ' ' : ''}Puzzle #${p.id} · Wertung ${p.rating}${learn ? ' · Lernmodus' : ''}${isReview ? ' · zählt nicht für die Wertung' : ''}`) : null, btns, expl].filter(Boolean));
     if (mode === 'rated') {
       btns.append(
         h('button', { class: 'btn small', 'data-key': 'h', onclick: () => { countAttempt(false); solver.hint(); } }, icon('bulb', 16), 'Hinweis'),
@@ -394,6 +402,7 @@ export function renderPuzzles(root, mode = 'rated', initialTheme = 'all') {
     if (isReview) { reviewOutcome = reviewResult(current.id, win); return null; }
     if (!win) { reviewFailed(current.id); reviewOutcome = 'failed'; }
     if (learn) return null;
+    recordThemeResult(current, win);
     const d = updateRating(state, current.rating, win);
     state.done[current.id] = win ? 1 : 0;
     state.history.push({ t: Date.now(), r: state.rating });

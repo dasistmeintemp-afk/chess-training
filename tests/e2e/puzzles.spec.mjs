@@ -48,3 +48,24 @@ test('nach der Lösung weiterspielen: Gegner antwortet', async ({ page }) => {
   await expect(page.locator('.explore')).toBeVisible();
   await expect(page.locator('.explore-eval')).toContainText(/Bewertung|Matt|Remis/, { timeout: 30_000 });
 });
+
+test('Schwächen: Statistik zeigt schwache Themen, „Schwächen üben“ bringt passende Puzzles, Ergebnis wird gezählt', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('sct.puzzlethemes')) return;
+    localStorage.setItem('sct.puzzlethemes', JSON.stringify({ backfilled: true, themes: {
+      fork: { n: 30, ok: 9, recent: '' }, pin: { n: 30, ok: 27, recent: '' }, skewer: { n: 30, ok: 24, recent: '' }, hanging: { n: 30, ok: 25, recent: '' } } }));
+  });
+  await page.goto('/#/stats');
+  const card = page.locator('.theme-card');
+  await expect(card).toContainText('Am meisten Luft nach oben: Gabel');
+  await expect(card.locator('.theme-row.weak')).toContainText('30 %');
+  await page.mouse.move(800, 400); // Maus weg vom linken Rand (sonst klappt die Seitenleiste auf)
+  await card.getByRole('link', { name: 'Schwächen üben' }).click();
+  await expect(page.locator('.weak-tag')).toContainText('Deine Schwäche: Gabel');
+  const pz = await currentPuzzle(page);
+  expect(pz.themes).toContain('fork');
+  await solve(page, pz);
+  await expect(page.locator('.puzzle-msg')).toContainText('Gelöst');
+  const fork = await page.evaluate(() => JSON.parse(localStorage.getItem('sct.puzzlethemes')).themes.fork);
+  expect(fork).toEqual({ n: 31, ok: 10, recent: '1' });
+});

@@ -5,6 +5,7 @@ import { store } from '../storage.js';
 import { getBot } from '../bots.js';
 import { achievementStatus } from '../achievements.js';
 import { countClasses, unpackAnalysis, MOTIFS } from '../analysis.js';
+import { themeStats, rankThemes, backfillThemeStats, MIN_N } from '../puzzlestats.js';
 
 let chartSeq = 0;
 /** Liniendiagramm: weiche Kurve mit Farbverlauf, zeichnet sich beim Öffnen, Werte beim Darüberfahren. */
@@ -78,6 +79,27 @@ function ensureMotifs() {
 }
 
 /** Schwächenprofil aus den letzten analysierten Partien. */
+/** Puzzles: Stärken und Schwächen je Thema (erster Versuch gewerteter Puzzles) */
+function puzzleThemeCard(ps) {
+  const card = h('section', { class: 'card theme-card' });
+  const draw = () => {
+    const list = rankThemes(themeStats().themes);
+    const weak = list.filter((x) => x.weak);
+    card.replaceChildren(h('h3', {}, icon('puzzle', 18), 'Taktik: deine Stärken und Schwächen'),
+      list.length < 2 ? h('p', { class: 'muted small' }, `Löse gewertete Puzzles – ab ${MIN_N} Versuchen je Thema siehst du hier, was dir liegt und was du üben solltest.`)
+        : h('div', {},
+          h('p', { class: 'muted small' }, weak.length ? `Am meisten Luft nach oben: ${weak.map((x) => x.label).join(', ')}.` : 'Keine deutliche Schwäche – sehr ausgeglichen!'),
+          h('div', { class: 'theme-bars' }, list.slice().reverse().map((x) => h('a', { class: 'theme-row' + (x.weak ? ' weak' : x.strong ? ' strong' : ''), href: `#/puzzles/${x.theme}`, title: `${x.ok} von ${x.n} beim ersten Versuch gelöst` },
+            h('span', { class: 'theme-name' }, x.label),
+            h('span', { class: 'theme-bar' }, h('span', { style: { width: `${Math.round(x.rate * 100)}%` } })),
+            h('b', {}, `${Math.round(x.rate * 100)} %`), h('span', { class: 'muted small' }, `${x.n}×`)))),
+          weak.length ? h('div', { class: 'row-btns' }, h('a', { class: 'btn primary small', href: '#/puzzles/weak' }, icon('target', 16), 'Schwächen üben')) : null));
+  };
+  draw();
+  if (!themeStats().backfilled) backfillThemeStats(ps).then((did) => { if (did && card.isConnected) draw(); }).catch(() => {});
+  return card;
+}
+
 function weaknessCard(analysed) {
   const W = { inaccuracy: 1, mistake: 2, miss: 2, blunder: 3 };
   const score = {}; let total = 0; let n = 0;
@@ -221,6 +243,7 @@ export function renderStats(root) {
         pr.games ? lineChart([{ v: 800, label: 'Start' }, ...eloPts], { label: 'Verlauf deiner Elo' }) : h('p', { class: 'muted small' }, 'Spiele „gewertete Partien“ (ohne Tipps und Zurücknehmen), damit die App deine Spielstärke berechnet. Der Gegner „Mitwachsend“ passt sich automatisch an.')),
       h('section', { class: 'card' }, h('h3', {}, 'Genauigkeit pro Partie'), lineChart(accPts, { min: 0, max: 100, label: 'Genauigkeit je Partie' })),
       h('section', { class: 'card' }, h('h3', {}, 'Puzzle-Wertung'), lineChart(ratingPts, { label: 'Verlauf der Puzzle-Wertung' })),
+      puzzleThemeCard(ps),
       weaknessCard(analysed),
       insightsCard(analysed),
       achievementsCard(),

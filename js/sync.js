@@ -135,6 +135,12 @@ const MERGERS = {
   'sct.deleted': (l, r) => [...new Set([...(l || []), ...(r || [])])].slice(-5000),
   // zuletzt gezeigte Puzzles: beide Geräte zusammen (gegen Wiederholungen auf dem anderen Gerät)
   'sct.puzzleseen': (l, r) => [...new Set([...(r || []), ...(l || [])])].slice(-3000),
+  // Puzzle-Themen: je Thema die Seite mit mehr Versuchen (Zähler lassen sich nicht vereinigen)
+  'sct.puzzlethemes': (l, r) => {
+    const themes = { ...(r?.themes || {}) };
+    for (const [t, v] of Object.entries(l?.themes || {})) if (!themes[t] || v.n >= themes[t].n) themes[t] = v;
+    return { themes, backfilled: !!(l?.backfilled || r?.backfilled) };
+  },
   // Tagespuzzle: je Tag zählt der frühere Versuch (gemeldet ist gemeldet)
   'sct.daily': (l, r) => {
     const out = { ...r };
