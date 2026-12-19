@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.32.0';
+export const APP_VERSION = '2.33.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.33.0',
+    date: '2026-12-19',
+    items: [
+      'Endspiel-Training mit der Endspiel-Datenbank des Servers: der Gegner verteidigt perfekt, und du siehst sofort, wenn ein Zug den Gewinn verschenkt – mit den richtigen Zügen und „Zug zurücknehmen“',
+      'Neue Endspiele: Dame gegen Bauer auf der 7. Reihe, Turm gegen Bauer',
+      'Statistik: deine Stärken und Schwächen je Puzzle-Thema; „Meine Schwächen“ übt gezielt die schwächsten Themen',
+    ],
+  },
   {
     version: '2.32.0',
     date: '2026-12-19',
