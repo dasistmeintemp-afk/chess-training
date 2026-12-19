@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.30.1';
+export const APP_VERSION = '2.31.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.31.0',
+    date: '2026-12-19',
+    items: [
+      'Partieanalyse: frei auf dem Brett ziehen – bessere Züge als eigene Variante ausprobieren, die Engine bewertet mit; „Bester Zug“ spielt die Antwort, danach zurück zur Partie, weiter im Analysebrett oder gegen den Computer',
+      'Die Karte „Neuer Erfolg“ lässt sich nach oben wegwischen, am Computer per × oder Klick daneben schließen',
+    ],
+  },
   {
     version: '2.30.1',
     date: '2026-12-19',
