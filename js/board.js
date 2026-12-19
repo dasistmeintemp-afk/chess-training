@@ -341,6 +341,13 @@ export class Board {
     this.editing = true;
     this.chess = null;
     delete this.wrap.dataset.fen;
+    // chessground meldet „select“ verzögert (setTimeout): das Werkzeug deshalb schon beim Antippen merken –
+    // sonst setzt ein schneller Wechsel in der Leiste die falsche Figur
+    if (!this._edDown) {
+      this._edDown = () => { this._edTool = this._edToolFn?.() || null; };
+      this.el.addEventListener('pointerdown', this._edDown, true);
+    }
+    this._edToolFn = tool;
     this.cg.set({
       fen: placement, lastMove: undefined, check: false, turnColor: 'white',
       movable: { free: true, color: 'both', dests: new Map(), showDests: false },
@@ -348,7 +355,8 @@ export class Board {
       events: {
         change: () => onChange(this.cg.getFen()),
         select: (key) => {
-          const t = tool();
+          const t = this._edTool;
+          this._edTool = null;
           if (!t) return;
           const cur = this.cg.state.pieces.get(key);
           if (t === 'delete') { if (cur) this.cg.setPieces(new Map([[key, undefined]])); }
@@ -366,6 +374,8 @@ export class Board {
   /** Editor verlassen; danach mit set() wieder eine Stellung zeigen */
   leaveEditor() {
     this.editing = false;
+    if (this._edDown) { this.el.removeEventListener('pointerdown', this._edDown, true); this._edDown = null; }
+    this._edTool = null;
     this.cg.set({
       movable: { free: false, showDests: store.settings().showLegal },
       draggable: { deleteOnDropOff: false },

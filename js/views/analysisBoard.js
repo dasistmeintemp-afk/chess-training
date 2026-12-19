@@ -235,7 +235,7 @@ export function renderAnalysisBoard(root, fenParam) {
       const choose = (t) => { if (editor) { editor.tool = t; renderPalette(); } };
       // antippen = Werkzeug wählen (dann Felder antippen), ziehen = Figur aufs Brett
       const piece = (color, [, role, name]) => h('button', {
-        class: 'pal-piece', type: 'button', 'data-tool': `${color}-${role}`, title: `${color === 'white' ? 'Weiß' : 'Schwarz'}: ${name}`, 'aria-label': `${color === 'white' ? 'Weißer' : 'Schwarzer'} ${name}`,
+        class: 'pal-piece', type: 'button', 'data-tool': `${color}-${role}`, title: `${color === 'white' ? 'Weiß' : 'Schwarz'}: ${name}`, 'aria-label': `${color === 'white' ? (role === 'queen' ? 'Weiße' : 'Weißer') : (role === 'queen' ? 'Schwarze' : 'Schwarzer')} ${name}`,
         onpointerdown: (e) => { choose({ role, color }); board.dragNew({ role, color }, e); },
       }, h('piece', { class: `${role} ${color}` }));
       paletteEl.append(

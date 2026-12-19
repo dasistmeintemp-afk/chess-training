@@ -104,18 +104,27 @@ test('Analysebrett: Meisterpartien-Statistik spielt Züge, Stellungseditor baut 
   await page.mouse.click(at('g1').x, at('g1').y);
   await page.getByRole('button', { name: 'Schwarzer König' }).click();
   await page.mouse.click(at('g8').x, at('g8').y);
+  await expect(card.locator('.editor-fen code')).toContainText('6k1/8/8/8/8/8/8/6K1');
   // ziehen: Turm aus der Leiste auf a7
   const rook = await page.getByRole('button', { name: 'Weißer Turm' }).boundingBox();
   await page.mouse.move(rook.x + rook.width / 2, rook.y + rook.height / 2);
   await page.mouse.down();
   await page.mouse.move(at('a7').x, at('a7').y, { steps: 8 });
   await page.mouse.up();
+  // schneller Wechsel: Feld antippen und sofort eine andere Figur wählen – gesetzt wird die beim Antippen gewählte.
+  // chessground meldet das Antippen verzögert; hier künstlich stark verzögert wie auf einem sehr langsamen Gerät.
+  await page.evaluate(() => { const st = window.setTimeout; window.__st = st; window.setTimeout = /** @type {any} */ ((fn, ms, ...a) => st(fn, ms <= 1 ? 400 : ms, ...a)); });
+  await page.getByRole('button', { name: 'Schwarze Dame' }).click();
+  await page.mouse.click(at('d8').x, at('d8').y);
+  await page.getByRole('button', { name: 'Weißer Springer' }).click();
+  await page.waitForTimeout(700);
+  await page.evaluate(() => { window.setTimeout = window.__st; });
   await card.getByRole('button', { name: 'Weiß', exact: true }).click();
-  await expect(card.locator('.editor-fen code')).toHaveText('6k1/R7/8/8/8/8/8/6K1 w - - 0 1');
+  await expect(card.locator('.editor-fen code')).toHaveText('3q2k1/R7/8/8/8/8/8/6K1 w - - 0 1');
   await expect(card).toContainText('Spielbare Stellung');
   await card.getByRole('button', { name: 'Fertig – analysieren' }).click();
   await page.getByRole('button', { name: 'Ersetzen' }).click();
-  await expect(page.locator('.board-wrap')).toHaveAttribute('data-fen', '6k1/R7/8/8/8/8/8/6K1 w - - 0 1');
+  await expect(page.locator('.board-wrap')).toHaveAttribute('data-fen', '3q2k1/R7/8/8/8/8/8/6K1 w - - 0 1');
   await expect(page.locator('.editor-card')).toBeHidden();
   await expect(page.locator('.engine-lines .eline').first()).toBeVisible({ timeout: 30_000 });
 });
