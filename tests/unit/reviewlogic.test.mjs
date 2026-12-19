@@ -64,3 +64,23 @@ test('Namen und PGN', () => {
   assert.match(pgn, /1\. e4 e5 1-0/);
   assert.match(toPgn({ ...g, external: 'lichess' }), /\[Event "Lichess"\]/);
 });
+
+test('Eigene Variante: anhängen, mitten drin abzweigen, ungültige Züge, Übergabe ans Analysebrett', async () => {
+  const { extendVariation, startVariation, variationBoardState } = await import('../../js/reviewlogic.js');
+  let v = startVariation(START, -1);
+  v = extendVariation(v, { from: 'e2', to: 'e4' });
+  v = extendVariation(v, 'e5');
+  v = extendVariation(v, 'Nf3');
+  assert.deepEqual(v.sans, ['e4', 'e5', 'Nf3']);
+  assert.equal(v.idx, 3);
+  assert.equal(v.explore, true);
+  assert.equal(extendVariation(v, { from: 'e1', to: 'e3' }), null, 'ungültig');
+  // zwei Halbzüge zurück und anders weiter: der Rest der Variante fällt weg
+  v = extendVariation({ ...v, idx: 1 }, 'c5');
+  assert.deepEqual(v.ucis, ['e2e4', 'c7c5']);
+  assert.equal(v.fens.length, 3);
+  const st = variationBoardState({ ...v, idx: 1 });
+  assert.equal(st.fen, START);
+  assert.deepEqual(st.tree, { u: null, c: [{ u: 'e2e4', c: [{ u: 'c7c5', c: [] }] }] });
+  assert.deepEqual(st.path, ['e2e4']);
+});

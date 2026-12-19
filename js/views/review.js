@@ -8,11 +8,11 @@ import { getEngine, formatScore, quickEngines, cancelQuick, autoAnalysisDepth } 
 import { serverUsable } from '../serverengine.js';
 import { fetchServerAnalysis } from '../serveranalysis.js';
 import { analyseGame, countClasses, evalPosition, unpackAnalysis, gameInsights, PHASE_NAME } from '../analysis.js';
-import { pvToSan, uciToSan, uciToMove } from '../explain.js';
+import { pvToSan, uciToSan, uciToMove, describeMove, sentence } from '../explain.js';
 import { addMistakesFromGame } from './mistakes.js';
 import { playFromPosition } from './play.js';
 import { counterForGame } from '../counters.js';
-import { isError, nextMistake as findNextMistake, judgeAttempt, guideMoments, GUIDE_PROMPT, guideVerdict, variationOf, playerName, toPgn } from '../reviewlogic.js';
+import { isError, nextMistake as findNextMistake, judgeAttempt, guideMoments, GUIDE_PROMPT, guideVerdict, variationOf, playerName, toPgn, extendVariation, startVariation, variationBoardState } from '../reviewlogic.js';
 
 export function renderReview(root, idParam) {
   // „…?besprechen“: nach der Analyse gleich die geführte Besprechung starten
@@ -203,7 +203,8 @@ export function renderReview(root, idParam) {
         if (svg) shapes.push({ orig: mv.uci.slice(2, 4), customSvg: { html: svg } });
         if (mv.before.best && mv.before.best !== mv.uci && !['book', 'forced'].includes(mv.cls)) shapes.push(arrow(mv.before.best, 'green'));
       }
-      const interactive = retry ? c.turn() : null;
+      // frei ziehen: jeder Zug startet eine eigene Variante (die Partie bleibt, wie sie war)
+      const interactive = guide ? null : c.turn();
       board.set(c, { lastMove: mv && !retry ? [mv.uci.slice(0, 2), mv.uci.slice(2, 4)] : undefined, interactive, shapes: retry ? [] : shapes });
       evalBar.set(mv ? mv.after.score : A.startEval.score);
       moveList.render(moves.map((m) => ({ san: m.san, cls: m.cls })), ply);
@@ -239,23 +240,84 @@ export function renderReview(root, idParam) {
       if (isError(mv.cls) && mv.color === userColor) {
         btns.append(h('button', { class: 'btn small primary', onclick: () => startRetry(ply) }, icon('refresh', 16), 'Nochmal versuchen'));
       }
-      explainEl.append(btns);
+      explainEl.append(btns, h('p', { class: 'muted small explore-hint' }, icon('flask', 14), ' Tipp: Zieh einfach auf dem Brett – so probierst du eine eigene Variante aus, die Engine bewertet mit.'));
     }
 
     function showLine(fen, pv) {
-      variation = variationOf(fen, pv, 12);
+      variation = { ...variationOf(fen, pv, 12), fromPly: ply };
       renderVariation();
+    }
+
+    // ---------- Eigene Variante: frei ziehen, Engine bewertet mit ----------
+    function explore(mv) {
+      const base = variation || startVariation(currentFen(), ply);
+      const next = extendVariation(base, mv);
+      if (!next) { if (variation) renderVariation(); else render(); return; }
+      playMoveSound(next.move);
+      variation = next;
+      renderVariation();
+    }
+    let varEval = null; // { fen, e } – letzte Bewertung der gezeigten Varianten-Stellung
+    /** Engine-Zug für die Seite am Zug spielen (z. B. die beste Antwort des Gegners) */
+    async function playBest() {
+      const v = variation;
+      const fen = v.fens[v.idx];
+      const e = varEval?.fen === fen ? varEval.e : await evalPosition(fen, { depth: Math.min(A.depth, 16), multipv: 1 });
+      if (destroyed || variation !== v || !e?.best) return;
+      explore(uciToMove(e.best));
+    }
+    function renderExplore() {
+      const v = variation;
+      const fen = v.fens[v.idx];
+      const c = new Chess(fen);
+      const lm = v.idx > 0 ? [v.ucis[v.idx - 1].slice(0, 2), v.ucis[v.idx - 1].slice(2, 4)] : undefined;
+      board.set(c, { lastMove: lm, interactive: c.turn(), shapes: [] });
+      const evalEl = h('p', { class: 'small var-eval' }, h('span', { class: 'spinner' }), ' Engine bewertet …');
+      const whyEl = h('p', { class: 'small' });
+      // Vergleich mit der Partie: was dort an dieser Stelle geschah
+      const gameMove = moves[(v.fromPly ?? -1) + 1];
+      const inGame = gameMove && gameMove.fenBefore === v.start
+        ? h('p', { class: 'muted small' }, `In der Partie: ${sanDe(gameMove.san)} (${formatScore(gameMove.after.score)})`) : null;
+      const no = (v.fromPly ?? -1) + 1;
+      explainEl.replaceChildren(
+        h('div', { class: 'explain-head' }, icon('flask', 18), h('b', {}, ` Eigene Variante ab Zug ${Math.floor(no / 2) + 1}${no % 2 ? '…' : '.'}`)),
+        h('p', {}, v.ucis.length ? pvToSan(v.start, v.ucis.slice(0, v.idx), 40) || '–' : 'Zieh auf dem Brett, um eine andere Fortsetzung auszuprobieren.'),
+        v.idx < v.ucis.length ? h('p', { class: 'muted small' }, `Danach in deiner Variante: ${pvToSan(v.fens[v.idx], v.ucis.slice(v.idx), 6)}`) : null,
+        inGame, evalEl, whyEl,
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small', 'aria-label': 'Zug zurück', disabled: v.idx === 0, onclick: () => { v.idx--; renderVariation(); } }, icon('back', 16)),
+          h('button', { class: 'btn small', 'aria-label': 'Zug vor', disabled: v.idx >= v.ucis.length, onclick: () => { v.idx++; renderVariation(); } }, icon('next', 16)),
+          h('button', { class: 'btn small primary', onclick: playBest }, icon('zap', 16), 'Bester Zug'),
+          h('button', { class: 'btn small', onclick: () => go(v.fromPly ?? ply) }, icon('x', 16), 'Zurück zur Partie')),
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small', onclick: () => { try { localStorage.setItem('sct.board', JSON.stringify(variationBoardState(v))); } catch { /* voll */ } location.hash = '#/analysis'; } }, icon('flask', 16), 'Im Analysebrett weiter'),
+          h('button', { class: 'btn small', onclick: () => playFromPosition(fen) }, icon('knight', 16), 'Gegen Computer ausspielen')));
+      if (v.idx > 0) {
+        const r = describeMove(v.fens[v.idx - 1], v.ucis[v.idx - 1]);
+        if (r.length) whyEl.append(h('b', {}, `${sanDe(v.sans[v.idx - 1])}: `), sentence(r, 3));
+      }
+      if (c.isGameOver()) { evalEl.replaceChildren(c.isCheckmate() ? 'Schachmatt.' : 'Remis.'); evalBar.set(c.isCheckmate() ? { cp: c.turn() === 'w' ? -10000 : 10000 } : { cp: 0 }); return; }
+      const show = (e) => {
+        if (destroyed || variation !== v || v.fens[v.idx] !== fen || !e) return;
+        varEval = { fen, e };
+        evalBar.set(e.score);
+        evalEl.replaceChildren(h('b', {}, `Bewertung ${formatScore(e.score)}`), e.best ? ` · bester Zug für ${COLOR_NAME[c.turn()]}: ${sanDe(uciToSan(fen, e.best))}` : '');
+        if (e.best) board.setShapes([arrow(e.best, 'green')]);
+      };
+      if (varEval?.fen === fen) show(varEval.e);
+      else evalPosition(fen, { depth: Math.min(A.depth, 16), multipv: 1 }).then(show).catch(() => {});
     }
 
     function renderVariation() {
       const v = variation;
+      if (v.explore && !guide) { renderExplore(); return; }
       const c = new Chess(v.fens[v.idx]);
       const lm = v.idx > 0 ? [v.ucis[v.idx - 1].slice(0, 2), v.ucis[v.idx - 1].slice(2, 4)] : undefined;
-      board.set(c, { lastMove: lm, shapes: v.idx < v.ucis.length ? [arrow(v.ucis[v.idx], 'paleBlue')] : [] });
+      board.set(c, { lastMove: lm, interactive: guide ? null : c.turn(), shapes: v.idx < v.ucis.length ? [arrow(v.ucis[v.idx], 'paleBlue')] : [] });
       const panel = guide ? guideEl : explainEl;
       panel.innerHTML = '';
       panel.append(h('p', {}, h('b', {}, 'Variante: '), pvToSan(v.start, v.ucis, 12)),
-        h('p', { class: 'muted small' }, `Halbzug ${v.idx} von ${v.ucis.length}. Mit den Pfeilen blättern.`),
+        h('p', { class: 'muted small' }, `Halbzug ${v.idx} von ${v.ucis.length}. Mit den Pfeilen blättern${guide ? '' : ' – oder selbst ziehen und eine eigene Variante probieren'}.`),
         h('div', { class: 'row-btns' },
           h('button', { class: 'btn small', onclick: () => { v.idx = Math.max(0, v.idx - 1); renderVariation(); } }, icon('back', 16)),
           h('button', { class: 'btn small', onclick: () => { v.idx = Math.min(v.ucis.length, v.idx + 1); renderVariation(); } }, icon('next', 16)),
@@ -382,7 +444,7 @@ export function renderReview(root, idParam) {
 
     async function onBoardMove({ from, to, promotion }) {
       if (guide && !guide.revealed) { guideMoveMade(from, to, promotion); return; }
-      if (!retry) return;
+      if (!retry) { explore({ from, to, promotion }); return; }
       const i = retry.index;
       const mv = moves[i];
       if (!tryMove(mv.fenBefore, from, to, promotion)) return;

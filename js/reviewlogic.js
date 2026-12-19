@@ -85,3 +85,30 @@ export function toPgn(game) {
     'White', name('w'), 'Black', name('b'), 'Result', game.result || '*');
   return c.pgn();
 }
+
+/**
+ * Eigenen Zug an der aktuellen Stelle einer Variante anhängen (spätere Züge der Variante fallen weg).
+ * @param {{ start: string, fens: string[], sans: string[], ucis: string[], idx: number, fromPly?: number }} v
+ * @param {{ from: string, to: string, promotion?: string }|string} move
+ * @returns {null | { start: string, fens: string[], sans: string[], ucis: string[], idx: number, fromPly?: number, explore: true, move: any }}
+ */
+export function extendVariation(v, move) {
+  const c = new Chess(v.fens[v.idx]);
+  let m;
+  try { m = c.move(move); } catch { return null; }
+  return {
+    ...v, explore: true, move: m, idx: v.idx + 1,
+    fens: [...v.fens.slice(0, v.idx + 1), c.fen()], sans: [...v.sans.slice(0, v.idx), m.san], ucis: [...v.ucis.slice(0, v.idx), uciOf(m)],
+  };
+}
+/** Neue, leere Variante ab einer Stellung der Partie (fromPly: Halbzug der Partie, −1 = Startstellung) */
+export const startVariation = (fen, fromPly) => ({ start: fen, fens: [fen], sans: [], ucis: [], idx: 0, fromPly });
+
+/** Variante als Stand des Analysebretts (wie es ihn in sct.board speichert): Hauptlinie = die Variante */
+export function variationBoardState(v) {
+  /** @type {{ u: string|null, c: any[] }} */
+  const root = { u: null, c: [] };
+  let node = root;
+  for (const u of v.ucis) { const n = { u, c: [] }; node.c.push(n); node = n; }
+  return { fen: v.start, tree: root, path: v.ucis.slice(0, v.idx) };
+}
