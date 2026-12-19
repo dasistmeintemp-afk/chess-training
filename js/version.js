@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.30.0';
+export const APP_VERSION = '2.30.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.30.1',
+    date: '2026-12-19',
+    items: [
+      'Partieanalyse: die Zugliste sitzt jetzt direkt am Brett (am Handy als Leiste darüber) – ein Klick springt zum Zug, Fehler sind markiert',
+      'Stellung aufbauen: beim schnellen Wechsel in der Figurenleiste wird jetzt immer die richtige Figur gesetzt',
+    ],
+  },
   {
     version: '2.30.0',
     date: '2026-12-18',
