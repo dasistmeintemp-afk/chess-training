@@ -36,6 +36,7 @@ export function renderReview(root, idParam) {
   let currentBoard = null;
 
   const main = h('main', { class: 'game-layout' });
+  const wide = matchMedia('(min-width: 1024px)'); // großer Bildschirm: Zugliste neben dem Brett
   root.append(header('Partieanalyse', { back: '#/games' }), main);
 
   const target = store.settings().analysisDepth || autoAnalysisDepth();
@@ -133,14 +134,28 @@ export function renderReview(root, idParam) {
       keyed(btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }), 'f'),
       btn('alert', 'Fehler', nextMistake));
 
-    main.append(
-      h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, evalBar.el, boardHost), guideEl, nav, graphHost),
-      h('div', { class: 'side-col' }, insights, summary, explainEl, h('div', { class: 'card' }, moveList.el),
-        h('div', { class: 'card row-btns' },
-          h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(toPgn(game)); toast('PGN kopiert'); } }, icon('copy', 16), 'PGN kopieren'),
-          h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(currentFen())}`; } }, icon('flask', 16), 'Analysebrett'),
-          h('button', { class: 'btn small', onclick: () => playFromPosition(ply >= 0 && moves[ply] && isError(moves[ply].cls) ? moves[ply].fenBefore : currentFen()) }, icon('knight', 16), 'Ab hier ausspielen'),
-          h('button', { class: 'btn small', onclick: () => { getEngine('analysis').cancelAll(); deep = null; game.analysis = null; runAnalysis(); } }, icon('refresh', 16), 'Neu analysieren'))));
+    // Zugliste direkt am Brett (wie bei chess.com): am Computer oben rechts neben dem Brett, am Handy als Leiste über
+    // dem Brett – ein Klick springt zum Zug. Die Erklärung zum Zug steht gleich darunter bzw. unter dem Brett.
+    const moveStrip = h('div', { class: 'move-strip' });
+    const movesCard = h('div', { class: 'card moves-card review-moves' });
+    const boardCol = h('div', { class: 'board-col' }, moveStrip, h('div', { class: 'board-row' }, evalBar.el, boardHost), guideEl, nav, graphHost);
+    const sideCol = h('div', { class: 'side-col' }, movesCard, insights, summary);
+    const arrange = () => {
+      const w = wide.matches;
+      moveList.horizontal = !w;
+      moveList.el.classList.toggle('strip', !w);
+      if (w) { movesCard.append(moveList.el); movesCard.after(explainEl); } else { moveStrip.append(moveList.el); nav.after(explainEl); }
+      movesCard.hidden = !w; moveStrip.hidden = w;
+    };
+    wide.onchange = () => { arrange(); if (!destroyed) render(); };
+    main.append(boardCol, sideCol);
+    sideCol.append(
+      h('div', { class: 'card row-btns' },
+        h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(toPgn(game)); toast('PGN kopiert'); } }, icon('copy', 16), 'PGN kopieren'),
+        h('button', { class: 'btn small', onclick: () => { location.hash = `#/analysis/${encodeURIComponent(currentFen())}`; } }, icon('flask', 16), 'Analysebrett'),
+        h('button', { class: 'btn small', onclick: () => playFromPosition(ply >= 0 && moves[ply] && isError(moves[ply].cls) ? moves[ply].fenBefore : currentFen()) }, icon('knight', 16), 'Ab hier ausspielen'),
+        h('button', { class: 'btn small', onclick: () => { getEngine('analysis').cancelAll(); deep = null; game.analysis = null; runAnalysis(); } }, icon('refresh', 16), 'Neu analysieren')));
+    arrange();
 
     document.onkeydown = (e) => {
       if (e.key === 'ArrowLeft') step(-1);
@@ -442,7 +457,7 @@ export function renderReview(root, idParam) {
       h('div', { class: 'sum-grid' }, col('w'), col('b')));
   }
 
-  return () => { destroyed = true; document.onkeydown = null; cancelQuick(); getEngine('analysis').cancelAll(); currentBoard?.destroy(); };
+  return () => { destroyed = true; wide.onchange = null; document.onkeydown = null; cancelQuick(); getEngine('analysis').cancelAll(); currentBoard?.destroy(); };
 }
 
 export { uciToSan };

@@ -41,3 +41,28 @@ test('Partie besprechen: Fehler-Stellung selbst lösen', async ({ page }) => {
   await page.locator('.guide-panel button', { hasText: 'Ganze Partie ansehen' }).click();
   await expect(page.locator('.guide-panel')).toBeHidden();
 });
+
+test('Partieanalyse: Zugliste direkt neben dem Brett, Klick auf einen Zug springt dorthin', async ({ page }) => {
+  await page.goto('/#/games');
+  await expect(page.locator('main')).toContainText('Noch keine Partien');
+  await page.evaluate(async () => {
+    const s = JSON.parse(localStorage.getItem('sct.settings') || '{}');
+    localStorage.setItem('sct.settings', JSON.stringify({ ...s, analysisDepth: 10 }));
+    const { store } = await import('/js/storage.js');
+    store.saveGame({
+      id: 'moves-1', startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'], sans: ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'],
+      userColor: 'b', botId: 'b3', rated: false, help: false, startedAt: Date.now() - 60000, endedAt: Date.now(), result: '1-0', reason: 'Schachmatt',
+    });
+  });
+  await page.goto('/#/review/moves-1');
+  const list = page.locator('.review-moves .movelist');
+  await expect(list.locator('.mv')).toHaveCount(7, { timeout: 60000 });
+  // Zugliste oben neben dem Brett (nicht erst nach Zusammenfassung und Genauigkeit)
+  const listBox = await list.boundingBox(); const boardBox = await page.locator('.board-wrap').boundingBox();
+  expect(listBox.y).toBeLessThan(boardBox.y + 100);
+  expect(listBox.x).toBeGreaterThan(boardBox.x + boardBox.width);
+  await list.locator('.mv', { hasText: 'Sf6' }).click();
+  await expect(page.locator('.explain-head')).toContainText('Patzer');
+  await expect(list.locator('.mv.current')).toContainText('Sf6');
+});
