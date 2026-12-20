@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.34.0';
+export const APP_VERSION = '2.35.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.35.0',
+    date: '2026-12-20',
+    items: [
+      'Partien von Lichess und chess.com kommen jetzt mit Uhr und Zugzeiten – und zählen in Einblicken, gespielter Stärke und Eröffnungen mit',
+      '„Deine Eröffnungen“: mit „Üben“ direkt zur passenden Linie im Eröffnungstrainer oder ins Konter-Training',
+      'Zeitnot bei Online-Partien genauer: die Uhr läuft erst ab dem dritten Halbzug',
+    ],
+  },
   {
     version: '2.34.0',
     date: '2026-12-19',
