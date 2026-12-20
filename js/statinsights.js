@@ -3,6 +3,8 @@
 import { Chess } from './vendor/chess.js';
 import { phaseOf } from './analysis.js';
 import { uciToMove } from './explain.js';
+import { LINES, strip } from './openings.js';
+import { counterForGame } from './counters.js';
 
 const BAD = new Set(['mistake', 'blunder', 'miss']);
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
@@ -29,18 +31,41 @@ export function performanceOf(g, myElo = null) {
  * @param {any[]} games analysierte Partien, älteste zuerst
  */
 export function performanceSeries(games) {
-  const pts = games.map((g) => ({ r: g.analysis?.rating?.[g.userColor], t: g.startedAt })).filter((x) => x.r);
+  const pts = games.map((g) => ({ r: g.analysis?.rating?.[g.userColor], t: g.startedAt || 0 })).filter((x) => x.r).sort((a, b) => a.t - b.t);
   const avg = pts.length ? Math.round((mean(pts.slice(-5).map((x) => x.r)) || 0) / 10) * 10 : null;
   return { points: pts, recentAvg: avg };
 }
 
 /** Eröffnungsfamilie aus dem Namen („Italienische Partie: Giuoco Piano“ → „Italienische Partie“) */
-export const openingFamily = (name) => String(name || '').split(/[:,(]/)[0].trim();
+export const openingFamily = (name) => String(name || '').split(/[:,(]| – /)[0].trim();
+
+/**
+ * Passendes Training zu einer Partie: die Eröffnungslinie für die eigene Farbe mit den meisten gleichen Zügen
+ * (mindestens 4 Halbzüge), sonst das Konter-Training, wenn der Gegner eine fragwürdige Eröffnung gespielt hat.
+ * @param {any} g
+ * @returns {{ href: string, label: string }|null}
+ */
+export function trainingForGame(g) {
+  const sans = Array.isArray(g.sans) ? g.sans.map(strip) : [];
+  if (g.startFen && g.startFen !== 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') return null;
+  const k = counterForGame(g);
+  let best = null; let bestLen = 0;
+  for (const l of LINES) {
+    if (l.side !== g.userColor) continue;
+    let n = 0;
+    while (n < l.moves.length && n < sans.length && strip(l.moves[n][0]) === sans[n]) n++;
+    if (n > bestLen) { best = l; bestLen = n; }
+  }
+  // Konter-Training passt genauer, wenn der Gegner früh abweicht (z. B. Stafford-Gambit statt Russisch)
+  if (k && (!best || bestLen < k.key + 1)) return { href: `#/konter/${k.id}`, label: 'Konter üben' };
+  if (best && bestLen >= 4) return { href: `#/opening/${best.id}`, label: 'Linie üben' };
+  return null;
+}
 
 /**
  * Erfolg je eigener Eröffnung (nach Farbe getrennt), ab minGames Partien, häufigste zuerst.
  * @param {any[]} games
- * @returns {{ name: string, color: 'w'|'b', n: number, score: number, acc: number|null }[]}
+ * @returns {{ name: string, color: 'w'|'b', n: number, score: number, acc: number|null, training: { href: string, label: string }|null }[]}
  */
 export function openingStats(games, minGames = 2) {
   /** @type {Map<string, any>} */
@@ -49,13 +74,18 @@ export function openingStats(games, minGames = 2) {
     const name = openingFamily(g.opening); const p = pointsOf(g);
     if (!name || p == null) continue;
     const k = `${g.userColor}|${name}`;
-    const x = by.get(k) || { name, color: g.userColor, n: 0, pts: 0, accs: [] };
+    const x = by.get(k) || { name, color: g.userColor, n: 0, pts: 0, accs: [], train: new Map() };
     x.n++; x.pts += p;
+    const t = trainingForGame(g);
+    if (t) x.train.set(t.href, { ...t, n: (x.train.get(t.href)?.n || 0) + 1 });
     const a = g.analysis?.accuracy?.[g.userColor]; if (a != null) x.accs.push(a);
     by.set(k, x);
   }
   return [...by.values()].filter((x) => x.n >= minGames)
-    .map((x) => ({ name: x.name, color: x.color, n: x.n, score: (x.pts / x.n) * 100, acc: mean(x.accs) }))
+    .map((x) => {
+      const t = [...x.train.values()].sort((a, b) => b.n - a.n)[0];
+      return { name: x.name, color: x.color, n: x.n, score: (x.pts / x.n) * 100, acc: mean(x.accs), training: t ? { href: t.href, label: t.label } : null };
+    })
     .sort((a, b) => b.n - a.n || b.score - a.score);
 }
 
@@ -85,7 +115,7 @@ export function phaseStats(games) {
 
 /**
  * Fehler in Zeitnot: Züge mit wenig Restzeit (unter 10 % der Grundzeit, mindestens 30 Sekunden) gegen die übrigen.
- * Nur Partien mit Uhr und gespeicherten Zugzeiten.
+ * Nur Partien mit Uhr und gespeicherten Zugzeiten (gegen den Computer, online, von Lichess/chess.com importiert).
  * @param {any[]} games
  */
 export function timePressureStats(games) {
@@ -104,7 +134,8 @@ export function timePressureStats(games) {
       if (m.color !== g.userColor) return;
       const bucket = left < limit ? low : rest;
       bucket.n++; if (BAD.has(m.cls)) bucket.bad++; if (m.accuracy != null) bucket.acc.push(m.accuracy);
-      left = left - (g.times[i] || 0) + (g.time.inc || 0);
+      // Online-Partien: die Uhr läuft erst ab dem dritten Halbzug (wie auf dem Server), vorher kein Abzug und kein Inkrement
+      if (!(g.online && i < 2)) left = left - (g.times[i] || 0) + (g.time.inc || 0);
     });
   }
   const view = (x) => ({ n: x.n, bad: x.bad, acc: mean(x.acc), per10: x.n ? (x.bad / x.n) * 10 : 0 });

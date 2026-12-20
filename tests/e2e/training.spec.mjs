@@ -147,7 +147,7 @@ test('Statistik: gespielte Stärke, Eröffnungen, Partiephasen und Zeitnot', asy
         return { color: i % 2 ? 'b' : 'w', cls: mine && i > 12 ? 'mistake' : 'good', accuracy: mine && i > 12 ? 40 : 90, motif: 'hanging', loss: 0, winBefore: 50, winAfter: 50 };
       });
       store.saveGame({
-        id: `ins-${k}`, startFen: START, moves, sans: [], userColor: 'w', botId: 'b5', rated: false, help: false,
+        id: `ins-${k}`, startFen: START, moves, sans: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'Nc3', 'Nf6', 'Nb1', 'Ng8', 'Nc3', 'Nf6', 'Nb1', 'Ng8', 'Nc3', 'Nf6', 'Nb1', 'Ng8'], userColor: 'w', botId: 'b5', rated: false, help: false,
         startedAt: Date.now() - (10 - k) * 3600000, endedAt: Date.now(), result: won ? '1-0' : '0-1', reason: won ? 'Schachmatt' : 'Zeit abgelaufen',
         opening: italian ? 'Italienische Partie: Giuoco Piano' : 'Spanische Partie', time: { base: 60000, inc: 0 },
         times: moves.map((_, i) => (i % 2 === 0 ? 8000 : 1000)),
@@ -155,11 +155,20 @@ test('Statistik: gespielte Stärke, Eröffnungen, Partiephasen und Zeitnot', asy
       });
     }
   });
+  // dazu eine von chess.com importierte Partie (mit Uhr) – zählt bei Einblicken und gespielter Stärke mit
+  await page.evaluate(async () => {
+    const { buildGame, saveImported, pgnClocks } = await import('/js/gameimport.js');
+    const pgn = '[TimeControl "60"]\n\n1. e4 {[%clk 0:00:59]} 1... e5 {[%clk 0:00:59]} 2. Nf3 {[%clk 0:00:20]} 2... Nc6 {[%clk 0:00:58]} 3. Bc4 {[%clk 0:00:05]} 3... Bc5 {[%clk 0:00:57]} *';
+    const g = buildGame({ sans: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'], white: { name: 'ich' }, black: { name: 'gegner' }, me: 'ich', result: '0-1', reason: 'Zeit abgelaufen', site: 'chesscom', extId: 'cc1', startedAt: Date.now() - 1000, ...pgnClocks(pgn) });
+    saveImported([{ ...g, analysis: { v: 2, evals: [], accuracy: { w: 50, b: 60 }, rating: { w: 700, b: 900 }, moves: g.moves.map((_, i) => ({ color: i % 2 ? 'b' : 'w', cls: 'good', accuracy: 60 })) } }]);
+  });
   await page.goto('/#/stats');
-  await expect(page.locator('.perf-card')).toContainText('≈ 1300'); // Schnitt der letzten 5: 1100–1500
+  await expect(page.locator('.perf-card')).toContainText('≈ 1220'); // letzte 5: 1200–1500 und die neueste, importierte mit 700 // Schnitt der letzten 5: 1100–1500
   const op = page.locator('.opening-stats');
   await expect(op).toContainText('Italienische Partie');
-  await expect(op.locator('tr', { hasText: 'Italienische Partie' })).toContainText('50 %');
+  const it = op.locator('tr', { hasText: 'Italienische Partie' });
+  await expect(it).toContainText('50 %');
+  await expect(it.getByRole('link', { name: 'Üben' })).toHaveAttribute('href', '#/opening/italian');
   await expect(op.locator('tr', { hasText: 'Spanische Partie' })).toContainText('2');
   const ins = page.locator('section', { hasText: 'Einblicke' }).first();
   await expect(ins).toContainText('Nach Partiephase');
@@ -167,5 +176,6 @@ test('Statistik: gespielte Stärke, Eröffnungen, Partiephasen und Zeitnot', asy
   await expect(ins).toContainText('In Zeitnot machst du deutlich mehr Fehler');
   await expect(ins).toContainText('auf Zeit verloren');
   await page.goto('/#/games');
-  await expect(page.locator('.game-acc').first()).toContainText('≈ 1500');
+  await expect(page.locator('.game-acc', { hasText: '≈ 1500' })).toBeVisible();
+  await expect(page.locator('.game-acc').first()).toContainText('≈ 700'); // importierte Partie, die neueste
 });

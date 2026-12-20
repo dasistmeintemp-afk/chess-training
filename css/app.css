@@ -395,6 +395,7 @@ cg-board piece.anim { z-index: 8; }
 .rush-variant > span:last-child { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 .rush-variant.last { border-color: var(--accent); }
 .rush-variant:hover { border-color: var(--accent); }
+.opening-table td:last-child { text-align: right; white-space: nowrap; }
 .op-name { display: inline-flex; align-items: center; gap: 6px; }
 .op-name .turn-dot { flex: none; }
 .retry-all-btn { width: 100%; margin-top: 8px; }

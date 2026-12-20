@@ -199,7 +199,7 @@ function insightsCard(analysed) {
   // Gegnerstärke
   /** @type {[string, (e: number) => boolean][]} */
   const groups = [['Gegner unter 1000', (e) => e < 1000], ['Gegner 1000–1599', (e) => e >= 1000 && e < 1600], ['Gegner ab 1600', (e) => e >= 1600]];
-  const gRows = groups.map(([label, f]) => { const gs = games.filter((g) => f(getBot(g.botId).elo)); return { label, gs }; }).filter((x) => x.gs.length);
+  const gRows = groups.map(([label, f]) => { const gs = games.filter((g) => g.botId && f(getBot(g.botId).elo)); return { label, gs }; }).filter((x) => x.gs.length);
   if (gRows.length) {
     card.append(section('Nach Gegnerstärke'));
     for (const { label, gs } of gRows) {
@@ -238,12 +238,16 @@ function openingsCard(allGames) {
   const card = h('section', { class: 'card opening-stats' }, h('h3', {}, icon('book', 18), 'Deine Eröffnungen'));
   if (!list.length) { card.append(h('p', { class: 'muted small' }, 'Ab zwei Partien mit derselben Eröffnung siehst du hier, wie gut sie dir liegt.')); return card; }
   const scoreColor = (v) => (v >= 60 ? 'var(--cta)' : v <= 40 ? 'var(--danger)' : 'inherit');
-  const tableRow = (x) => h('tr', {}, h('td', {}, h('span', { class: 'op-name' }, h('span', { class: `turn-dot ${x.color}`, title: x.color === 'w' ? 'mit Weiß' : 'mit Schwarz' }), x.name)), h('td', {}, x.n), h('td', { style: { color: scoreColor(x.score) } }, `${Math.round(x.score)} %`), h('td', {}, x.acc != null ? `${Math.round(x.acc)} %` : '–'));
-  card.append(h('table', { class: 'table' }, h('tr', {}, h('th', {}, 'Eröffnung'), h('th', {}, 'Partien'), h('th', {}, 'Punkte'), h('th', {}, 'Genauigkeit')), list.slice(0, 8).map(tableRow)));
+  const tableRow = (x) => h('tr', {}, h('td', {}, h('span', { class: 'op-name' }, h('span', { class: `turn-dot ${x.color}`, title: x.color === 'w' ? 'mit Weiß' : 'mit Schwarz' }), x.name)), h('td', {}, x.n), h('td', { style: { color: scoreColor(x.score) } }, `${Math.round(x.score)} %`), h('td', {}, x.acc != null ? `${Math.round(x.acc)} %` : '–'),
+    h('td', {}, x.training ? h('a', { class: 'btn small' + (x.score <= 40 ? ' primary' : ''), href: x.training.href, title: x.training.label }, icon('book', 14), 'Üben') : null));
+  card.append(h('table', { class: 'table opening-table' }, h('tr', {}, h('th', {}, 'Eröffnung'), h('th', {}, 'Partien'), h('th', {}, 'Punkte'), h('th', {}, 'Genauigkeit'), h('th', {}, '')), list.slice(0, 8).map(tableRow)));
   const enough = list.filter((x) => x.n >= 3);
   if (enough.length >= 2) {
     const best = enough.slice().sort((a, b) => b.score - a.score)[0]; const worst = enough.slice().sort((a, b) => a.score - b.score)[0];
-    if (best !== worst && best.score - worst.score >= 20) card.append(h('p', { class: 'small' }, `Am besten läuft ${best.name} (${Math.round(best.score)} %), am schwersten tust du dich mit ${worst.name} (${Math.round(worst.score)} %).`));
+    if (best !== worst && best.score - worst.score >= 20) {
+      card.append(h('p', { class: 'small' }, `Am besten läuft ${best.name} (${Math.round(best.score)} %), am schwersten tust du dich mit ${worst.name} (${Math.round(worst.score)} %).`,
+        worst.training ? h('a', { href: worst.training.href }, ` ${worst.training.label === 'Konter üben' ? 'Im Konter-Training' : 'Im Eröffnungstrainer'} üben`) : null));
+    }
   }
   return card;
 }
@@ -272,6 +276,9 @@ export function renderStats(root) {
     if (g.result === '1/2-1/2') { d++; b.d++; } else if (won) { w++; b.w++; } else { l++; b.l++; }
   }
   const analysed = games.filter((g) => g.analysis).reverse();
+  // Für Einblicke, gespielte Stärke und Eröffnungen zählen auch eigene Partien von Lichess und chess.com
+  const own = store.games().filter((g) => (!g.imported || g.external) && g.result);
+  const ownAnalysed = own.filter((g) => g.analysis).reverse();
   const accPts = analysed.map((g) => ({ v: g.analysis.accuracy[g.userColor] ?? 0, label: `${fmtDate(g.startedAt)} vs. ${getBot(g.botId).name}` }));
   const avgAcc = accPts.length ? accPts.reduce((a, b) => a + b.v, 0) / accPts.length : null;
   const ratingPts = ps.history.slice(-60).map((x) => ({ v: x.r, label: fmtDate(x.t) }));
@@ -297,9 +304,9 @@ export function renderStats(root) {
       h('section', { class: 'card' }, h('h3', {}, 'Puzzle-Wertung'), lineChart(ratingPts, { label: 'Verlauf der Puzzle-Wertung' })),
       puzzleThemeCard(ps),
       weaknessCard(analysed),
-      performanceCard(analysed),
-      insightsCard(analysed),
-      openingsCard(games),
+      performanceCard(ownAnalysed),
+      insightsCard(ownAnalysed),
+      openingsCard(own),
       achievementsCard(),
       h('section', { class: 'card' }, h('h3', {}, 'Deine Zugqualität'), bars),
       h('section', { class: 'card' }, h('h3', {}, 'Bilanz pro Gegner'),

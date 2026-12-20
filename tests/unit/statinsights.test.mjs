@@ -54,3 +54,16 @@ test('Analyse: alle eigenen Fehler der Reihe nach, Stärke in Worten', () => {
   assert.equal(performanceText(900, { oppElo: 1200 }).sub, '300 unter der Stärke deines Gegners');
   assert.equal(performanceText(null), null);
 });
+
+test('Eröffnungen: passendes Training je Partie und Gruppe', async () => {
+  const { trainingForGame } = await import('../../js/statinsights.js');
+  const it = { userColor: 'w', sans: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'c3'] };
+  assert.deepEqual(trainingForGame(it), { href: '#/opening/italian', label: 'Linie üben' });
+  assert.equal(trainingForGame({ ...it, userColor: 'b' })?.href === '#/opening/italian', false, 'nur Linien der eigenen Farbe');
+  // Stafford-Gambit des Gegners: Konter-Training für Weiß
+  const st = { userColor: 'w', sans: ['e4', 'e5', 'Nf3', 'Nf6', 'Nxe5', 'Nc6', 'Nxc6', 'dxc6'] };
+  assert.deepEqual(trainingForGame(st), { href: '#/konter/k-stafford', label: 'Konter üben' });
+  assert.equal(trainingForGame({ userColor: 'w', sans: ['a3', 'h6', 'h3', 'a6'] }), null);
+  const rows = openingStats([{ ...it, opening: 'Italienisch – Giuoco Piano', result: '0-1' }, { ...it, opening: 'Italienisch – Zweispringer', result: '1-0' }]);
+  assert.deepEqual([rows[0].name, rows[0].n, rows[0].training.href], ['Italienisch', 2, '#/opening/italian']);
+});
