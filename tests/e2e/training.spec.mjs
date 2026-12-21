@@ -1,6 +1,6 @@
 // Trainingsbereiche: Explorer, Fallen-Kurs, „Was droht?“, Stufen-Pfad.
 import { readFileSync } from 'node:fs';
-import { test, expect, playMove, playSolution } from './helpers.mjs';
+import { test, expect, playMove, playSolution, PUZZLES } from './helpers.mjs';
 
 test('Eröffnungs-Explorer: Statistik und Training gegen die Datenbank', async ({ page }) => {
   await page.goto('/#/explorer');
@@ -212,4 +212,57 @@ test('Lektionen festigen: Übungsrunde mit Puzzles zum Thema, Schritt im Pfad, W
   await expect(page.locator('.lesson-card')).toContainText('1 von 1 auf Anhieb richtig');
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('sct.lessonreview'))['values:4']);
   expect(st.box).toBe(1);
+});
+
+test('Leitplan: Fehlerquote mit Ziel, Einheit für heute, Empfehlungen, Tagesplan auf der Startseite', async ({ page }) => {
+  await page.goto('/#/games');
+  await expect(page.locator('main')).toContainText('Noch keine Partien');
+  await page.evaluate(async () => {
+    const { store } = await import('/js/storage.js');
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const moves = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'f8c5', 'b1c3', 'g8f6'];
+    for (let k = 0; k < 6; k++) {
+      store.saveGame({ id: `lp${k}`, startFen: START, moves, sans: [], userColor: 'w', botId: 'b5', startedAt: Date.now() - (10 - k) * 86400000, endedAt: Date.now(), result: '0-1', reason: 'Schachmatt',
+        analysis: { v: 2, evals: [], accuracy: { w: 60, b: 70 }, rating: { w: 900, b: 1000 }, moves: moves.map((_, i) => ({ color: i % 2 ? 'b' : 'w', cls: i === 2 || i === 4 ? 'blunder' : 'good', accuracy: 70, motif: 'hanging' })) } });
+    }
+  });
+  await page.goto('/#/leitplan');
+  const goal = page.locator('.lp-goal');
+  await expect(goal.locator('.lp-big')).toHaveText('2,0');
+  await expect(goal).toContainText('unter 4,0');
+  await expect(page.locator('.lp-recs')).toContainText('Häufigste Fehlerursache');
+  await expect(page.locator('.lp-recs a').first()).toHaveAttribute('href', '#/sicherheitscheck');
+  await page.locator('.lp-minutes button', { hasText: '20 Min.' }).click();
+  await expect(page.locator('.lp-block', { hasText: 'Sicherheits-Check' })).toContainText('0/5');
+  await page.locator('.lp-minutes button', { hasText: '60 Min.' }).click();
+  await expect(page.locator('.lp-block', { hasText: 'Sicherheits-Check' })).toContainText('0/15');
+  await page.goto('/#/');
+  await expect(page.locator('.plan')).toContainText('Heute – dein Leitplan');
+  await expect(page.locator('.plan-item', { hasText: 'Sicherheits-Check' })).toBeVisible();
+});
+
+test('Sicherheits-Check: sicher oder Fehler erkennen, Widerlegung selbst finden', async ({ page }) => {
+  await page.goto('/#/sicherheitscheck');
+  const card = page.locator('.safety-card');
+  let refuted = 0; let safe = 0;
+  for (let i = 0; i < 4; i++) {
+    await expect(card).toHaveAttribute('data-key', /^p\d+(x|ok)$/);
+    const key = await card.getAttribute('data-key');
+    const pz = PUZZLES.find((p) => p.id === +key.match(/\d+/)[0]);
+    if (key.endsWith('ok')) {
+      await card.getByRole('button', { name: 'Sicher' }).click();
+      await expect(card).toContainText('Richtig – der Zug ist in Ordnung');
+      safe++;
+    } else {
+      await card.getByRole('button', { name: 'Fehler' }).click();
+      await expect(card).toContainText('Zeig jetzt, wie der Gegner ihn bestraft');
+      await playMove(page, pz.moves[1]);
+      await expect(card).toContainText('Widerlegung gefunden');
+      refuted++;
+    }
+    await card.getByRole('button', { name: /Nächstes Beispiel|Auswertung/ }).click();
+  }
+  expect(refuted + safe).toBe(4);
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem('sct.safetycheck')));
+  expect([st.n, st.correct, st.refuted]).toEqual([4, 4, refuted]);
 });

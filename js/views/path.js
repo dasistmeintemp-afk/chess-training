@@ -9,6 +9,7 @@ import { loadPuzzles, loadPuzzleRange } from '../puzzles.js';
 import { currentStrength } from '../program.js';
 import { store } from '../storage.js';
 import { dueReviews, practiceData } from '../lessonpractice.js';
+import { STAGE_TARGET, ownAnalysed, errorRate } from '../leitplan.js';
 
 const EXAM_N = 10; const EXAM_PASS = 7;
 
@@ -49,7 +50,10 @@ function stageCard(st, s, open) {
     h('div', { class: 'tile-icon ' + st.grad }, s.passed ? icon('check', 22) : icon(st.icon, 22)),
     h('div', { class: 'grow' }, h('b', {}, `${st.title} · ${st.range}`), h('div', { class: 'muted small' }, s.skipped ? 'Übersprungen – du kennst die Regeln schon' : s.passed ? (st.exam ? 'Bestanden' : 'Geschafft') : `${s.done}/${s.total} Schritte · ${st.desc}`)),
     icon('next', 18, 'chev'));
+  const target = STAGE_TARGET[st.id];
+  const er = open && target ? errorRate(ownAnalysed()).recent : null;
   return h('section', { class: 'card path-stage' + (s.passed ? ' passed' : '') + (open ? ' current' : '') }, head, bar.el,
+    open && target ? h('a', { class: 'path-target small', href: '#/leitplan' }, icon('target', 14), ` Ziel dieser Stufe: unter ${String(target).replace('.', ',')} Fehler je Partie`, er != null ? h('span', { class: er <= target ? 'ok' : 'muted' }, ` · du: ${er.toFixed(1).replace('.', ',')}`) : h('span', { class: 'muted' }, ' · analysiere Partien, um es zu messen')) : null,
     open && nextStep ? h('a', { class: 'btn primary', href: nextStep.href, style: 'width:100%;margin-top:10px' }, icon('play', 18), `Weiter: ${nextStep.title}`) : null, body);
 }
 

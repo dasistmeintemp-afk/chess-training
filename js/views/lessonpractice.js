@@ -68,7 +68,7 @@ export function renderLessonPractice(root, id) {
   }
   function finish() {
     const r = savePracticeRound(id, ok, list.map((p) => p.id));
-    store.logActivity('puzzle');
+    store.logActivity('practice');
     const passed = ok >= PASS;
     if (passed) sound.good();
     label.replaceChildren(`${ok} von ${list.length} richtig`, dots());

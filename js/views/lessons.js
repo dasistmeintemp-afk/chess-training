@@ -507,7 +507,7 @@ export function renderLesson(root, id) {
     const score = tasks.filter((i) => firstTry.has(i)).length;
     if (review) {
       const ok = [...reviewed.values()].filter(Boolean).length;
-      store.logActivity('lesson');
+      store.logActivity('review');
       sound.good();
       content.replaceChildren(
         h('div', { class: 'result-ico g-teal' }, icon('refresh', 32)), h('h2', { class: 'center' }, 'Wiederholung geschafft'),

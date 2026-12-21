@@ -119,7 +119,7 @@ export function renderTrapTrainer(root, id, mode) {
       h('button', { class: 'btn small', onclick: () => { clean = false; const m = playLine(ply); show([m.from, m.to]); stepSet(); } }, icon('eye', 16), 'Zeigen'));
   }
   function finishSet() {
-    saveTrapResult(t.id, 'set', clean);
+    saveTrapResult(t.id, 'set', clean); store.logActivity('trap');
     store.logActivity('opening');
     if (clean) sound.good();
     msg.innerHTML = clean ? '<p><b style="color:var(--accent)">Falle gestellt – fehlerfrei!</b></p>' : '<p><b>Geschafft.</b> Spiele sie noch einmal ohne Hilfe, damit sie als gelernt zählt.</p>';
@@ -183,7 +183,7 @@ export function renderTrapTrainer(root, id, mode) {
     const wm = mine ? winPctFor(mine.score, user) : 0;
     const bait = new Chess(baitFen).move(moves[t.bait]);
     if (wm >= wb - 12) {
-      saveTrapResult(t.id, 'avoid', clean);
+      saveTrapResult(t.id, 'avoid', clean); store.logActivity('trap');
       store.logActivity('opening');
       sound.good();
       msg.innerHTML = `<p><b style="color:var(--accent)">${sanDe(m.san)} – gut, du bist nicht in die Falle getappt!</b></p>`;
