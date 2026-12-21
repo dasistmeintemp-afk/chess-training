@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.35.0';
+export const APP_VERSION = '2.36.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.36.0',
+    date: '2026-12-21',
+    items: [
+      'Dein Leitplan: Fehlerquote mit Ziel je Stufe, die Trainingseinheit für heute (20, 40 oder 60 Minuten), Empfehlungen aus deinen Partien und ein Wochenrückblick',
+      'Sicherheits-Check: sicher oder Patzer? Vor jedem Zug prüfen – und bei einem Patzer die Widerlegung selbst finden',
+      'Lektionen festigen: nach 32 Lektionen eine Übungsrunde mit 6 echten Puzzles zum Thema, als eigener Schritt im Stufen-Pfad',
+      'Wiederholung: Aufgaben aus abgeschlossenen Lektionen kommen nach 1, 3, 7, 16 und 35 Tagen wieder',
+    ],
+  },
   {
     version: '2.35.0',
     date: '2026-12-20',
