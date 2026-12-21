@@ -11,6 +11,7 @@ import { evalPosition } from '../analysis.js';
 import { winPctFor, formatScore, getEngine } from '../engine.js';
 import { explainWrongMove } from '../explain.js';
 import { lessonProgress, nextLesson, nextRuleLesson } from '../due.js';
+import { scheduleLesson, reviewLesson, reviewAnswer, hasPractice, ROUND } from '../lessonpractice.js';
 
 const KEY = 'sct.lessons';
 export { lessonProgress, nextLesson, nextRuleLesson };
@@ -57,15 +58,27 @@ export function renderLessonList(root) {
 }
 
 export function renderLesson(root, id) {
-  const lesson = getLesson(id);
+  // „Wiederholung“: fällige Aufgaben und Quizfragen aus abgeschlossenen Lektionen, wie eine Lektion durchgespielt
+  const review = id === 'wiederholung';
+  /** @type {any} */
+  const lesson = review ? reviewLesson() : getLesson(id);
   if (!lesson) { location.hash = '#/lessons'; return () => {}; }
-  const cat = categoryOf(lesson);
+  if (review && !lesson.steps.length) {
+    root.append(header('Wiederholung', { back: '#/path' }), h('main', { class: 'page narrow' }, h('section', { class: 'card center' },
+      h('div', { class: 'result-ico g-green' }, icon('check', 32)), h('h2', {}, 'Nichts fällig'),
+      h('p', { class: 'muted' }, 'Aufgaben aus abgeschlossenen Lektionen kommen nach 1, 3, 7, 16 und 35 Tagen wieder – so bleibt das Gelernte hängen.'),
+      h('a', { class: 'btn primary', href: '#/path' }, 'Zum Stufen-Pfad'))));
+    return () => {};
+  }
+  const cat = review ? { title: 'Wiederholung', grad: 'g-teal' } : categoryOf(lesson);
   const rules = lesson.cat === 'rules';
   /** @type {any[]} */
   const list = rules ? RULE_LESSONS : LESSONS;
-  const back = rules ? '#/basics' : '#/lessons';
+  const back = review ? '#/path' : rules ? '#/basics' : '#/lessons';
   const prog = lessonProgress();
-  const state = prog[id] || {};
+  const state = review ? {} : prog[id] || {};
+  const reviewed = new Map(); // Wiederholung: Schlüssel -> auf Anhieb richtig?
+  const noteReview = (st, ok) => { if (review && st._key && !reviewed.has(st._key)) { reviewed.set(st._key, ok); reviewAnswer(st._key, ok); } };
   let idx = state.done ? 0 : Math.min(state.step || 0, lesson.steps.length - 1);
   const solved = new Set(); // Schritte, die erledigt sind (Weiter freigeschaltet)
   const firstTry = new Set(state.firstTry || []);
@@ -91,6 +104,7 @@ export function renderLesson(root, id) {
         h('div', { class: 'lesson-nav' }, prevBtn, nextBtn))));
 
   function persist(extra = {}) {
+    if (review) return;
     const p = lessonProgress();
     p[id] = { ...(p[id] || {}), step: idx, firstTry: [...firstTry], ...extra };
     saveProgress(p);
@@ -116,6 +130,7 @@ export function renderLesson(root, id) {
     prevBtn.disabled = idx === 0;
     content.replaceChildren();
     content.classList.remove('lesson-anim'); void content.offsetWidth; content.classList.add('lesson-anim');
+    if (st._from) content.append(h('div', { class: 'muted small review-from' }, icon('refresh', 14), ` Aus der Lektion „${st._from}“`));
     if (st.stars) return renderStars(st);
     if (st.game) return renderPawnGame(st);
     if (st.chase) return renderChase(st);
@@ -336,10 +351,12 @@ export function renderLesson(root, id) {
         tries++;
         const ok = i === st.answer;
         e.currentTarget.classList.add(ok ? 'right' : 'wrong');
+        if (!ok) noteReview(st, false);
         if (ok) {
           sound.good();
           solved.add(idx);
           if (tries === 1) firstTry.add(idx);
+          noteReview(st, tries === 1);
           persist();
           fb.innerHTML = `<p><b style="color:var(--accent)">Richtig!</b> ${st.explain}</p>`;
           setNext(true);
@@ -412,6 +429,7 @@ export function renderLesson(root, id) {
     task.done = true;
     solved.add(idx);
     if (!task.failed && !viaSolution) firstTry.add(idx);
+    noteReview(task.st, !task.failed && !viaSolution);
     persist();
     if (!viaSolution) sound.good();
     task.msg.innerHTML = viaSolution ? '<b>Lösung:</b>' : `<b style="color:var(--accent)">${task.failed ? 'Gelöst (mit Hilfe).' : 'Richtig!'}</b>`;
@@ -487,7 +505,19 @@ export function renderLesson(root, id) {
   function finish() {
     const tasks = lesson.steps.map((s, i) => (isExercise(s) ? i : -1)).filter((i) => i >= 0);
     const score = tasks.filter((i) => firstTry.has(i)).length;
+    if (review) {
+      const ok = [...reviewed.values()].filter(Boolean).length;
+      store.logActivity('lesson');
+      sound.good();
+      content.replaceChildren(
+        h('div', { class: 'result-ico g-teal' }, icon('refresh', 32)), h('h2', { class: 'center' }, 'Wiederholung geschafft'),
+        h('p', { class: 'center' }, `${ok} von ${reviewed.size} auf Anhieb richtig. Richtige kommen erst in ein paar Tagen wieder, die anderen schon morgen.`),
+        h('div', { class: 'row-btns', style: { justifyContent: 'center' } }, h('a', { class: 'btn primary', href: '#/path' }, 'Zum Stufen-Pfad')));
+      nextBtn.disabled = true;
+      return;
+    }
     persist({ done: true, score, step: 0, doneAt: Date.now() });
+    scheduleLesson(lesson);
     store.logActivity('lesson');
     sound.good();
     const i = list.indexOf(lesson);
@@ -496,8 +526,10 @@ export function renderLesson(root, id) {
       h('div', { class: 'result-ico g-gold' }, icon('trophy', 32)),
       h('h2', { class: 'center' }, 'Lektion abgeschlossen!'),
       h('p', { class: 'center' }, tasks.length ? `${score} von ${tasks.length} Übungen auf Anhieb richtig.` : 'Gut gemacht.'),
+      hasPractice(lesson.id) ? h('p', { class: 'center muted small' }, `Festige das Gelernte mit ${ROUND} echten Puzzles zum Thema.`) : null,
       h('div', { class: 'row-btns', style: { justifyContent: 'center' } },
-        nxt ? h('a', { class: 'btn primary', href: `#/lesson/${nxt.id}` }, 'Nächste Lektion', icon('next', 18)) : null,
+        hasPractice(lesson.id) ? h('a', { class: 'btn primary', href: `#/lesson/${lesson.id}/uebung` }, icon('target', 18), 'Jetzt üben') : null,
+        nxt ? h('a', { class: 'btn' + (hasPractice(lesson.id) ? '' : ' primary'), href: `#/lesson/${nxt.id}` }, 'Nächste Lektion', icon('next', 18)) : null,
         h('a', { class: 'btn', href: back }, 'Zur Übersicht')));
     nextBtn.disabled = true;
   }

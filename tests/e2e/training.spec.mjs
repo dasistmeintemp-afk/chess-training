@@ -1,5 +1,6 @@
 // Trainingsbereiche: Explorer, Fallen-Kurs, „Was droht?“, Stufen-Pfad.
-import { test, expect, playMove } from './helpers.mjs';
+import { readFileSync } from 'node:fs';
+import { test, expect, playMove, playSolution } from './helpers.mjs';
 
 test('Eröffnungs-Explorer: Statistik und Training gegen die Datenbank', async ({ page }) => {
   await page.goto('/#/explorer');
@@ -178,4 +179,37 @@ test('Statistik: gespielte Stärke, Eröffnungen, Partiephasen und Zeitnot', asy
   await page.goto('/#/games');
   await expect(page.locator('.game-acc', { hasText: '≈ 1500' })).toBeVisible();
   await expect(page.locator('.game-acc').first()).toContainText('≈ 700'); // importierte Partie, die neueste
+});
+
+test('Lektionen festigen: Übungsrunde mit Puzzles zum Thema, Schritt im Pfad, Wiederholung fälliger Aufgaben', async ({ page }) => {
+  const data = JSON.parse(readFileSync(new URL('../../data/lesson-practice.json', import.meta.url), 'utf8'));
+  await page.goto('/#/path');
+  const step = page.locator('.path-step', { hasText: '6 Puzzles: Die Gabel' }); // Einsteiger ist die aktuelle Stufe (aufgeklappt)
+  await expect(step).toBeVisible();
+  await step.click();
+  await expect(page).toHaveURL(/#\/lesson\/fork\/uebung$/);
+  // sechs Puzzles: alle lösen
+  for (let i = 0; i < 6; i++) {
+    await expect(page.locator('.side-col')).toContainText(`Aufgabe ${i + 1} von 6`);
+    const id = +(await page.locator('.side-col').textContent()).match(/Puzzle #(\d+)/)[1];
+    const pz = data.fork.find((p) => p.id === id);
+    await playSolution(page, pz);
+    await page.getByRole('button', { name: /Nächste Aufgabe|Auswertung/ }).click();
+  }
+  await expect(page.locator('.side-col')).toContainText('Gefestigt!');
+  await page.goto('/#/path');
+  await expect(page.locator('.path-step.done', { hasText: '6 Puzzles: Die Gabel' })).toBeVisible();
+  // Wiederholung: eine Aufgabe aus der Lektion ist fällig
+  await page.evaluate(() => {
+    localStorage.setItem('sct.lessonreview', JSON.stringify({ 'values:4': { box: 0, due: Date.now() - 1000 } }));
+  });
+  await page.reload();
+  await page.locator('.path-review').click();
+  await expect(page.locator('.review-from')).toContainText('Figurenwert und Abtausch');
+  await page.locator('.quiz-opt').nth(1).click();
+  await expect(page.locator('.quiz-fb')).toContainText('Richtig');
+  await page.locator('.lesson-nav .btn.primary').click();
+  await expect(page.locator('.lesson-card')).toContainText('1 von 1 auf Anhieb richtig');
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem('sct.lessonreview'))['values:4']);
+  expect(st.box).toBe(1);
 });

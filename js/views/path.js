@@ -8,12 +8,14 @@ import { solveSequence } from './puzzles.js';
 import { loadPuzzles, loadPuzzleRange } from '../puzzles.js';
 import { currentStrength } from '../program.js';
 import { store } from '../storage.js';
+import { dueReviews, practiceData } from '../lessonpractice.js';
 
 const EXAM_N = 10; const EXAM_PASS = 7;
 
 export function renderPath(root) {
   const main = h('main', { class: 'page' }, loading(4));
   root.append(header('Stufen-Pfad', { back: '#/train' }), main);
+  practiceData().catch(() => {}); // Übungen schon mal laden (auch für offline)
   loadPuzzles().then((puzzles) => {
     const cur = currentStage(puzzles);
     const strength = currentStrength();
@@ -21,6 +23,11 @@ export function renderPath(root) {
       h('div', { class: 'card' },
         h('b', {}, `Deine Stufe: ${cur.title} (${cur.range})`),
         h('p', { class: 'muted small' }, `Jede Stufe ab „Einsteiger“ endet mit einer Prüfung: ${EXAM_N} Puzzles, ${EXAM_PASS} musst du lösen. Du kannst die Prüfung jederzeit ablegen – wer sie besteht, darf weiter. Geschätzte Stärke: ${strength.value} (aus ${strength.source}).`)),
+      (() => {
+        const due = dueReviews().length;
+        return due ? h('a', { class: 'card path-review', href: '#/lesson/wiederholung' }, h('div', { class: 'lead g-teal' }, icon('refresh', 20)),
+          h('div', { class: 'grow' }, h('b', {}, `Wiederholung: ${due} ${due === 1 ? 'Aufgabe' : 'Aufgaben'} fällig`), h('div', { class: 'muted small' }, 'Aus deinen abgeschlossenen Lektionen – damit das Gelernte sitzt.')), icon('next', 18, 'chev')) : null;
+      })(),
       ...STAGES.map((st) => stageCard(st, stageStatus(st, puzzles), st === cur)));
   });
 }

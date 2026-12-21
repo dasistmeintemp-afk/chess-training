@@ -86,6 +86,7 @@ const routes = [
   [/^trap\/([\w-]+)\/(set|avoid)$/, view('traps', 'renderTrapTrainer'), 'train', false],
   [/^program\/test$/, view('program', 'renderPlacement'), 'train', false],
   [/^classic\/(.+)$/, view('classics', 'renderClassic'), 'train', false],
+  [/^lesson\/([\w-]+)\/uebung$/, view('lessonpractice', 'renderLessonPractice'), 'train', false],
   [/^lesson\/(.+)$/, view('lessons', 'renderLesson'), 'train', false],
   [/^mistakes(?:\/(\w+))?$/, (r, m) => view('mistakes', 'renderMistakes')(r, m || null), 'train', false],
   [/^openings$/, view('openings', 'renderOpeningList'), 'train', true],

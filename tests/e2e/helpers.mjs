@@ -57,7 +57,8 @@ export async function playMove(page, uci) {
   // Umwandlung: Figur im Auswahlfenster wählen (Reihenfolge Dame, Turm, Läufer, Springer)
   if (uci[4]) {
     const promo = page.locator('.promo-btn');
-    if (await promo.first().isVisible({ timeout: 1500 }).catch(() => false)) await promo.nth('qrbn'.indexOf(uci[4])).click();
+    // auf das Auswahlfenster warten (isVisible wartet nicht); erscheint keins, wurde automatisch umgewandelt
+    if (await promo.first().waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await promo.nth('qrbn'.indexOf(uci[4])).click();
   }
 }
 

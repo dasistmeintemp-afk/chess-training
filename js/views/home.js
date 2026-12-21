@@ -10,6 +10,7 @@ import { newAchievements } from '../achievements.js';
 import { revealAchievements } from '../celebrate.js';
 import { syncState } from '../sync.js';
 import { dailyResult, dailyStreak, dayKey } from '../competitions.js';
+import { dueReviews } from '../lessonpractice.js';
 import { loadProgram, weekProgress, currentStrength } from '../program.js';
 import { onlineState, onlinePending, opponentOf } from '../online.js';
 
@@ -44,6 +45,7 @@ function dailyPlan() {
   if (wp) items = programDailyItems(wp);
   if (!wp) {
   if (nl) items.push({ icon: 'cap', label: `Lektion: ${nl.title}`, href: `#/lesson/${nl.id}`, have: today.lesson || 0, need: 1 });
+  { const due = Math.min(10, dueReviews().length); if (due) items.push({ icon: 'refresh', label: `Lektionen wiederholen (${due})`, href: '#/lesson/wiederholung', have: 0, need: 1 }); }
   items.push({ icon: 'puzzle', label: '5 Puzzles lösen', href: '#/puzzles', have: today.puzzle || 0, need: 5 });
   items.push({ icon: 'zap', label: dailyStreak() > 1 ? `Tagespuzzle (🔥 ${dailyStreak()} Tage)` : 'Tagespuzzle', href: '#/tagespuzzle', have: dailyResult(dayKey()) ? 1 : 0, need: 1 });
   if (dueM || today.mistake) items.push({ icon: 'target', label: 'Eigene Fehler wiederholen', href: '#/mistakes', have: today.mistake || 0, need: Math.max(1, Math.min(5, dueM + (today.mistake || 0))) });
