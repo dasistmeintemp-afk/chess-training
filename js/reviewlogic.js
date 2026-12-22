@@ -43,6 +43,9 @@ export function guideMoments(A, userColor) {
     .map((k) => ({ ...k, quizPly: k.kind === 'chance' ? k.ply + 1 : k.ply }))
     .filter((k) => A.moves[k.quizPly]?.color === userColor && A.moves[k.quizPly].before?.best);
 }
+/** Halbzüge einer Seite mit dieser Bewertung (für die Sprünge aus der Zusammenfassung) */
+export const pliesOf = (moves, color, cls) => moves.map((m, i) => (m.color === color && m.cls === cls ? i : -1)).filter((i) => i >= 0);
+
 /** „Fehler nochmal versuchen“: alle eigenen Fehler, Patzer und verpassten Chancen der Partie, der Reihe nach */
 export function retryMoments(A, userColor) {
   return A.moves.map((m, i) => ({ m, i }))

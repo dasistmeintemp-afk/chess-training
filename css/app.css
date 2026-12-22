@@ -359,6 +359,10 @@ cg-board piece.anim { z-index: 8; }
 .cls-table { margin-top: 10px; text-align: left; font-size: .85em; width: 100%; }
 .cls-row { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 6px; padding: 3px 0; }
 .cls-row.zero { opacity: .45; }
+.cls-row { grid-template-columns: 26px 1fr auto 14px; }
+.cls-jump { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.cls-jump:hover, .cls-jump:focus-visible { background: var(--surface2); }
+.cls-jump .chev { opacity: .5; }
 .explain-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
 .explain { animation: fadeUp .25s var(--ease); }
 .explain p { font-size: .96em; }

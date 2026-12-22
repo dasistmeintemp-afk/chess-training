@@ -139,3 +139,24 @@ test('Fehler nochmal versuchen: alle eigenen Fehler der Reihe nach selbst korrig
   await panel.getByRole('button', { name: 'Nochmal' }).click();
   await expect(panel).toContainText(/Fehler nochmal versuchen · 1 von/);
 });
+
+test('Zusammenfassung: Klick auf eine Bewertung (z. B. Patzer) springt zum Zug', async ({ page }) => {
+  await page.goto('/#/games');
+  await expect(page.locator('main')).toContainText('Noch keine Partien');
+  await page.evaluate(async () => {
+    const s = JSON.parse(localStorage.getItem('sct.settings') || '{}');
+    localStorage.setItem('sct.settings', JSON.stringify({ ...s, analysisDepth: 10 }));
+    const { store } = await import('/js/storage.js');
+    store.saveGame({
+      id: 'jump-1', startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'], sans: ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'],
+      userColor: 'b', botId: 'b3', rated: false, help: false, startedAt: Date.now() - 60000, endedAt: Date.now(), result: '1-0', reason: 'Schachmatt',
+    });
+  });
+  await page.goto('/#/review/jump-1');
+  const blunder = page.locator('.summary .sum-col').nth(1).locator('.cls-jump', { hasText: 'Patzer' });
+  await blunder.click({ timeout: 60000 });
+  await expect(page.locator('.explain-head')).toContainText('Sf6');
+  await expect(page.locator('.review-moves .mv.current')).toContainText('Sf6');
+  await expect(page.locator('.summary .cls-row.zero').first()).not.toHaveAttribute('role', 'button'); // leere Zeilen sind nicht klickbar
+});

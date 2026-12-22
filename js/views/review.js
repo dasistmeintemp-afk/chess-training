@@ -13,7 +13,7 @@ import { addMistakesFromGame } from './mistakes.js';
 import { playFromPosition } from './play.js';
 import { counterForGame } from '../counters.js';
 import { getBot } from '../bots.js';
-import { isError, nextMistake as findNextMistake, judgeAttempt, guideMoments, retryMoments, performanceText, GUIDE_PROMPT, guideVerdict, variationOf, playerName, toPgn, extendVariation, startVariation, variationBoardState } from '../reviewlogic.js';
+import { isError, nextMistake as findNextMistake, judgeAttempt, guideMoments, retryMoments, pliesOf, performanceText, GUIDE_PROMPT, guideVerdict, variationOf, playerName, toPgn, extendVariation, startVariation, variationBoardState } from '../reviewlogic.js';
 
 export function renderReview(root, idParam) {
   // „…?besprechen“: nach der Analyse gleich die geführte Besprechung starten
@@ -511,6 +511,16 @@ export function renderReview(root, idParam) {
 
   function summaryCard(A) {
     const names = { w: playerName(game, 'w'), b: playerName(game, 'b') };
+    // Klick auf eine Bewertung springt zum Zug; weitere Klicks zum nächsten Zug dieser Art
+    const seen = new Map();
+    const jump = (c, k) => {
+      const list = pliesOf(A.moves, c, k);
+      if (!list.length) return;
+      const key = c + k; const n = ((seen.get(key) ?? -1) + 1) % list.length;
+      seen.set(key, n);
+      goTo(list[n]);
+      if (list.length > 1) toast(`${CLS[k].label} ${n + 1} von ${list.length}`, 1500);
+    };
     const col = (c) => {
       const counts = countClasses(A.moves, c);
       return h('div', { class: 'sum-col' },
@@ -518,7 +528,9 @@ export function renderReview(root, idParam) {
         accuracyRing(A.accuracy[c], accColor(A.accuracy[c])),
         h('div', { class: 'muted small' }, 'Genauigkeit'),
         A.rating[c] ? h('div', { class: 'muted small' }, `≈ ${A.rating[c]} Elo (Partie)`) : null,
-        h('div', { class: 'cls-table' }, CLS_ORDER.map((k) => h('div', { class: 'cls-row' + (counts[k] ? '' : ' zero') }, clsBadge(k), h('span', {}, CLS[k].label), h('b', {}, counts[k] || 0)))));
+        h('div', { class: 'cls-table' }, CLS_ORDER.map((k) => (counts[k]
+          ? h('button', { class: 'cls-row cls-jump', title: `Zu ${counts[k] === 1 ? 'diesem Zug' : 'diesen Zügen'} springen`, onclick: () => jump(c, k) }, clsBadge(k), h('span', {}, CLS[k].label), h('b', {}, counts[k]), icon('next', 14, 'chev'))
+          : h('div', { class: 'cls-row zero' }, clsBadge(k), h('span', {}, CLS[k].label), h('b', {}, 0))))));
     };
     const res = game.result ? `${game.result} · ${game.reason}` : '';
     // Gespielte Stärke: groß, mit Vergleich zur eigenen Wertung (bzw. zum Computergegner)
