@@ -33,7 +33,7 @@ COPY sounds /app/public/sounds
 # Server-Engine (siehe oben); libstdc++ brauchen die Stockfish-Programme
 RUN apk add --no-cache libstdc++
 COPY --from=stockfish /stockfish-avx2 /stockfish-sse41 /usr/local/bin/
-COPY data/puzzles-index.json data/puzzles-r*.json data/threats.json data/repertoire.json data/explorer.json data/master-games.json /app/public/data/
+COPY data/puzzles-index.json data/puzzles-r*.json data/threats.json data/lesson-practice.json data/repertoire.json data/explorer.json data/master-games.json /app/public/data/
 # Starke Engine (optional in der App ladbar): offizielles Stockfish.js-Release, per SHA-256 geprüft
 RUN mkdir -p /app/public/engine-full && cd /app/public/engine-full \
  && wget -q https://github.com/nmrugg/stockfish.js/releases/download/v19.0.1/stockfish-19.js \

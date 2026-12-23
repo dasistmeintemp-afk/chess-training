@@ -148,6 +148,8 @@ jobs:
         run: |
           docker run -d --name st -p 8080:8080 -e INVITE_CODE=ci-einladung -e ENGINE_THREADS=2 schachtrainer-test
           for i in $(seq 1 60); do curl -fs http://127.0.0.1:8080/api/health && break; sleep 1; done
+          # jede Datei der Offline-Liste muss der Container ausliefern (sonst scheitert das Update im Browser)
+          for f in $(grep -oP "^  '\K[^']+(?=',$)" sw.js | grep -v '^\./$'); do curl -fs -o /dev/null "http://127.0.0.1:8080/$f" || { echo "fehlt im Image: $f"; exit 1; }; done
           TOKEN=$(curl -fs -X POST -H 'Content-Type: application/json' -d '{"name":"ci-test","password":"geheim1234","invite":"ci-einladung"}' http://127.0.0.1:8080/api/register | sed -E 's/.*"token":"([0-9a-f]+)".*/\1/')
           for i in $(seq 1 30); do INFO=$(curl -fs -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/engine); echo "$INFO" | grep -q '"available":true' && break; sleep 1; done
           echo "$INFO"; echo "$INFO" | grep -q '"available":true'

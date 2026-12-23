@@ -33,3 +33,22 @@ test('Service-Worker-Version entspricht der App-Version', () => {
   const app = /APP_VERSION = '([^']+)'/.exec(readFileSync('js/version.js', 'utf8'))[1];
   assert.equal(version, app);
 });
+
+test('jede Datendatei wird überall mit ausgeliefert (Docker, Android-App, App-Update, Web-Version)', () => {
+  // Sonst fehlt sie dort (z. B. „keine Übungen“) – und im Browser scheitert sogar das ganze Update des Service Workers.
+  const data = assets.filter((a) => a.startsWith('data/'));
+  const glob = (pat) => new RegExp(`^${pat.replace(/[.]/g, '\\.').replace(/\*/g, '[^/]*')}$`);
+  const covered = (text) => { const pats = [...text.matchAll(/data\/[\w.*-]+\.json/g)].map((m) => glob(m[0])); return (f) => pats.some((p) => p.test(f)); };
+  const where = {
+    Dockerfile: readFileSync('Dockerfile', 'utf8').split('\n').filter((l) => l.startsWith('COPY')).join('\n'),
+    'android/app/build.gradle.kts': readFileSync('android/app/build.gradle.kts', 'utf8'),
+    '.github/workflows/android.yml': readFileSync('.github/workflows/android.yml', 'utf8'),
+    '.github/workflows/pages.yml': readFileSync('.github/workflows/pages.yml', 'utf8'),
+  };
+  for (const [name, text] of Object.entries(where)) {
+    const ok = covered(text);
+    assert.deepEqual(data.filter((f) => !ok(f)), [], `fehlt in ${name}`);
+    // auch die Puzzle-Teile (bei Bedarf geladen)
+    for (const f of readdirSync('data')) if (/^puzzles-r\d{4}\.json$/.test(f)) assert.ok(ok(`data/${f}`), `${f} fehlt in ${name}`);
+  }
+});

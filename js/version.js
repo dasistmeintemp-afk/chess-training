@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.36.1';
+export const APP_VERSION = '2.36.2';
 
 export const CHANGELOG = [
+  {
+    version: '2.36.2',
+    date: '2026-12-23',
+    items: [
+      'Behoben: Die Übungsrunden zu den Lektionen fehlten in der Android-App und auf dem eigenen Server („keine Übungen“) – im Browser hing dadurch auch das Update auf 2.36',
+    ],
+  },
   {
     version: '2.36.1',
     date: '2026-12-22',
