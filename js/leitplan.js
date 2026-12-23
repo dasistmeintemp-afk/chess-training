@@ -86,9 +86,28 @@ export function todaySession({ minutes = leitplanSettings().minutes } = {}) {
   const dueM = store.mistakes().filter((m) => m.due <= Date.now()).length;
   if (big && (dueM || t.mistake)) add({ id: 'mistakes', icon: 'target', label: 'Eigene Fehler', sub: 'Stellungen aus deinen Partien', href: '#/mistakes', have: t.mistake || 0, need: Math.min(5, Math.max(1, dueM)) });
   // 6. einmal pro Woche: eine ernste Partie mit Auswertung
-  const wk = weekActivity(weekKey());
-  if (!(wk.game >= 1 && wk.retry >= 1)) add({ id: 'game', icon: 'knight', label: 'Wochenpartie', sub: 'Eine ernste Partie (mind. 10 Min.), danach analysieren und „Fehler nochmal versuchen“', href: '#/play', have: Math.min(1, wk.game || 0) + Math.min(1, wk.retry || 0), need: 2 });
+  const wg = weekGameStatus();
+  if (!(wg.played && wg.reviewed)) {
+    add({ id: 'game', icon: 'knight', label: 'Wochenpartie',
+      sub: `${wg.played ? '✓ Partie gespielt' : '○ Eine ernste Partie spielen (mind. 10 Min.)'} · ${wg.reviewed ? '✓ ausgewertet' : '○ danach „Fehler nochmal versuchen“ oder „Partie besprechen“'}`,
+      href: wg.played && wg.latest ? `#/review/${wg.latest}` : '#/play', have: (wg.played ? 1 : 0) + (wg.reviewed ? 1 : 0), need: 2 });
+  }
   return blocks;
+}
+
+/**
+ * Wochenpartie: in dieser Woche eine eigene Partie gespielt (gegen den Computer, online oder von Lichess/chess.com
+ * importiert) und eine Partie ausgewertet („Fehler nochmal versuchen“ oder „Partie besprechen“ durchgespielt)?
+ * @returns {{ played: boolean, reviewed: boolean, latest: string|null }}
+ */
+export function weekGameStatus(games = store.games(), startKey = weekKey()) {
+  const [y, m, d] = startKey.split('-').map(Number);
+  const s = new Date(y, m - 1, d).getTime(); const e = s + 7 * 86400000;
+  const when = (g) => g.endedAt || g.startedAt || 0;
+  const mine = games.filter((g) => g.result && !g.local && (!g.imported || g.external) && g.moves?.length >= 10 && when(g) >= s && when(g) < e)
+    .sort((a, b) => when(b) - when(a));
+  const act = weekActivity(startKey);
+  return { played: mine.length > 0, reviewed: (act.retry || 0) + (act.gamereview || 0) > 0, latest: mine[0]?.id || null };
 }
 
 /**

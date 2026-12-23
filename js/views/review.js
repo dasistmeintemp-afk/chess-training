@@ -15,6 +15,8 @@ import { counterForGame } from '../counters.js';
 import { getBot } from '../bots.js';
 import { isError, nextMistake as findNextMistake, judgeAttempt, guideMoments, retryMoments, pliesOf, performanceText, GUIDE_PROMPT, guideVerdict, variationOf, playerName, toPgn, extendVariation, startVariation, variationBoardState } from '../reviewlogic.js';
 
+const CLEAN_REVIEWED = new Set();
+
 export function renderReview(root, idParam) {
   // „…?besprechen“: nach der Analyse gleich die geführte Besprechung starten
   const autoGuide = /\?besprechen$/.test(idParam);
@@ -342,6 +344,8 @@ export function renderReview(root, idParam) {
     // Die Schlüsselmomente der Reihe nach: erst selbst den Zug suchen, dann die Auflösung.
     const quiz = guideMoments(A, userColor);
     const retries = retryMoments(A, userColor);
+    // fehlerfreie Partie: es gibt nichts nachzuholen – das Ansehen zählt als Auswertung (einmal je Partie)
+    if (!retries.length && !quiz.length && !CLEAN_REVIEWED.has(game.id)) { CLEAN_REVIEWED.add(game.id); store.logActivity('gamereview'); }
     startGuide = (mode = 'guide') => {
       const list = mode === 'retry' ? retries : quiz;
       if (!list.length) { toast(mode === 'retry' ? 'Keine Fehler in dieser Partie – stark!' : 'Keine kritischen Momente – sehr sauber gespielt!'); return; }
@@ -419,6 +423,7 @@ export function renderReview(root, idParam) {
     }
     function finishGuide() {
       const n = guide.list.length; const got = guide.results.filter((x) => x === true).length;
+      store.logActivity('gamereview'); // Partie ausgewertet (zählt für die Wochenpartie im Leitplan, auch ohne Treffer)
       const g = guide;
       const again = g.mode;
       guideEl.replaceChildren(

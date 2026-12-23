@@ -3,7 +3,7 @@ import { localStorage } from './_browser.mjs';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from '../../js/vendor/chess.js';
-import { errorRate, errorsOf, todaySession, recommendations, weekReview, currentGoal, nextPathStep, ownAnalysed, saveLeitplanSettings, leitplanSettings } from '../../js/leitplan.js';
+import { weekGameStatus, errorRate, errorsOf, todaySession, recommendations, weekReview, currentGoal, nextPathStep, ownAnalysed, saveLeitplanSettings, leitplanSettings } from '../../js/leitplan.js';
 import { puzzleItems, buildRound, isRefutation, recordSafety, safetyStats, safetyAccuracy } from '../../js/safetycheck.js';
 import { store, localDay } from '../../js/storage.js';
 import { weekKey } from '../../js/program.js';
@@ -83,4 +83,23 @@ test('Sicherheits-Check: Beispiele aus Puzzles, gemischte Runde, Widerlegung, Tr
   assert.equal(isRefutation(after, 'a1a7', 'a1a8'), false);
   recordSafety(true, true); recordSafety(false);
   assert.deepEqual([safetyStats().n, safetyStats().refuted, safetyAccuracy()], [2, 1, 0.5]);
+});
+
+test('Wochenpartie: gespielt (auch online/importiert) und ausgewertet – auch ohne richtig gelösten Zug', () => {
+  const [y, m, d] = weekKey().split('-').map(Number);
+  const mon = new Date(y, m - 1, d).getTime();
+  const ten = Array.from({ length: 12 }, () => 'e2e4');
+  const g = (id, extra) => ({ id, result: '1-0', moves: ten, startedAt: mon + 3600000, endedAt: mon + 7200000, ...extra });
+  assert.deepEqual(weekGameStatus([]), { played: false, reviewed: false, latest: null });
+  // Zu-zweit, fremde Importe, zu kurze und alte Partien zählen nicht
+  assert.equal(weekGameStatus([g('a', { local: true }), g('b', { imported: true }), g('c', { moves: ['e2e4'] }), g('d', { endedAt: mon - 1000, startedAt: mon - 2000 })]).played, false);
+  const st = weekGameStatus([g('cc', { imported: true, external: 'chesscom' }), g('bot', { endedAt: mon + 9000000 })]);
+  assert.deepEqual([st.played, st.latest], [true, 'bot'], 'neueste Partie der Woche');
+  // Auswertung: abgeschlossene Besprechung zählt (auch wenn nichts richtig gefunden wurde)
+  store.logActivity('gamereview');
+  assert.equal(weekGameStatus([g('x')]).reviewed, true);
+  assert.match(todaySession({ minutes: 20 }).find((b) => b.id === 'game').sub, /○ Eine ernste Partie spielen.*✓ ausgewertet/);
+  store.saveGame(g('x'));
+  const block = todaySession({ minutes: 20 }).find((b) => b.id === 'game');
+  assert.equal(block, undefined, 'mit gespielter und ausgewerteter Partie ist die Wochenpartie erledigt');
 });
