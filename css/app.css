@@ -1462,3 +1462,7 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
 .path-target { display: flex; align-items: center; gap: 4px; margin-top: 8px; color: inherit; text-decoration: none; }
 .path-target .ok { color: var(--cta); }
 .safety-answer .btn { flex: 1; }
+.theory h3 { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 1em; }
+.theory h3:first-child { margin-top: 0; }
+.theory-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.theory .btn.primary { width: 100%; margin-top: 12px; }

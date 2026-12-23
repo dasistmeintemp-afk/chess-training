@@ -52,7 +52,7 @@ export default [
   },
   {
     // Fachlogik bleibt ohne Oberfläche (kein DOM-Baukasten, keine Hinweise/Töne): so lässt sie sich in Node testen
-    files: ['js/analysis.js', 'js/explain.js', 'js/game.js', 'js/notation.js', 'js/online.js', 'js/onlinegame.js', 'js/reviewlogic.js', 'js/myrepertoire.js', 'js/editor.js', 'js/puzzles.js', 'js/due.js', 'js/competitions.js', 'js/puzzlestats.js', 'js/statinsights.js', 'js/lessonpractice.js', 'js/leitplan.js', 'js/safetycheck.js', 'js/mistakes.js', 'js/serveranalysis.js', 'js/sync.js', 'js/coach.js', 'js/openings.js', 'js/freeboard.js', 'js/boardhelp.js'],
+    files: ['js/analysis.js', 'js/explain.js', 'js/game.js', 'js/notation.js', 'js/online.js', 'js/onlinegame.js', 'js/reviewlogic.js', 'js/myrepertoire.js', 'js/editor.js', 'js/puzzles.js', 'js/due.js', 'js/competitions.js', 'js/puzzlestats.js', 'js/statinsights.js', 'js/lessonpractice.js', 'js/leitplan.js', 'js/safetycheck.js', 'js/openingtheory.js', 'js/mistakes.js', 'js/serveranalysis.js', 'js/sync.js', 'js/coach.js', 'js/openings.js', 'js/freeboard.js', 'js/boardhelp.js'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [{ group: ['./ui.js', './components.js', './board.js', './views/*'], message: 'Fachlogik darf keine Oberflächen-Module importieren.' }] }],
     },

@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.36.3';
+export const APP_VERSION = '2.37.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.37.0',
+    date: '2026-12-23',
+    items: [
+      'Eröffnungen: erst die Theorie, dann die Praxis – zu allen 18 Eröffnungen die Idee, warum sie gut ist, die Pläne beider Seiten und worauf du achten musst',
+    ],
+  },
   {
     version: '2.36.3',
     date: '2026-12-23',

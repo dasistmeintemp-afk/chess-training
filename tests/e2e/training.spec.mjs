@@ -266,3 +266,21 @@ test('Sicherheits-Check: sicher oder Fehler erkennen, Widerlegung selbst finden'
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('sct.safetycheck')));
   expect([st.n, st.correct, st.refuted]).toEqual([4, 4, refuted]);
 });
+
+test('Eröffnungen: erst die Theorie (Idee, warum gut, Pläne, Achtung), dann Zug für Zug lernen', async ({ page }) => {
+  await page.goto('/#/opening/italian');
+  const info = page.locator('.theory');
+  await expect(info).toContainText('Die Idee');
+  await expect(info).toContainText('Warum sie gut ist');
+  await expect(info).toContainText('Dein Plan als Weiß');
+  await expect(info).toContainText('Was Schwarz vorhat');
+  await expect(info).toContainText('Achtung');
+  await expect(page.locator('.op-list')).toContainText('Besetzt das Zentrum'); // ganze Linie mit Erklärungen
+  // Seite wechseln: die Pläne tauschen
+  await page.getByRole('button', { name: 'Als Schwarz' }).click();
+  await expect(page.locator('.theory')).toContainText('Dein Plan als Schwarz');
+  await page.getByRole('button', { name: 'Als Weiß' }).click();
+  await page.locator('.theory').getByRole('button', { name: 'Jetzt Zug für Zug lernen' }).click();
+  await expect(page.locator('.side-col')).toContainText('Spiele e4');
+  await expect(page.getByRole('button', { name: 'Theorie' })).toBeVisible();
+});

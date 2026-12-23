@@ -6,6 +6,7 @@ import { h, icon, sanDe, playMoveSound, sound, COLOR_NAME } from '../ui.js';
 import { header } from '../components.js';
 import { LINES, getLine, strip } from '../openings.js';
 import { store } from '../storage.js';
+import { theoryFor } from '../openingtheory.js';
 import { dueOpenings } from '../due.js';
 
 const OP_INTERVALS = [1, 3, 7, 16, 35, 90];
@@ -87,7 +88,9 @@ export function renderOpeningTrainer(root, rawId) {
   const fixedVariant = params.has('v');
   let line = variants[vi];
   let color = params.get('c') === 'b' || params.get('c') === 'w' ? params.get('c') : line.side;
-  let mode = params.has('drill') ? 'drill' : 'learn';
+  const theory = theoryFor(baseLine.id);
+  // Erst die Theorie (warum die Eröffnung gut ist, Pläne, Fallen), dann Zug für Zug lernen, dann üben
+  let mode = params.has('drill') ? 'drill' : theory && (params.has('theorie') || !store.openingProgress()[baseLine.id]?.done) ? 'theory' : 'learn';
   let idx = 0;
   let errors = 0;
   let timer = null;
@@ -106,7 +109,7 @@ export function renderOpeningTrainer(root, rawId) {
     ctrl.innerHTML = '';
     const seg = (opts, cur, set) => h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { class: v === cur ? 'active' : '', onclick: () => { set(v); restart(); } }, l)));
     ctrl.append(h('p', { class: 'small' }, line.summary),
-      seg([['learn', 'Lernen'], ['drill', 'Üben']], mode, (v) => { mode = v; }),
+      seg([...(theory ? [['theory', 'Theorie']] : []), ['learn', 'Lernen'], ['drill', 'Üben']], mode, (v) => { mode = v; }),
       variants.length > 1 ? h('label', { class: 'variant-pick' }, h('span', { class: 'muted small' }, mode === 'drill' && !fixedVariant ? 'Variante (beim Üben zufällig):' : 'Variante:'),
         h('select', { class: 'select', onchange: (e) => { vi = +e.target.value; line = variants[vi]; restart(true); } },
           variants.map((v, i) => h('option', { value: i, selected: i === vi }, v.label)))) : null,
@@ -152,7 +155,29 @@ export function renderOpeningTrainer(root, rawId) {
     if (cur) requestAnimationFrame(() => { wrap.scrollTop = cur.offsetTop - wrap.offsetTop - 60; });
   }
 
+  /** Theorie: Idee, warum gut, Pläne beider Seiten (eigene zuerst), worauf achten – mit der Stellung am Ende der Linie */
+  function renderTheory() {
+    const end = chessAt(line.moves.length);
+    const lastM = moveOf(line.moves.length - 1).m;
+    board.set(end, { lastMove: [lastM.from, lastM.to] });
+    listEl.innerHTML = '';
+    listEl.append(h('h4', {}, 'Die Linie mit Erklärungen'), h('div', { class: 'op-list' }, line.moves.map(([san, expl], i) => h('div', { class: 'op-row done' },
+      h('span', { class: 'mno' }, i % 2 === 0 ? `${i / 2 + 1}.` : '…'), h('b', {}, sanDe(san)), h('span', { class: 'small muted' }, ' ' + expl)))));
+    const other = color === 'w' ? 'b' : 'w';
+    const ul = (items) => h('ul', { class: 'theory-list' }, items.map((t) => h('li', {}, t)));
+    info.innerHTML = '';
+    info.append(h('div', { class: 'theory' },
+      h('h3', {}, icon('book', 18), 'Die Idee'), h('p', {}, theory.idea),
+      h('h3', {}, icon('check', 18), 'Warum sie gut ist'), ul(theory.why),
+      h('h3', {}, icon('target', 18), `Dein Plan als ${COLOR_NAME[color]}`), ul(theory.plans[color]),
+      h('h3', {}, icon('knight', 18), `Was ${COLOR_NAME[other]} vorhat`), ul(theory.plans[other]),
+      h('h3', {}, icon('alert', 18), 'Achtung'), ul(theory.watch),
+      h('p', { class: 'muted small' }, 'Auf dem Brett: die Stellung am Ende der Linie.'),
+      h('button', { class: 'btn primary', onclick: () => { mode = 'learn'; restart(); } }, icon('play', 18), 'Jetzt Zug für Zug lernen')));
+  }
+
   function step() {
+    if (mode === 'theory') { renderTheory(); return; }
     const c = chessAt(idx);
     const last = idx > 0 ? moveOf(idx - 1) : null;
     drawList();
