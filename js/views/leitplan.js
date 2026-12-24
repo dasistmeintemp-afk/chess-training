@@ -46,9 +46,11 @@ export function renderLeitplan(root) {
             d != null && Math.abs(d) >= 3 ? h('span', { class: 'small ' + (d > 0 ? 'up' : 'down') }, d > 0 ? `↑ ${d}` : `↓ ${-d}`) : null),
           a.score != null ? h('div', { class: 'theme-bar' }, h('span', { style: { width: `${a.score}%` } })) : null,
           h('div', { class: 'muted small' }, a.reasons.length ? a.reasons.join(' · ') : a.desc),
-          a.level === 'ausbaufähig' || prof.weaknesses.includes(a) ? h('a', { class: 'small', href: a.href }, `${a.train} →`) : null);
+          h('div', { class: 'lp-area-links small' }, a.level === 'ausbaufähig' || prof.weaknesses.includes(a) ? h('a', { href: a.href }, `${a.train} →`) : null,
+            h('a', { class: 'muted', href: `#/coach?f=area:${a.id}` }, 'Warum? Coach fragen')));
       })),
-      h('p', { class: 'muted small' }, `Aus deinen letzten ${prof.games} analysierten Partien und deinen Übungen. Pfeile zeigen die Veränderung zur Vorwoche.`));
+      h('p', { class: 'muted small' }, `Aus deinen letzten ${prof.games} analysierten Partien und deinen Übungen. Pfeile zeigen die Veränderung zur Vorwoche.`),
+      h('a', { class: 'btn lp-coach', href: '#/coach' }, icon('sparkles', 18), 'Erklär-Coach: Fragen zu deinem Spiel'));
     // ---------- Heute ----------
     const st = leitplanSettings();
     const blocks = todaySession({ minutes: st.minutes });

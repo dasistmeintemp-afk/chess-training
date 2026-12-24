@@ -160,3 +160,33 @@ test('Zusammenfassung: Klick auf eine Bewertung (z. B. Patzer) springt zum Zug',
   await expect(page.locator('.review-moves .mv.current')).toContainText('Sf6');
   await expect(page.locator('.summary .cls-row.zero').first()).not.toHaveAttribute('role', 'button'); // leere Zeilen sind nicht klickbar
 });
+
+test('Erklär-Coach: aus der Analyse nach dem größten Fehler fragen, eigene Frage eintippen', async ({ page }) => {
+  await page.goto('/#/games');
+  await expect(page.locator('main')).toContainText('Noch keine Partien');
+  await page.evaluate(async () => {
+    const s = JSON.parse(localStorage.getItem('sct.settings') || '{}');
+    localStorage.setItem('sct.settings', JSON.stringify({ ...s, analysisDepth: 10 }));
+    const { store } = await import('/js/storage.js');
+    store.saveGame({
+      id: 'coach-1', startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'], sans: ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'],
+      userColor: 'b', botId: 'b3', rated: false, help: false, startedAt: Date.now() - 60000, endedAt: Date.now(), result: '1-0', reason: 'Schachmatt',
+    });
+  });
+  await page.goto('/#/review/coach-1');
+  await page.getByRole('link', { name: 'Coach: Was war mein größter Fehler?' }).click({ timeout: 60000 });
+  const log = page.locator('.ct-log');
+  await expect(log.locator('.ct-msg.me')).toContainText('größter Fehler');
+  await expect(log.locator('.ct-msg.coach').last()).toContainText('3… Sf6');
+  await expect(log.locator('.ct-msg.coach').last().getByRole('link', { name: 'Zum Zug in der Analyse' })).toHaveAttribute('href', '#/review/coach-1');
+  // eigene Frage
+  await page.locator('.ct-input').fill('Wie mache ich weniger Fehler?');
+  await page.locator('.ct-input').press('Enter');
+  await expect(log.locator('.ct-msg.coach').last()).toContainText('Routine vor jedem Zug');
+  // unbekannte Frage: ehrlich, mit Vorschlägen
+  await page.locator('.ct-input').fill('Wie wird das Wetter morgen?');
+  await page.locator('.ct-input').press('Enter');
+  await expect(log.locator('.ct-msg.coach').last()).toContainText('nicht beantworten');
+  await expect(log.locator('.ct-msg.coach').last().locator('.ct-chip')).not.toHaveCount(0);
+});

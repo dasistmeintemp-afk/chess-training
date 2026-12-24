@@ -501,6 +501,7 @@ export function renderReview(root, idParam) {
         ? h('button', { class: 'btn primary guide-btn', onclick: () => startGuide() }, icon('cap', 18), 'Partie besprechen – die wichtigsten Momente selbst finden') : null,
       (() => { const n = A.moves.filter((m) => m.color === userColor && ['mistake', 'blunder', 'miss'].includes(m.cls) && m.before?.best).length;
         return n ? h('button', { class: 'btn retry-all-btn', onclick: () => startGuide('retry') }, icon('refresh', 18), `Fehler nochmal versuchen (${n})`) : null; })(),
+      game.local ? null : h('a', { class: 'btn small coach-ask', href: `#/coach?f=lastgame&id=${encodeURIComponent(game.id)}` }, icon('sparkles', 16), 'Coach: Was war mein größter Fehler?'),
       (() => { // Partie begann mit einer Eröffnung aus dem Konter-Training
         const k = counterForGame(game);
         if (!k) return null;

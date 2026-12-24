@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.38.0';
+export const APP_VERSION = '2.39.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.39.0',
+    date: '2026-12-24',
+    items: [
+      'Erklär-Coach: Stell Fragen zu deinem Spiel – „Wie stehe ich da?“, „Was soll ich üben?“, „Was war mein größter Fehler?“, „Warum verliere ich?“ – die Antworten kommen aus deinen Partien und Übungen, offline und ohne KI',
+    ],
+  },
   {
     version: '2.38.0',
     date: '2026-12-24',

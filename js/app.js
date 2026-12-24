@@ -59,6 +59,7 @@ const routes = [
   [/^puzzleduelle$/, view('duels', 'renderDuels'), 'friends', true],
   [/^puzzleduell\/([0-9a-f]{16})$/, view('duels', 'renderPuzzleDuel'), 'friends', false],
   [/^rush$/, (r) => view('puzzles', 'renderPuzzles')(r, 'rush'), 'puzzles', false],
+  [/^coach(?:\?(.*))?$/, view('coachtalk', 'renderCoachTalk'), 'train', true],
   [/^leitplan$/, view('leitplan', 'renderLeitplan'), 'train', true],
   [/^sicherheitscheck$/, view('safetycheck', 'renderSafetyCheck'), 'train', false],
   [/^train$/, view('home', 'renderTraining'), 'train', true],

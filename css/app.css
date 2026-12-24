@@ -1478,3 +1478,18 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
 .lp-area.none { opacity: .6; }
 .lp-profile .ok { color: var(--cta); } .lp-profile .bad { color: var(--danger); }
 .lp-area .up { color: var(--cta); } .lp-area .down { color: var(--danger); }
+/* Erklär-Coach */
+.ct-log { display: grid; gap: 10px; margin: 12px 0; }
+.ct-msg { max-width: 92%; padding: 10px 14px; border-radius: 16px; line-height: 1.45; }
+.ct-msg p { margin: 0 0 6px; } .ct-msg p:last-of-type { margin-bottom: 0; }
+.ct-msg.coach { background: var(--surface2); border-top-left-radius: 4px; justify-self: start; }
+.ct-msg.me { background: var(--accent); color: #111; border-top-right-radius: 4px; justify-self: end; font-weight: 600; }
+.ct-msg .row-btns { margin-top: 8px; }
+.ct-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ct-chip { cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: inherit; font: inherit; font-size: .85em; padding: 6px 10px; border-radius: 99px; text-align: left; }
+.ct-chip:hover { border-color: var(--accent); }
+.ct-form { display: flex; gap: 8px; position: sticky; bottom: calc(var(--tabbar-h, 72px) + 8px); padding: 8px 0; background: var(--bg); }
+.ct-input { flex: 1; }
+.lp-area-links { display: flex; gap: 12px; flex-wrap: wrap; }
+.lp-coach { width: 100%; margin-top: 6px; }
+.coach-ask { width: 100%; margin-top: 8px; }
