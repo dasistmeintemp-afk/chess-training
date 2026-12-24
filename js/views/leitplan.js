@@ -6,6 +6,7 @@ import { lineChart } from './stats.js';
 import { ownAnalysed, errorRate, currentGoal, todaySession, recommendations, weekReview, leitplanSettings, saveLeitplanSettings, MINUTES, FINAL_TARGET } from '../leitplan.js';
 import { safetyAccuracy, safetyStats } from '../safetycheck.js';
 import { weekKey } from '../program.js';
+import { computeProfile, trackProfile } from '../profile.js';
 
 const f1 = (x) => (x == null ? '–' : x.toFixed(1).replace('.', ','));
 
@@ -28,6 +29,26 @@ export function renderLeitplan(root) {
           er.previous != null ? h('div', { class: 'small ' + (er.recent < er.previous ? 'up' : 'down') }, er.recent < er.previous ? `↓ besser als davor (${f1(er.previous)})` : `↑ mehr als davor (${f1(er.previous)})`) : null)),
       er.points.length >= 2 ? lineChart(er.points.slice(-30).map((p) => ({ v: p.e, label: fmtDate(p.t) })), { min: 0, max: Math.max(4, ...er.points.slice(-30).map((p) => p.e)) + 1, label: 'Fehler je Partie' }) : null,
       h('p', { class: 'muted small' }, 'Gezählt werden Fehler, Patzer und verpasste Chancen in deinen analysierten Partien (auch von Lichess und chess.com). Wer die Fehlerquote seiner Stufe erreicht und die Prüfung besteht, ist bereit für die nächste.'));
+    // ---------- Profil ----------
+    const prof = computeProfile(games);
+    const trend = trackProfile(prof);
+    const profCard = h('section', { class: 'card lp-profile' },
+      h('h3', {}, icon('user', 18), 'Dein Profil'),
+      prof.strengths.length || prof.weaknesses.length
+        ? h('p', { class: 'small' }, prof.strengths.length ? h('span', {}, h('b', { class: 'ok' }, 'Stärken: '), prof.strengths.map((a) => a.label).join(', '), '. ') : null,
+          prof.weaknesses.length ? h('span', {}, h('b', { class: 'bad' }, 'Ausbaufähig: '), prof.weaknesses.map((a) => a.label).join(', '), ' – kommt täglich in deiner Einheit vor.') : null)
+        : h('p', { class: 'muted small' }, 'Sobald du ein paar Partien analysiert und Übungen gemacht hast, siehst du hier, was dir liegt und woran du arbeiten solltest.'),
+      h('div', { class: 'lp-areas' }, prof.areas.map((a) => {
+        const d = trend[a.id];
+        return h('div', { class: 'lp-area' + (a.level ? ` lvl-${a.level}` : ' none') },
+          h('div', { class: 'lp-area-head' }, icon(a.icon, 16), h('b', {}, a.label),
+            a.level ? h('span', { class: 'chip lp-level' }, a.level) : h('span', { class: 'muted small' }, 'noch zu wenig Daten'),
+            d != null && Math.abs(d) >= 3 ? h('span', { class: 'small ' + (d > 0 ? 'up' : 'down') }, d > 0 ? `↑ ${d}` : `↓ ${-d}`) : null),
+          a.score != null ? h('div', { class: 'theme-bar' }, h('span', { style: { width: `${a.score}%` } })) : null,
+          h('div', { class: 'muted small' }, a.reasons.length ? a.reasons.join(' · ') : a.desc),
+          a.level === 'ausbaufähig' || prof.weaknesses.includes(a) ? h('a', { class: 'small', href: a.href }, `${a.train} →`) : null);
+      })),
+      h('p', { class: 'muted small' }, `Aus deinen letzten ${prof.games} analysierten Partien und deinen Übungen. Pfeile zeigen die Veränderung zur Vorwoche.`));
     // ---------- Heute ----------
     const st = leitplanSettings();
     const blocks = todaySession({ minutes: st.minutes });
@@ -62,7 +83,7 @@ export function renderLeitplan(root) {
         stat('Sicherheits-Checks', `${wr.act.safety || 0}${acc != null && ss.n >= 10 ? ` · ${Math.round(acc * 100)} % richtig` : ''}`),
         stat('Wiederholungen', `${wr.act.review || 0}`)),
       h('div', { class: 'row-btns' }, h('a', { class: 'btn small', href: '#/path' }, icon('flag', 16), 'Stufen-Pfad'), h('a', { class: 'btn small', href: '#/stats' }, icon('chart', 16), 'Statistik')));
-    main.replaceChildren(goal, todayCard, recCard, weekCard);
+    main.replaceChildren(goal, profCard, todayCard, recCard, weekCard);
   };
   draw();
 }

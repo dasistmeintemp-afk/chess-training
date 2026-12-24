@@ -12,6 +12,7 @@ import { weakThemes } from './puzzlestats.js';
 import { openingStats, phaseStats, timePressureStats } from './statinsights.js';
 import { MOTIFS } from './analysis.js';
 import { weekActivity, weekKey } from './program.js';
+import { computeProfile, focusBlocks } from './profile.js';
 
 const KEY = 'sct.leitplan';
 const BAD = new Set(['mistake', 'blunder', 'miss']);
@@ -75,6 +76,8 @@ export function todaySession({ minutes = leitplanSettings().minutes } = {}) {
   // 2. der nächste Schritt im Stufen-Pfad
   const step = nextPathStep();
   if (step) add({ id: 'path', icon: step.icon, label: `${step.kind}: ${step.title}`, sub: 'Dein nächster Schritt im Stufen-Pfad', href: step.href, have: (t.lesson || 0) + (t.practice || 0) + (t.endgame || 0) + (t.trap || 0), need: 1 });
+  // 2b. die schwächsten Bereiche aus dem Spielerprofil gezielt üben
+  for (const b of focusBlocks(computeProfile(ownAnalysed()), minutes, t)) add(b);
   // 3. Sicherheits-Check: die Gewohnheit, vor jedem Zug zu prüfen
   const sc = max ? 15 : big ? 10 : 5;
   add({ id: 'safety', icon: 'shield', label: 'Sicherheits-Check', sub: 'Sicher oder Patzer? Vor jedem Zug prüfen', href: '#/sicherheitscheck', have: t.safety || 0, need: sc });

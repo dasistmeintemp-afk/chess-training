@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.37.0';
+export const APP_VERSION = '2.38.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.38.0',
+    date: '2026-12-24',
+    items: [
+      'Leitplan: dein Spielerprofil – Stärken und Schwächen in sechs Bereichen (Wachsamkeit, Taktik, Eröffnung, Mittelspiel, Endspiel, Zeiteinteilung), berechnet aus deinen Partien und Übungen, mit Verlauf',
+      'Deine Schwächen bekommen jetzt einen eigenen Block in der täglichen Einheit',
+    ],
+  },
   {
     version: '2.37.0',
     date: '2026-12-23',

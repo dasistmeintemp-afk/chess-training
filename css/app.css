@@ -1466,3 +1466,15 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
 .theory h3:first-child { margin-top: 0; }
 .theory-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .theory .btn.primary { width: 100%; margin-top: 12px; }
+.lp-areas { display: grid; gap: 10px; margin: 10px 0; }
+.lp-area { display: grid; gap: 4px; }
+.lp-area-head { display: flex; align-items: center; gap: 8px; }
+.lp-area-head b { flex: 1; }
+.lp-area.lvl-stark .theme-bar span { background: var(--cta); }
+.lp-area.lvl-ausbaufähig .theme-bar span { background: var(--danger); }
+.lp-area.lvl-solide .theme-bar span { background: var(--gold, #e9b949); }
+.lp-area.lvl-stark .lp-level { color: var(--cta); }
+.lp-area.lvl-ausbaufähig .lp-level { color: var(--danger); }
+.lp-area.none { opacity: .6; }
+.lp-profile .ok { color: var(--cta); } .lp-profile .bad { color: var(--danger); }
+.lp-area .up { color: var(--cta); } .lp-area .down { color: var(--danger); }

@@ -231,6 +231,15 @@ test('Leitplan: Fehlerquote mit Ziel, Einheit für heute, Empfehlungen, Tagespla
   await expect(goal.locator('.lp-big')).toHaveText('2,0');
   await expect(goal).toContainText('unter 4,0');
   await expect(page.locator('.lp-recs')).toContainText('Häufigste Fehlerursache');
+  // Profil: Wachsamkeit (2 hängende Figuren je Partie) ist ausbaufähig und bekommt einen Block in der Einheit
+  const prof = page.locator('.lp-profile');
+  await expect(prof).toContainText(/Ausbaufähig: Eröffnung, Wachsamkeit/); // die Patzer passieren in der Eröffnung
+  await expect(prof.locator('.lp-area', { hasText: 'Wachsamkeit' })).toContainText('2,0 hängende Figuren');
+  await expect(prof.locator('.lp-area', { hasText: 'Endspiel' })).toContainText('noch zu wenig Daten');
+  await expect(page.locator('.lp-block', { hasText: 'Schwäche: Eröffnung' })).toBeVisible(); // 40 Min.: die schwächste
+  await page.locator('.lp-minutes button', { hasText: '60 Min.' }).click();
+  await expect(page.locator('.lp-block', { hasText: 'Schwäche: Wachsamkeit' })).toHaveAttribute('href', '#/threats'); // 60 Min.: die zwei schwächsten
+  await page.locator('.lp-minutes button', { hasText: '40 Min.' }).click();
   await expect(page.locator('.lp-recs a').first()).toHaveAttribute('href', '#/sicherheitscheck');
   await page.locator('.lp-minutes button', { hasText: '20 Min.' }).click();
   await expect(page.locator('.lp-block', { hasText: 'Sicherheits-Check' })).toContainText('0/5');
