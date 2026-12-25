@@ -134,8 +134,8 @@ body.no-tabs .tabbar { transform: translateY(calc(100% + 40px)); }
 .controls .btn:hover { background: var(--surface2); }
 .controls .btn .ico svg { width: 20px; height: 20px; }
 
-.seg { display: flex; background: var(--surface2); border-radius: var(--pill); padding: 4px; gap: 2px; flex-wrap: wrap; margin-bottom: 10px; }
-.seg button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: none; background: none; color: var(--muted); padding: 9px 12px; border-radius: var(--pill); font: inherit; font-weight: 650; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; white-space: nowrap; }
+.seg { display: flex; background: var(--surface2); border-radius: 22px; padding: 4px; gap: 2px; flex-wrap: wrap; margin-bottom: 10px; }
+.seg button { flex: 1 1 auto; min-width: max-content; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: none; background: none; color: var(--muted); padding: 9px 12px; border-radius: var(--pill); font: inherit; font-weight: 650; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; white-space: nowrap; }
 .seg button:hover { color: var(--text); }
 .seg button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .25), inset 0 0 0 1px var(--border); }
 :root:not([data-theme="light"]) .seg button.active { background: var(--surface3); }
@@ -143,7 +143,8 @@ body.no-tabs .tabbar { transform: translateY(calc(100% + 40px)); }
 .select:focus, .textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .switch-row:last-child { border-bottom: none; }
-.switch-row .select { width: auto; max-width: 55%; }
+.switch-row .select { width: auto; max-width: 55%; flex: 0 0 auto; }
+.switch-row > div { min-width: 0; }
 input[type=checkbox].toggle, .switch-row input[type=checkbox], .coach-head input[type=checkbox] {
   appearance: none; -webkit-appearance: none; width: 48px; height: 28px; border-radius: 99px; background: var(--surface3); position: relative; cursor: pointer; transition: background .25s; flex-shrink: 0; margin: 0;
 }
@@ -1133,7 +1134,10 @@ kbd { font: 600 .72em/1 "Inter var", system-ui, sans-serif; padding: 4px 6px; bo
    Eigene Auswahllisten (js/select.js)
    ===================================================================== */
 .xsel { position: relative; display: inline-flex; min-width: 0; }
-.switch-row .xsel { max-width: 58%; }
+.switch-row .xsel { max-width: 100%; flex: 0 0 auto; margin-left: auto; }
+/* zu wenig Platz: das Auswahlfeld rutscht unter den Text statt gekürzt zu werden */
+.switch-row:has(> .xsel) { flex-wrap: wrap; row-gap: 8px; }
+.switch-row:has(> .xsel) > div { flex: 1 1 auto; }
 .xsel-native { position: absolute !important; opacity: 0; pointer-events: none; width: 1px !important; height: 1px; inset: 0; }
 .xsel-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px 10px 16px; border-radius: 14px; border: 1px solid var(--border2); background: var(--surface2); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; text-align: left; transition: border-color .15s, background .15s, box-shadow .2s; }
 .xsel-btn:hover { background: var(--surface3); }
@@ -1508,3 +1512,12 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
 .ct-msg.ai { border-left: 3px solid var(--accent); }
 .ct-ai-note { margin-top: 6px; display: flex; align-items: center; gap: 4px; }
 .ai-card .field { display: grid; gap: 4px; margin: 8px 0; }
+
+/* Nachbesprechung in der Analyse */
+.debrief-card .db-point { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+.debrief-card .db-point:first-of-type { border-top: 0; }
+.debrief-card .db-point.clickable { cursor: pointer; }
+.debrief-card .db-point.clickable:hover b { text-decoration: underline; }
+.debrief-card .db-ic { flex: 0 0 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; }
+.debrief-card .db-ai { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--bg-2, rgba(255,255,255,.04)); }
+.lp-note { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(240, 192, 64, .1); }

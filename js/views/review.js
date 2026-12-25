@@ -10,6 +10,8 @@ import { fetchServerAnalysis } from '../serveranalysis.js';
 import { analyseGame, countClasses, evalPosition, unpackAnalysis, gameInsights, PHASE_NAME } from '../analysis.js';
 import { pvToSan, uciToSan, uciToMove, describeMove, sentence } from '../explain.js';
 import { addMistakesFromGame } from './mistakes.js';
+import { gameDebrief, debriefContext } from '../debrief.js';
+import { aiCoachApi } from '../sync.js';
 import { playFromPosition } from './play.js';
 import { counterForGame } from '../counters.js';
 import { getBot } from '../bots.js';
@@ -129,6 +131,7 @@ export function renderReview(root, idParam) {
     const graphHost = h('div');
     const summary = summaryCard(A);
     const insights = insightsCard(A);
+    const debrief = debriefCard(A, (i) => go(i));
 
     const nav = h('div', { class: 'controls' },
       btn('first', 'Anfang', () => go(-1)),
@@ -143,7 +146,7 @@ export function renderReview(root, idParam) {
     const moveStrip = h('div', { class: 'move-strip' });
     const movesCard = h('div', { class: 'card moves-card review-moves' });
     const boardCol = h('div', { class: 'board-col' }, moveStrip, h('div', { class: 'board-row' }, evalBar.el, boardHost), guideEl, nav, graphHost);
-    const sideCol = h('div', { class: 'side-col' }, movesCard, insights, summary);
+    const sideCol = h('div', { class: 'side-col' }, movesCard, debrief, insights, summary);
     const arrange = () => {
       const w = wide.matches;
       moveList.horizontal = !w;
@@ -482,6 +485,31 @@ export function renderReview(root, idParam) {
     render();
     mountBanner();
     if (autoGuide && !guideOffered) { guideOffered = true; setTimeout(() => { if (!destroyed) startGuide(); }, 300); }
+  }
+
+  /** Nachbesprechung in drei Punkten (größter Fehler, was gut war, Tipp); optional vom KI-Coach formuliert */
+  function debriefCard(A, go) {
+    const d = gameDebrief(A, userColor);
+    const ICON = { bad: ['alert', 'g-red'], good: ['check', 'g-green'], tip: ['bulb', 'g-gold'] };
+    const aiOut = h('div', { class: 'db-ai', hidden: true });
+    const aiBtn = h('button', { class: 'btn small', hidden: true, onclick: async () => {
+      aiBtn.disabled = true; aiOut.hidden = false;
+      aiOut.replaceChildren(h('span', { class: 'spinner-inline' }), ' Der KI-Coach schaut sich die Partie an …');
+      try {
+        const r = await aiCoachApi.ask('Bespreche diese Partie kurz mit mir: Was war der entscheidende Fehler und warum, was habe ich gut gemacht, und worauf soll ich in der nächsten Partie achten? Höchstens 3 kurze Absätze.', debriefContext(A, game, userColor), []);
+        aiOut.replaceChildren(...String(r.answer || '').split(/\n{2,}/).filter(Boolean).map((t) => h('p', { class: 'small' }, t.replace(/\*\*/g, ''))));
+        aiBtn.hidden = true;
+      } catch (e) { aiOut.replaceChildren(h('p', { class: 'small muted' }, `Der KI-Coach antwortet gerade nicht (${e.message}).`)); aiBtn.disabled = false; }
+    } }, icon('sparkles', 16), 'Ausführlich mit dem KI-Coach');
+    aiCoachApi.status().then((s) => { if (s?.available) aiBtn.hidden = false; }).catch(() => {});
+    return h('section', { class: 'card debrief-card' },
+      h('h3', {}, icon('cap', 18), 'Nachbesprechung'),
+      ...d.points.map((p) => h('div', { class: 'db-point' + (p.ply != null ? ' clickable' : ''), onclick: p.ply != null ? () => go(p.ply) : null },
+        h('span', { class: `db-ic ${ICON[p.kind][1]}` }, icon(ICON[p.kind][0], 16)),
+        h('div', {}, h('b', {}, p.title), h('div', { class: 'small muted' }, p.text),
+          p.link ? h('a', { class: 'small', href: p.link.href, onclick: (e) => e.stopPropagation() }, `${p.link.label} →`) : null))),
+      h('div', { class: 'row-btns' }, aiBtn, h('a', { class: 'btn small ghost', href: `#/coach?f=lastgame&id=${game.id}` }, 'Coach fragen')),
+      aiOut);
   }
 
   function insightsCard(A) {

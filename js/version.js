@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.41.1';
+export const APP_VERSION = '2.42.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.42.0',
+    date: '2026-12-25',
+    items: [
+      'Übungen für alle 13 Lektionen, die noch keine hatten – die Strategie-Lektionen mit Stellungen aus Meisterpartien (Spieler um 2700, der Meisterzug von Stockfish als klar bester bestätigt) samt Erklärung zum Thema',
+      'Patt und falscher Läufer: eigene Aufgaben, exakt mit der Endspiel-Datenbank geprüft',
+      'Nachbesprechung in jeder Partieanalyse: größter Fehler, was gut war und ein Tipp für die nächste Partie – mit KI-Coach auf Wunsch ausführlich',
+      'Auswahlleisten (z. B. Bedenkzeit, Rangliste) und Auswahlfelder (z. B. Analysetiefe) auf schmalen Handys wieder lesbar',
+    ],
+  },
   {
     version: '2.41.1',
     date: '2026-12-25',

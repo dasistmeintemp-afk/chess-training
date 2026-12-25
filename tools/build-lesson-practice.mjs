@@ -59,6 +59,8 @@ const SPEC = {
   'king-activity': { all: ['pawnEndgame'], min: 1500, max: 2050 },
   zugzwang: { all: ['zugzwang'], min: 1450, max: 2100 },
   'rook-endgames2': { all: ['rookEndgame'], min: 1650, max: 2150 },
+  // Eröffnungen kontern: früh eine Drohung abwehren (am Ende, damit die Auswahl der übrigen gleich bleibt)
+  'counter-principles': { all: ['opening', 'defensiveMove'], min: 650, max: 1250 },
 };
 
 const file = process.argv[process.argv.indexOf('--file') + 1];

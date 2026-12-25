@@ -190,3 +190,25 @@ test('Erklär-Coach: aus der Analyse nach dem größten Fehler fragen, eigene Fr
   await expect(log.locator('.ct-msg.coach').last()).toContainText('nicht beantworten');
   await expect(log.locator('.ct-msg.coach').last().locator('.ct-chip')).not.toHaveCount(0);
 });
+
+test('Nachbesprechung: größter Fehler (klickbar), Tipp mit Übung; ohne Server kein KI-Knopf', async ({ page }) => {
+  await page.goto('/#/games');
+  await page.evaluate(async () => {
+    const s = JSON.parse(localStorage.getItem('sct.settings') || '{}');
+    localStorage.setItem('sct.settings', JSON.stringify({ ...s, analysisDepth: 10 }));
+    const { store } = await import('/js/storage.js');
+    store.saveGame({
+      id: 'db-1', startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'], sans: ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'],
+      userColor: 'b', botId: 'b3', rated: false, help: false, startedAt: Date.now() - 60000, endedAt: Date.now(), result: '1-0', reason: 'Schachmatt',
+    });
+  });
+  await page.goto('/#/review/db-1');
+  const card = page.locator('.debrief-card');
+  await expect(card).toContainText('Größter Fehler: 3… Sf6', { timeout: 60000 });
+  await expect(card.locator('.db-point').last()).toContainText('Für die nächste Partie');
+  await expect(card.locator('.db-point').last().locator('a')).toHaveAttribute('href', /^#\//);
+  await expect(card.getByRole('button', { name: 'Ausführlich mit dem KI-Coach' })).toBeHidden();
+  await card.locator('.db-point.clickable').first().click();
+  await expect(page.locator('.explain:not(.guide-panel)')).toContainText('Sf6');
+});

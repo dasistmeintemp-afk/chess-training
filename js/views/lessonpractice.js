@@ -42,9 +42,12 @@ export function renderLessonPractice(root, id) {
     label.replaceChildren(`Aufgabe ${i + 1} von ${list.length} · ${ok} richtig`, dots());
     const msg = h('div', { class: 'puzzle-msg' });
     const turn = p.fen.split(' ')[1] === 'w' ? 'Schwarz' : 'Weiß';
-    msg.replaceChildren(h('b', {}, `${turn} am Zug`), ` – wende an, was du in „${lesson.title}“ gelernt hast.`);
+    msg.replaceChildren(h('b', {}, `${turn} am Zug`), p.note ? ' – finde den Zug, den der Meister gespielt hat. Denk an das Thema der Lektion.' : ` – wende an, was du in „${lesson.title}“ gelernt hast.`);
     const btns = h('div', { class: 'row-btns' });
-    info.replaceChildren(msg, h('div', { class: 'muted small' }, `Puzzle #${p.id} · Wertung ${p.rating}`), btns);
+    // Aufgaben aus Meisterpartien nennen die Partie; Strategie-Aufgaben erklären nach dem Lösen das Thema
+    const src = p.src?.w ? `${p.src.w}${p.src.we ? ` (${p.src.we})` : ''} – ${p.src.b}${p.src.be ? ` (${p.src.be})` : ''}${p.src.y ? `, ${p.src.y}` : ''}` : null;
+    const why = () => (p.note ? h('p', { class: 'small lp-note' }, icon('bulb', 16), ' ', p.note) : null);
+    info.replaceChildren(msg, h('div', { class: 'muted small' }, src ? `Aus der Partie ${src}` : `Puzzle #${p.id} · Wertung ${p.rating}`), btns);
     let failed = false;
     const advance = () => { i++; next(); };
     solver?.stop();
@@ -53,7 +56,7 @@ export function renderLessonPractice(root, id) {
       onSolved: () => {
         if (destroyed) return;
         results[i] = !failed; if (!failed) ok++;
-        msg.replaceChildren(h('b', { style: { color: 'var(--accent)' } }, failed ? 'Gelöst – im zweiten Anlauf.' : 'Richtig!'));
+        msg.replaceChildren(h('b', { style: { color: 'var(--accent)' } }, failed ? 'Gelöst – im zweiten Anlauf.' : 'Richtig!'), why() || '');
         btns.replaceChildren(h('button', { class: 'btn primary', onclick: advance }, i + 1 < list.length ? 'Nächste Aufgabe' : 'Auswertung', icon('next', 16)));
       },
       onFail: () => {
@@ -62,7 +65,7 @@ export function renderLessonPractice(root, id) {
         msg.replaceChildren(h('b', { style: { color: 'var(--danger)' } }, 'Nicht ganz.'), ' Versuch es nochmal oder sieh dir die Lösung an.');
         btns.replaceChildren(
           h('button', { class: 'btn small', onclick: () => { solver.retryFromCurrent(); msg.replaceChildren(`${turn} am Zug – nochmal.`); } }, 'Nochmal'),
-          h('button', { class: 'btn small', onclick: () => { const line = solver.showSolution(); msg.replaceChildren(h('b', {}, 'Lösung: '), line); btns.replaceChildren(h('button', { class: 'btn primary', onclick: advance }, 'Weiter', icon('next', 16))); } }, 'Lösung zeigen'));
+          h('button', { class: 'btn small', onclick: () => { const line = solver.showSolution(); msg.replaceChildren(h('b', {}, 'Lösung: '), line, why() || ''); btns.replaceChildren(h('button', { class: 'btn primary', onclick: advance }, 'Weiter', icon('next', 16))); } }, 'Lösung zeigen'));
       },
     });
   }

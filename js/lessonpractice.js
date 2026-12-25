@@ -8,7 +8,11 @@ import { getLesson } from './lessons.js';
 export const PRACTICE_LESSONS = ['values', 'opening-principles', 'king-safety', 'checklist', 'basic-mates', 'fork', 'mate-backrank', 'pin', 'skewer',
   'discovered', 'double-attack', 'mate-smothered', 'mate-h7', 'mate-rooks', 'opposition', 'square-rule', 'remove-defender', 'overload', 'zwischenzug',
   'calculation', 'king-center', 'rook-endings', 'greek-gift', 'mating-net', 'pawn-storm', 'defense', 'majority', 'bishop-knight', 'prophylaxis',
-  'king-activity', 'zugzwang', 'rook-endgames2'];
+  'king-activity', 'zugzwang', 'rook-endgames2',
+  // seit 2.42: Eröffnungen kontern (Lichess), Patt und falscher Läufer (erzeugt, mit der Endspiel-Datenbank geprüft)
+  // und die Strategie-Lektionen (Stellungen aus Meisterpartien, mit Stockfish geprüft: der Meisterzug ist klar der beste)
+  'counter-principles', 'stalemate', 'wrong-bishop', 'open-files', 'outposts', 'bishops', 'pawn-structure', 'plans', 'minority',
+  'weak-squares', 'iqp', 'exchanges', 'piece-activity'];
 export const hasPractice = (id) => PRACTICE_LESSONS.includes(id);
 export const ROUND = 6;   // Puzzles je Übungsrunde
 export const PASS = 5;    // so viele richtig = gefestigt
