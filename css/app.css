@@ -1488,7 +1488,11 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
 .ct-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ct-chip { cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: inherit; font: inherit; font-size: .85em; padding: 6px 10px; border-radius: 99px; text-align: left; }
 .ct-chip:hover { border-color: var(--accent); }
-.ct-form { display: flex; gap: 8px; position: sticky; bottom: calc(var(--tabbar-h, 72px) + 8px); padding: 8px 0; background: var(--bg); }
+.ct-form { display: flex; gap: 8px; position: sticky; z-index: 5; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 16px); padding: 8px 0; background: var(--bg); }
+.ct-msg { scroll-margin-top: 80px; scroll-margin-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 96px); }
+.coach-talk { padding-bottom: 24px; }
+.ct-status-link { white-space: nowrap; }
+@media (min-width: 1024px) { .ct-form { bottom: 12px; } .ct-msg { scroll-margin-bottom: 96px; } }
 .ct-input { flex: 1; }
 .lp-area-links { display: flex; gap: 12px; flex-wrap: wrap; }
 .lp-coach { width: 100%; margin-top: 6px; }

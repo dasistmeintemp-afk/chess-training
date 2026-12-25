@@ -164,6 +164,10 @@ test('KI-Coach: freie Frage geht mit den Daten des Spielers an die KI; ohne KI a
 test('Verwaltung: KI-Coach einrichten (Adresse, Modell, Schlüssel bleibt geheim)', async ({ page }, info) => {
   test.skip(info.project.name === 'handy', 'einmal reicht');
   await signUp(page, 'admin-ki');
+  // vorher: der Coach sagt, dass auf dem Server keine KI eingerichtet ist, und verlinkt die Verwaltung
+  await page.goto('/#/coach');
+  await expect(page.locator('.ct-status')).toContainText('noch kein KI-Coach eingerichtet');
+  await expect(page.locator('.ct-status a')).toHaveAttribute('href', '#/verwaltung');
   await page.goto('/#/verwaltung'); await settle(page);
   const card = page.locator('.ai-card');
   await expect(card).toContainText('Ollama');

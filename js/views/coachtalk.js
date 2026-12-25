@@ -21,12 +21,31 @@ export function renderCoachTalk(root, query = '') {
     h('main', { class: 'page narrow coach-talk' },
       h('p', { class: 'muted small' }, 'Frag mich zu deinem Spiel. Ich antworte aus deinen analysierten Partien und Übungen – mit echten Zahlen.'),
       status, log, form));
-  const drawStatus = () => status.replaceChildren(ai ? h('span', {}, icon('sparkles', 14), ` KI-Coach aktiv (${ai.model}) – eigene Fragen beantwortet die KI, die Vorschläge sofort der Erklär-Coach.`)
-    : h('span', {}, 'Ohne KI: Ich beantworte die Fragen, die ich kenne.'));
+  // ohne KI: sagen, warum (nicht angemeldet, offline, auf dem Server keine KI eingerichtet, Server nicht erreichbar)
+  let why = !syncState().token ? 'login' : navigator.onLine === false ? 'offline' : 'checking';
+  const WHY = {
+    login: ['Ohne KI: Für den KI-Coach musst du mit deinem Server-Konto angemeldet sein (Einstellungen → Synchronisierung). Bis dahin beantworte ich die Fragen, die ich kenne.', '#/settings', 'Anmelden'],
+    offline: ['Ohne KI: Du bist offline – ich beantworte die Fragen, die ich aus deinen Daten kenne.', null, null],
+    checking: ['Prüfe, ob dein Server eine KI hat …', null, null],
+    none: ['Ohne KI: Auf deinem Server ist noch kein KI-Coach eingerichtet. Ich beantworte die Fragen, die ich kenne. Einrichten (kostenlos mit Ollama): Verwaltung → KI-Coach.', '#/verwaltung', 'Zur Verwaltung'],
+    error: ['Ohne KI: Dein Server antwortet gerade nicht – ich beantworte die Fragen, die ich kenne.', null, null],
+  };
+  const drawStatus = () => {
+    if (ai) { status.replaceChildren(h('span', {}, icon('sparkles', 14), ` KI-Coach aktiv (${ai.model}) – eigene Fragen beantwortet die KI, die Vorschläge sofort der Erklär-Coach.`)); return; }
+    const [text, href, label] = WHY[why];
+    status.replaceChildren(h('span', {}, text), href ? h('a', { class: 'ct-status-link', href }, ` ${label} →`) : null);
+  };
   drawStatus();
-  if (syncState().token && navigator.onLine !== false) aiCoachApi.status().then((s) => { if (!destroyed && s?.available) { ai = s; drawStatus(); input.placeholder = 'Frag die KI, z. B. „Wie werde ich im Endspiel besser?“'; } }).catch(() => {});
+  if (why === 'checking') {
+    aiCoachApi.status().then((s) => {
+      if (destroyed) return;
+      if (s?.available) { ai = s; input.placeholder = 'Frag die KI, z. B. „Wie werde ich im Endspiel besser?“'; } else why = 'none';
+      drawStatus();
+    }).catch(() => { if (!destroyed) { why = 'error'; drawStatus(); } });
+  }
 
-  const bubble = (who, ...content) => { const b = h('div', { class: `ct-msg ${who}` }, ...content); log.append(b); b.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return b; };
+  // Antworten des Coaches ab ihrem Anfang zeigen (lange Antworten nicht hinter dem Eingabefeld verstecken)
+  const bubble = (who, ...content) => { const b = h('div', { class: `ct-msg ${who}` }, ...content); log.append(b); b.scrollIntoView({ behavior: 'smooth', block: who.startsWith('coach') ? 'start' : 'nearest' }); return b; };
   const chips = (ids) => h('div', { class: 'ct-chips' }, ids.filter((id, i) => ids.indexOf(id) === i).map((id) => h('button', { class: 'chip ct-chip', onclick: () => askId(id) }, questionText(id))));
   function reply(id, opt = {}) {
     const a = answer(id, ctx, opt);

@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.40.0';
+export const APP_VERSION = '2.40.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.40.1',
+    date: '2026-12-25',
+    items: [
+      'Erklär-Coach: zeigt, warum die KI gerade nicht antwortet (nicht angemeldet, offline, noch nicht eingerichtet) und wo man sie einrichtet',
+      'Erklär-Coach: Antworten verschwinden nicht mehr hinter dem Eingabefeld',
+    ],
+  },
   {
     version: '2.40.0',
     date: '2026-12-25',
