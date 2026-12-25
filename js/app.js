@@ -101,8 +101,8 @@ const routes = [
   [/^analysis(?:\/(.+))?$/, (r, fen) => view('analysisBoard', 'renderAnalysisBoard')(r, fen ? decodeURIComponent(fen) : null), 'train', false],
   [/^games$/, view('games', 'renderGames'), 'train', true],
   [/^stats$/, view('stats', 'renderStats'), 'stats', true],
-  [/^settings$/, view('settings', 'renderSettings'), 'home', true],
-  [/^konto$/, view('settings', 'renderAccount'), 'home', true],
+  [/^settings$/, view('settings', 'renderSettings'), 'settings', true],
+  [/^konto$/, view('settings', 'renderAccount'), 'settings', true],
 ];
 
 const TABS = [
@@ -112,6 +112,7 @@ const TABS = [
   ['train', '#/train', 'dumbbell', 'Training'],
   ['coach', '#/coach', 'sparkles', 'Coach'],
   ['friends', '#/freunde', 'users', 'Freunde'],
+  ['settings', '#/settings', 'settings', 'Einstellungen'],
 ];
 
 const root = document.getElementById('app');
@@ -143,7 +144,7 @@ function drawTabs(active) {
   tabbar.replaceChildren(
     h('a', { class: 'nav-logo', href: '#/' }, h('span', { class: 'logo' }, icon('knight', 18)), h('span', { class: 'nav-text' }, 'CoaChess')),
     h('button', { class: 'tab nav-extra nav-search', type: 'button', onclick: openPalette, title: 'Suchen (Strg+K)' }, icon('search', 20), h('span', { class: 'nav-text' }, 'Suchen'), h('kbd', { class: 'nav-kbd' }, navigator.platform?.startsWith('Mac') ? '⌘K' : 'Strg K')),
-    ...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === active && !NAV_EXTRA.some(([hr]) => extraActive(hr)) ? ' active' : ''), href, title: label },
+    ...TABS.map(([id, href, ic, label]) => h('a', { class: 'tab' + (id === 'settings' ? ' tab-settings' : '') + (id === active && !NAV_EXTRA.some(([hr]) => extraActive(hr)) ? ' active' : ''), href, title: label, 'aria-label': label },
       icon(ic, 22), h('span', { class: 'nav-text' }, label), id === 'train' && due ? h('span', { class: 'dot' }, due) : id === 'friends' && dueOnline ? h('span', { class: 'dot' }, dueOnline) : id === 'puzzles' && duePuzzles ? h('span', { class: 'dot' }, duePuzzles) : null)),
     h('div', { class: 'nav-sep' }, h('span', { class: 'nav-text' }, 'Mehr')),
     ...NAV_EXTRA.map(([href, ic, label]) => h('a', { class: 'tab nav-extra' + (extraActive(href) ? ' active' : ''), href, title: label }, icon(ic, 20), h('span', { class: 'nav-text' }, label))),
@@ -171,9 +172,7 @@ function decorateTopbar() {
         if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
       } }, icon(dark ? 'sun' : 'moon', 20)),
     h('a', { class: 'me-chip', href: me.token ? '#/konto' : '#/settings', 'data-tip': me.token ? `Angemeldet als ${me.name}` : 'Einstellungen' },
-      h('span', { class: 'me-av' }, me.name ? me.name.slice(0, 1).toUpperCase() : icon('user', 16))),
-    // Handy: Einstellungen auf jeder Seite (am Computer stehen sie in der Seitenleiste)
-    h('a', { class: 'icon-btn top-settings', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 22)));
+      h('span', { class: 'me-av' }, me.name ? me.name.slice(0, 1).toUpperCase() : icon('user', 16))));
   bar.append(actions);
   // Brett-Seiten: Fokus-Modus (Z) – nur Brett, Uhren, Zugliste und Steuerung
   if (root.querySelector('.game-layout')) {

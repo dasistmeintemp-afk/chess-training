@@ -1241,16 +1241,14 @@ kbd { font: 600 .72em/1 "Inter var", system-ui, sans-serif; padding: 4px 6px; bo
    Kopfzeile am Computer: Wertungen, Hell/Dunkel, Profil
    ===================================================================== */
 .top-actions { display: none; }
-/* Handy: nur das Zahnrad für die Einstellungen (nicht auf der Startseite, die hat ihr eigenes, und nicht auf den Einstellungen selbst) */
+/* Handy: Einstellungen als schmaler Tab nur mit Symbol (am Computer stehen sie unten in der Seitenleiste) */
 @media (max-width: 1023px) {
-  .top-actions { display: flex; align-items: center; }
-  .top-actions > :not(.top-settings) { display: none; }
-  .topbar > .icon-btn:last-of-type:empty { display: none; }
-  .topbar.home .top-actions, body:has(.settings-page) .top-actions { display: none; }
-  body:has(.settings-page) .topbar > .icon-btn:last-of-type:empty { display: grid; }
+  .tab-settings { flex: 0 0 40px; }
+  .tab-settings .nav-text { display: none; }
+  .topbar.home > a.icon-btn[href="#/settings"] { visibility: hidden; }
 }
 @media (min-width: 1024px) {
-  .top-settings { display: none; }
+  .tab-settings { display: none !important; }
   .top-actions { display: flex; align-items: center; gap: 8px; margin-left: 12px; }
   .topbar > .icon-btn:last-of-type:empty { display: none; }
   .rating-chip { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); font-family: var(--display); font-weight: 700; font-variant-numeric: tabular-nums; transition: border-color .2s; }

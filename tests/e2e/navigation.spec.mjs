@@ -93,14 +93,16 @@ test('Erfolgs-Karte: wegwischen, Schließen-Knopf, daneben klicken, Esc; Antippe
   await expect(pop).toHaveCount(0);
 });
 
-test('Handy: Einstellungen über das Zahnrad in der Kopfzeile jeder Seite, Coach als eigener Tab', async ({ page }, info) => {
+test('Handy: Einstellungen und Coach als Tabs unten, kein zweites Zahnrad in der Kopfzeile', async ({ page }, info) => {
   test.skip(info.project.name !== 'handy', 'Handy-Ansicht');
   await page.goto('/#/puzzles');
-  await page.locator('.topbar .top-settings').click();
+  await expect(page.locator('.topbar [href="#/settings"]:visible')).toHaveCount(0);
+  await page.locator('.tabbar .tab-settings').click();
   await expect(page).toHaveURL(/#\/settings$/);
-  await expect(page.locator('.topbar .top-settings')).toBeHidden(); // nicht auf den Einstellungen selbst
+  await expect(page.locator('.tabbar .tab-settings')).toHaveClass(/active/);
   await page.locator('.tabbar .tab', { hasText: 'Coach' }).click();
   await expect(page).toHaveURL(/#\/coach$/);
   await expect(page.locator('.ct-log')).toContainText('Hallo');
-  await expect(page.locator('.topbar .top-settings')).toBeVisible();
+  await page.goto('/#/');
+  await expect(page.locator('.topbar [href="#/settings"]:visible')).toHaveCount(0); // auch nicht auf der Startseite
 });

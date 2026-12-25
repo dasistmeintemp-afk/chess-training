@@ -348,7 +348,7 @@ export function renderPrivacy(root) {
 // Alles Soziale an einem Ort: wartende Partien, Rangliste, Mitglieder, Einladen.
 export function renderFriends(root) {
   const main = h('main', { class: 'page narrow friends-page' });
-  root.append(header('Freunde', { back: null, right: syncState().token ? h('a', { class: 'icon-btn', href: '#/konto', 'aria-label': 'Konto & Gruppen' }, icon('settings', 22)) : null }), main);
+  root.append(header('Freunde', { back: null, right: syncState().token ? h('a', { class: 'icon-btn', href: '#/konto', 'aria-label': 'Konto & Gruppen' }, icon('user', 22)) : null }), main);
   if (!syncState().token) {
     main.append(h('section', { class: 'card friends-intro' },
       h('div', { class: 'big-ico g-blue' }, icon('globe', 30)),

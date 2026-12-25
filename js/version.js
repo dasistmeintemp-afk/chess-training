@@ -1,14 +1,21 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.41.0';
+export const APP_VERSION = '2.41.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.41.1',
+    date: '2026-12-25',
+    items: [
+      'Einstellungen als Tab unten in der Leiste (Zahnrad) – kein doppeltes Zahnrad mehr oben',
+      'Freunde: das Symbol oben führt zu „Konto & Gruppen“ und sieht jetzt auch so aus',
+    ],
+  },
   {
     version: '2.41.0',
     date: '2026-12-25',
     items: [
       'Der Coach hat jetzt einen eigenen Tab in der unteren Leiste',
-      'Einstellungen auf dem Handy von jeder Seite aus: über das Zahnrad oben rechts',
       'Den KI-Coach richtet der Administrator jetzt in den Einstellungen ein (statt in der Verwaltung); alle anderen sehen dort, ob er aktiv ist',
     ],
   },
