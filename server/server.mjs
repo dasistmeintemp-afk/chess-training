@@ -61,6 +61,7 @@ import { createTablebase } from './tablebase.mjs';
 import { createAnalysisService } from './analysis.mjs';
 import { createTournaments } from './tournaments.mjs';
 import { createTasks } from './tasks.mjs';
+import { createAiCoach } from './aicoach.mjs';
 import { createPush } from './push.mjs';
 import { createBackups } from './backup.mjs';
 import { createPuzzleService } from './puzzles.mjs';
@@ -176,11 +177,15 @@ function stats() {
 // ---------- Routing ----------
 const limiter = createRateLimiter();
 setInterval(() => limiter.sweep(), 600000).unref();
+// KI-Coach (Sprach-KI über den eigenen Server, z. B. Ollama): Verwaltung → KI-Coach oder AI_BASE_URL/AI_MODEL
+const aiCoach = createAiCoach({ storage, send, readBody, isAdmin: accounts.isAdmin, limiter, env });
 const router = createRouter({ authenticate: accounts.authenticate });
 router
   .mount('/api/online/', online.handle)
   .mount('/api/engine', engineService.handle)
   .mount('/api/admin/tablebase', tablebase.handle)
+  .mount('/api/coach/', aiCoach.handle)
+  .mount('/api/admin/coach', aiCoach.handle)
   .mount('/api/analysis', analysis.handle)
   .mount('/api/tournaments', tournaments.handle)
   .mount('/api/tasks', tasks.handle)

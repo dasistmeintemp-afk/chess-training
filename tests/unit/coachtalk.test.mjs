@@ -55,3 +55,17 @@ test('mit Partien: Überblick, größter Fehler, Niederlagen, Fehlerroutine, Ber
   // gezielt eine bestimmte Partie
   assert.equal(answer('lastgame', ctx, { gameId: 'g2' }).links[0].href, '#/review/g2');
 });
+
+test('KI-Daten: kompakte Zusammenfassung ohne Namen; Antwort ohne Markdown', async () => {
+  const { aiContext, aiParagraphs } = await import('../../js/coachtalk.js');
+  const games = Array.from({ length: 6 }, (_, k) => ({ ...game(k), external: k === 5 ? 'lichess' : undefined, imported: k === 5, opponent: 'GeheimerGegner (1500)' }));
+  const txt = aiContext(coachContext(games));
+  assert.match(txt, /Fehler \(Fehler, Patzer, verpasste Chancen\) je Partie, letzte 10: 2,0/);
+  assert.match(txt, /Wachsamkeit: \d+ \(/);
+  assert.match(txt, /Häufigste Fehlerursachen .*Figur hängen gelassen 6×/);
+  assert.match(txt, /verloren auf Lichess als Weiß/);
+  assert.match(txt, /Größte Fehler der letzten Partie/);
+  assert.ok(!txt.includes('GeheimerGegner'), 'keine Namen von Gegnern');
+  assert.ok(txt.length <= 8000);
+  assert.deepEqual(aiParagraphs('**Tipp:** Übe täglich.\n\n- erstens\n* zweitens\n## Fazit'), ['Tipp: Übe täglich.', '• erstens', '• zweitens', 'Fazit']);
+});

@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.39.0';
+export const APP_VERSION = '2.40.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.40.0',
+    date: '2026-12-25',
+    items: [
+      'KI-Coach (optional): Mit einer Sprach-KI auf eurem Server – kostenlos z. B. mit Ollama – beantwortet der Erklär-Coach freie Fragen zum Schach auf Grundlage deiner Partien, Fehler und Übungen. Ohne KI antwortet er wie bisher aus deinen Daten',
+    ],
+  },
   {
     version: '2.39.0',
     date: '2026-12-24',

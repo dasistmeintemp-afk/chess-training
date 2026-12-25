@@ -125,3 +125,60 @@ test('Endspiel-Training mit Datenbank: verschenkter Gewinn wird gemeldet, Gegner
   await expect(page.locator('.tb-slip')).toHaveCount(0);
   expect(probes.length).toBeGreaterThan(1);
 });
+
+test('KI-Coach: freie Frage geht mit den Daten des Spielers an die KI; ohne KI antwortet der Erklär-Coach', async ({ page }, info) => {
+  test.skip(info.project.name === 'handy', 'einmal reicht');
+  // KI auf dem Server vortäuschen (im Test läuft keine Sprach-KI)
+  let asked = null; let fail = false;
+  await page.route('**/api/coach/status', (route) => route.fulfill({ json: { available: true, model: 'test-modell' } }));
+  await page.route('**/api/coach/ask', (route) => {
+    asked = route.request().postDataJSON();
+    return fail ? route.fulfill({ status: 502, json: { error: 'KI antwortet mit Fehler 500' } }) : route.fulfill({ json: { answer: '**Gute Frage!** Im Endspiel hilft dir:\n- den König aktivieren\n- Freibauern laufen lassen' } });
+  });
+  await signUp(page, `ki-${Date.now() % 100000}`);
+  await page.goto('/#/coach');
+  await expect(page.locator('.ct-status')).toContainText('KI-Coach aktiv (test-modell)');
+  await page.locator('.ct-input').fill('Wie werde ich im Endspiel besser?');
+  await page.locator('.ct-input').press('Enter');
+  const last = page.locator('.ct-msg.coach').last();
+  await expect(last).toContainText('Gute Frage! Im Endspiel hilft dir:');
+  await expect(last).toContainText('• den König aktivieren');
+  await expect(last).toContainText('KI-Antwort auf Grundlage deiner Daten');
+  expect(asked.question).toBe('Wie werde ich im Endspiel besser?');
+  expect(asked.context).toContain('Spielerprofil');
+  // zweite Frage: das Gespräch wird mitgeschickt
+  await page.locator('.ct-input').fill('Und im Mittelspiel?');
+  await page.locator('.ct-input').press('Enter');
+  await expect(page.locator('.ct-msg.coach.ai')).toHaveCount(2);
+  expect(asked.history.map((m) => m.role)).toEqual(['user', 'assistant']);
+  // Vorschläge antworten sofort aus den Daten (ohne KI)
+  await page.locator('.ct-chip', { hasText: 'Wie mache ich weniger Fehler?' }).first().click();
+  await expect(page.locator('.ct-msg.coach').last()).toContainText('Routine vor jedem Zug');
+  // KI fällt aus: Antwort aus den Daten
+  fail = true;
+  await page.locator('.ct-input').fill('Warum verliere ich?');
+  await page.locator('.ct-input').press('Enter');
+  await expect(page.locator('.ct-msg.coach').nth(-2)).toContainText('Die KI ist gerade nicht erreichbar');
+});
+
+test('Verwaltung: KI-Coach einrichten (Adresse, Modell, Schlüssel bleibt geheim)', async ({ page }, info) => {
+  test.skip(info.project.name === 'handy', 'einmal reicht');
+  await signUp(page, 'admin-ki');
+  await page.goto('/#/verwaltung'); await settle(page);
+  const card = page.locator('.ai-card');
+  await expect(card).toContainText('Ollama');
+  await card.locator('input[placeholder^="http://"]').fill('http://127.0.0.1:9/v1');
+  await card.locator('input[placeholder^="z. B."]').fill('qwen2.5:7b');
+  await card.locator('input[type=password]').fill('geheim-123');
+  await card.locator('input[type=checkbox]').check();
+  await card.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.locator('.toast').last()).toContainText('KI-Coach eingerichtet');
+  await expect(card.locator('input[type=password]')).toHaveAttribute('placeholder', /Schlüssel gespeichert/);
+  // Test gegen eine nicht erreichbare Adresse: verständlicher Fehler
+  await card.getByRole('button', { name: 'Speichern & testen' }).click();
+  await expect(card).toContainText('Fehler:', { timeout: 30000 });
+  // wieder ausschalten (andere Tests erwarten keinen KI-Coach)
+  await card.locator('input[type=checkbox]').uncheck();
+  await card.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.locator('.toast').last()).toContainText('Gespeichert');
+});

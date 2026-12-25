@@ -155,6 +155,12 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
   5 Steinen (etwa 1 GB, von `tablebase.lichess.ovh`) nach `DATA_DIR/syzygy`; ein abgebrochener Download lässt sich
   fortsetzen. Danach rechnet die Server-Engine solche Endspiele exakt, und das Analysebrett zeigt „Weiß gewinnt“,
   „Remis“ oder „Schwarz gewinnt“. `SYZYGY_PATH` nutzt stattdessen ein vorhandenes Verzeichnis, `SYZYGY_URL` eine andere Quelle.
+- **KI-Coach (optional):** In der Verwaltung lässt sich eine Sprach-KI mit OpenAI-kompatibler Chat-Schnittstelle eintragen –
+  kostenlos und privat z. B. **Ollama** (Unraid: Apps → „Ollama“, dann `ollama pull qwen2.5:7b`, Adresse `http://<IP>:11434/v1`).
+  Dann beantwortet der Erklär-Coach freie Fragen zum Schach auf Grundlage der Daten des Spielers (Profil, Fehlerquote, letzte
+  Partien, größte Fehler mit Stockfish-Bewertung, ohne Namen). Die KI ist angewiesen, nur Schachfragen zu beantworten und
+  keine eigenen Zugfolgen zu erfinden. Alternativ per `AI_BASE_URL`, `AI_MODEL` und `AI_API_KEY`; der Schlüssel bleibt auf
+  dem Server. Ohne KI (oder offline) antwortet der Erklär-Coach aus den Daten.
 - **Server-Analysen:** Fertige Partien rechnet der Server im Hintergrund (`ANALYSIS_DEPTH`, Standard 20; `ANALYSIS_MS`,
   4000 ms je Stellung) – nur wenn niemand interaktiv rechnet. Online-Partien automatisch für beide Spieler.
 - **Datenbank:** Konten, Fortschritt, Online-Partien, Turniere und Analysen liegen in `DATA_DIR/coachess.sqlite` (SQLite,

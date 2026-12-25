@@ -28,7 +28,7 @@ export default defineConfig({
   webServer: {
     command: 'node server/server.mjs',
     // Server-Engine: WebAssembly-Stockfish über tools/sf-wasm-uci.mjs (im Docker-Image natives Stockfish)
-    env: { PORT: String(PORT), DATA_DIR: dataDir, INVITE_CODE: 'e2e-einladung', ADMIN_NAMES: 'admin-e2e,admin-gruppen,admin-server,admin-eltern', STOCKFISH_PATH: process.execPath, STOCKFISH_ARGS: 'tools/sf-wasm-uci.mjs', ENGINE_THREADS: '2', ANALYSIS_DEPTH: '8', ANALYSIS_MS: '300', AUTH_LIMIT: '500' },
+    env: { PORT: String(PORT), DATA_DIR: dataDir, INVITE_CODE: 'e2e-einladung', ADMIN_NAMES: 'admin-e2e,admin-gruppen,admin-server,admin-eltern,admin-ki', STOCKFISH_PATH: process.execPath, STOCKFISH_ARGS: 'tools/sf-wasm-uci.mjs', ENGINE_THREADS: '2', ANALYSIS_DEPTH: '8', ANALYSIS_MS: '300', AUTH_LIMIT: '500' },
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
   },

@@ -1493,3 +1493,7 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
 .lp-area-links { display: flex; gap: 12px; flex-wrap: wrap; }
 .lp-coach { width: 100%; margin-top: 6px; }
 .coach-ask { width: 100%; margin-top: 8px; }
+.ct-status { margin: 4px 0 0; }
+.ct-msg.ai { border-left: 3px solid var(--accent); }
+.ct-ai-note { margin-top: 6px; display: flex; align-items: center; gap: 4px; }
+.ai-card .field { display: grid; gap: 4px; margin: 8px 0; }

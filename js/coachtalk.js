@@ -198,3 +198,52 @@ export function answer(id, ctx, opt = {}) {
   }
   return { text: ['Das kann ich (noch) nicht beantworten. Ich beantworte Fragen zu deinem Spiel – zum Beispiel diese:'], links: [], followups: ['overview', 'next', 'fewer', 'lastgame'] };
 }
+
+/**
+ * Die Daten des Spielers als kompakter Text für den KI-Coach (Grundlage seiner Antworten).
+ * Enthält nur Schachdaten – keine Namen, Konten oder Geräteinformationen.
+ * @param {ReturnType<typeof coachContext>} ctx
+ */
+export function aiContext(ctx) {
+  const { games, profile, er, goal } = ctx;
+  const L = [];
+  L.push(`Stufe im Stufen-Pfad: ${goal.stage.title}${goal.target != null ? ` (Ziel: unter ${f1(goal.target)} Fehler je Partie)` : ''}. Endziel: unter ${f1(FINAL_TARGET)}.`);
+  L.push(games.length ? `Analysierte Partien: ${games.length}. Fehler (Fehler, Patzer, verpasste Chancen) je Partie, letzte 10: ${f1(er.recent)}${er.previous != null ? `, die 10 davor: ${f1(er.previous)}` : ''}. Patzer je Partie: ${f1(er.blunders)}.` : 'Noch keine analysierten Partien.');
+  const pr = store.playerRating(); const ps = store.puzzleState();
+  L.push(`Wertung aus gewerteten Partien gegen den Computer: ${pr.games ? pr.r : 'noch keine'}. Puzzle-Wertung: ${ps.rating}.`);
+  L.push('Spielerprofil (0–100, höher ist besser):');
+  for (const a of profile.areas) L.push(`- ${a.label}: ${a.score == null ? 'zu wenig Daten' : `${a.score} (${a.level})${a.reasons.length ? ` – ${a.reasons.join('; ')}` : ''}`}`);
+  if (profile.strengths.length) L.push(`Stärken: ${profile.strengths.map((a) => a.label).join(', ')}.`);
+  if (profile.weaknesses.length) L.push(`Schwächen: ${profile.weaknesses.map((a) => a.label).join(', ')}.`);
+  const cnt = {};
+  for (const g of games.slice(-30)) for (const m of g.analysis.moves) if (m.color === g.userColor && ['mistake', 'blunder', 'miss'].includes(m.cls) && m.motif) cnt[m.motif] = (cnt[m.motif] || 0) + 1;
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 4).filter(([k]) => MOTIFS[k]);
+  if (top.length) L.push(`Häufigste Fehlerursachen (letzte 30 Partien): ${top.map(([k, n]) => `${MOTIFS[k].label} ${n}×`).join(', ')}.`);
+  const tp = timePressureStats(games.slice(-30));
+  if (tp.low.n >= 5) L.push(`Zeitnot: in Zeitnot ${f1(tp.low.per10)}, sonst ${f1(tp.rest.per10)} Fehler je 10 Züge; ${tp.lostOnTime} Partien auf Zeit verloren.`);
+  const ops = openingStats(store.games().filter((g) => (!g.imported || g.external) && g.result)).slice(0, 6);
+  if (ops.length) L.push(`Eröffnungen: ${ops.map((x) => `${x.name} (${x.color === 'w' ? 'Weiß' : 'Schwarz'}, ${x.n} Partien, ${Math.round(x.score)} % Punkte)`).join('; ')}.`);
+  const acc = safetyAccuracy(); if (acc != null && safetyStats().n >= 10) L.push(`Sicherheits-Check (sicher oder Patzer erkennen): ${Math.round(acc * 100)} % richtig.`);
+  const recent = games.slice(-5).reverse();
+  if (recent.length) {
+    L.push('Letzte Partien (neueste zuerst):');
+    for (const g of recent) {
+      const p = pointsOf(g);
+      const res = p === 1 ? 'gewonnen' : p === 0 ? 'verloren' : 'remis';
+      const opp = g.external ? `auf ${g.external === 'lichess' ? 'Lichess' : 'chess.com'}` : g.online ? 'online' : 'gegen den Computer';
+      L.push(`- ${res} ${opp} als ${g.userColor === 'w' ? 'Weiß' : 'Schwarz'}${g.opening ? `, ${g.opening}` : ''}${g.reason ? `, ${g.reason}` : ''}: ${errorsOf(g)} Fehler${g.analysis.accuracy?.[g.userColor] != null ? `, Genauigkeit ${Math.round(g.analysis.accuracy[g.userColor])} %` : ''}${g.analysis.rating?.[g.userColor] ? `, gespielt wie etwa ${g.analysis.rating[g.userColor]}` : ''}`);
+    }
+    const last = games.at(-1);
+    const ms = biggestMistakes(last, 3);
+    if (ms.length) {
+      L.push('Größte Fehler der letzten Partie (Bewertung von Stockfish):');
+      for (const m of ms) L.push(`- Zug ${Math.floor(m.ply / 2) + 1}${m.ply % 2 ? '…' : '.'} ${m.san ? sanDe(m.san) : '?'}${m.motif && MOTIFS[m.motif] ? ` (${MOTIFS[m.motif].label})` : ''}${m.drop > 0 ? `, Gewinnchance −${Math.round(m.drop)} Prozentpunkte` : ''}${m.explanation ? `: ${strip(m.explanation)}` : ''}`);
+    }
+  }
+  const open = ctx.session.filter((b) => !b.done);
+  if (open.length) L.push(`Heute im Trainingsplan noch offen: ${open.map((b) => b.label).join('; ')}.`);
+  return L.join('\n').slice(0, 8000);
+}
+
+/** Antwort der KI für die Anzeige: Absätze und Aufzählungen, ohne Markdown-Zeichen */
+export const aiParagraphs = (text) => String(text || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, '').split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => l.replace(/^[-*]\s+/, '• '));

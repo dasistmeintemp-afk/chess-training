@@ -419,6 +419,14 @@ export const puzzleApi = {
   startImport: () => apiJson('/admin/puzzles/import', { method: 'POST', body: {} }),
   setAuto: (enabled) => apiJson('/admin/puzzles/auto', { method: 'POST', body: { enabled } }),
 };
+// KI-Coach (Sprach-KI über den eigenen Server; Einrichtung nur durch den Administrator)
+export const aiCoachApi = {
+  status: () => apiJson('/coach/status', { timeout: 6000 }),
+  ask: (question, context, history) => apiJson('/coach/ask', { method: 'POST', body: { question, context, history }, timeout: 200000 }),
+  getConfig: () => apiJson('/admin/coach'),
+  setConfig: (c) => apiJson('/admin/coach', { method: 'POST', body: c }),
+  test: () => apiJson('/admin/coach/test', { method: 'POST', body: {}, timeout: 200000 }),
+};
 // Endspiel-Datenbank (nur Administrator)
 export const tablebaseApi = {
   download: () => apiJson('/admin/tablebase/download', { method: 'POST', body: {} }),
