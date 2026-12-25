@@ -193,6 +193,7 @@ test('Erklär-Coach: aus der Analyse nach dem größten Fehler fragen, eigene Fr
 
 test('Nachbesprechung: größter Fehler (klickbar), Tipp mit Übung; ohne Server kein KI-Knopf', async ({ page }) => {
   await page.goto('/#/games');
+  await expect(page.locator('main')).toContainText('Noch keine Partien'); // App fertig geladen
   await page.evaluate(async () => {
     const s = JSON.parse(localStorage.getItem('sct.settings') || '{}');
     localStorage.setItem('sct.settings', JSON.stringify({ ...s, analysisDepth: 10 }));
