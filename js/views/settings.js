@@ -3,7 +3,7 @@ import { h, modal, toast, fmtDate, icon, applyTheme, sound, preloadSounds, loadi
 import { header } from '../components.js';
 import { store } from '../storage.js';
 import { pushSupport, pushState, enablePush, disablePush } from '../notify.js';
-import { pushApi } from '../sync.js';
+import { pushApi, aiCoachApi } from '../sync.js';
 import { APP_VERSION } from '../version.js';
 import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
 import { getEngine, canMultiThread, autoAnalysisDepth } from '../engine.js';
@@ -79,6 +79,8 @@ export function renderSettings(root) {
         row('Analysetiefe', select('analysisDepth', [[0, `Automatisch (${autoAnalysisDepth()})`], [12, 'Schnell (12)'], [15, 'Normal (15)'], [18, 'Tief (18)'], [21, 'Sehr tief (21)']], true), 'Für die genaue Partieanalyse im Hintergrund – die schnelle Übersicht kommt immer zuerst. „Automatisch“ rechnet auf starken Geräten tiefer.')),
       h('div', { class: 'section-title' }, 'Engine'),
       engineCard(),
+      h('div', { class: 'section-title' }, 'KI-Coach'),
+      aiCoachCard(),
       h('div', { class: 'section-title' }, 'Synchronisierung'),
       syncCard(),
       notifyCard(),
@@ -214,6 +216,49 @@ function syncCard() {
 
 
 /** Einstellungen: aktive Engine und optionale starke Engine. */
+/** KI-Coach: Status für alle; Einrichtung (Sprach-KI über die Chat-Schnittstelle, z. B. Ollama) für den Server-Administrator */
+function aiCoachCard() {
+  const aiCard = h('section', { class: 'card ai-card' }, loading(2));
+  if (!syncState().token) {
+    aiCard.replaceChildren(h('p', { class: 'muted small' }, 'Der KI-Coach läuft über euren CoaChess-Server. Melde dich unten unter „Synchronisierung“ an. Ohne KI beantwortet der Erklär-Coach (Tab „Coach“) die Fragen, die er kennt.'));
+    return aiCard;
+  }
+  const info = (s) => aiCard.replaceChildren(
+    h('p', {}, s?.available ? h('span', {}, icon('sparkles', 16), ` KI-Coach aktiv (${s.model}) – eigene Fragen im Tab „Coach“ beantwortet die KI.`) : 'Auf eurem Server ist noch kein KI-Coach eingerichtet. Das kann nur der Administrator des Servers (kostenlos mit Ollama).'),
+    h('a', { class: 'btn small', href: '#/coach' }, icon('sparkles', 16), 'Zum Coach'));
+  aiCoachApi.getConfig().then((c) => {
+    const url = h('input', { class: 'select', placeholder: 'http://192.168.1.10:11434/v1', value: c.baseUrl || '', disabled: c.fromEnv });
+    const model = h('input', { class: 'select', placeholder: 'z. B. qwen2.5:7b', value: c.model || '', disabled: c.fromEnv });
+    const key = h('input', { class: 'select', type: 'password', autocomplete: 'off', placeholder: c.hasKey ? 'Schlüssel gespeichert – leer lassen zum Behalten' : 'API-Schlüssel (nur für Cloud-Anbieter)', disabled: c.fromEnv });
+    const on = h('input', { type: 'checkbox', class: 'toggle', checked: !!c.enabled, disabled: c.fromEnv });
+    const out = h('p', { class: 'small' });
+    const save = async () => {
+      const body = { baseUrl: url.value.trim(), model: model.value.trim(), enabled: on.checked };
+      if (key.value) body.apiKey = key.value;
+      try { const r = await aiCoachApi.setConfig(body); key.value = ''; key.placeholder = r.hasKey ? 'Schlüssel gespeichert – leer lassen zum Behalten' : 'API-Schlüssel (nur für Cloud-Anbieter)'; toast(r.available ? 'KI-Coach eingerichtet' : 'Gespeichert'); } catch (e) { toast(e.message); }
+    };
+    aiCard.replaceChildren(
+      h('p', { class: 'small' }, h('b', {}, 'Einrichtung (nur für dich als Administrator des Servers sichtbar). '), 'Die Einstellung gilt für alle auf eurem Server.'),
+      h('p', { class: 'muted small' }, 'Beantwortet im Tab „Coach“ freie Fragen zum Schach – auf Grundlage der Daten jedes Spielers (Profil, Fehler, Partien mit Stockfish-Bewertung). Kostenlos und privat mit Ollama: in Unraid unter „Apps“ nach „Ollama“ suchen und installieren, dann im Ollama-Container ein Modell laden (z. B. „ollama pull qwen2.5:7b“, braucht etwa 8 GB Arbeitsspeicher). Adresse: http://<IP-des-Servers>:11434/v1. Ohne Einrichtung antwortet der Erklär-Coach wie bisher.'),
+      c.fromEnv ? h('p', { class: 'small' }, 'Eingestellt über Umgebungsvariablen (AI_BASE_URL, AI_MODEL).') : null,
+      h('label', { class: 'field' }, h('span', { class: 'small' }, 'Adresse der Chat-Schnittstelle'), url),
+      h('label', { class: 'field' }, h('span', { class: 'small' }, 'Modell'), model),
+      h('label', { class: 'field' }, h('span', { class: 'small' }, 'API-Schlüssel (optional)'), key),
+      h('p', { class: 'muted small' }, 'Hinweis: Bei Cloud-Anbietern gehen die Schachdaten der Spieler (ohne Namen) an den Anbieter – mit Ollama bleibt alles im eigenen Netz.'),
+      h('label', { class: 'switch-row' }, h('b', {}, 'KI-Coach aktiv'), on),
+      c.fromEnv ? null : h('div', { class: 'row-btns' },
+        h('button', { class: 'btn small primary', onclick: save }, 'Speichern'),
+        h('button', { class: 'btn small', onclick: async (e) => {
+          const b = e.currentTarget; b.disabled = true; out.replaceChildren(h('span', { class: 'spinner-inline' }), ' Frage die KI … (kann ohne Grafikkarte bis zu einer Minute dauern)');
+          await save();
+          try { const r = await aiCoachApi.test(); out.replaceChildren(r.ok ? h('span', {}, h('b', { style: { color: 'var(--accent)' } }, `Funktioniert (${(r.ms / 1000).toFixed(1).replace('.', ',')} s): `), r.answer) : h('span', { style: { color: 'var(--danger)' } }, `Fehler: ${r.error}`)); } catch (err) { out.replaceChildren(err.message); }
+          b.disabled = false;
+        } }, 'Speichern & testen')),
+      out);
+  }).catch(() => aiCoachApi.status().then(info).catch(() => info(null))); // kein Administrator: nur der Status
+  return aiCard;
+}
+
 function engineCard() {
   const card = h('section', { class: 'card engine-card' });
   const draw = async () => {

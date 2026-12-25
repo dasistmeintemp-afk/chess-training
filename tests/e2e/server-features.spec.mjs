@@ -161,14 +161,16 @@ test('KI-Coach: freie Frage geht mit den Daten des Spielers an die KI; ohne KI a
   await expect(page.locator('.ct-msg.coach').nth(-2)).toContainText('Die KI ist gerade nicht erreichbar');
 });
 
-test('Verwaltung: KI-Coach einrichten (Adresse, Modell, Schlüssel bleibt geheim)', async ({ page }, info) => {
+test('Einstellungen: KI-Coach einrichten (Adresse, Modell, Schlüssel bleibt geheim)', async ({ page }, info) => {
   test.skip(info.project.name === 'handy', 'einmal reicht');
   await signUp(page, 'admin-ki');
   // vorher: der Coach sagt, dass auf dem Server keine KI eingerichtet ist, und verlinkt die Verwaltung
   await page.goto('/#/coach');
   await expect(page.locator('.ct-status')).toContainText('noch kein KI-Coach eingerichtet');
-  await expect(page.locator('.ct-status a')).toHaveAttribute('href', '#/verwaltung');
-  await page.goto('/#/verwaltung'); await settle(page);
+  await expect(page.locator('.ct-status a')).toHaveAttribute('href', '#/settings');
+  // Coach hat einen eigenen Tab; Einstellungen über das Zahnrad in der Kopfzeile (Handy) bzw. die Seitenleiste
+  await expect(page.locator('.tabbar .tab.active')).toContainText('Coach');
+  await page.goto('/#/settings'); await settle(page);
   const card = page.locator('.ai-card');
   await expect(card).toContainText('Ollama');
   await card.locator('input[placeholder^="http://"]').fill('http://127.0.0.1:9/v1');

@@ -59,7 +59,7 @@ const routes = [
   [/^puzzleduelle$/, view('duels', 'renderDuels'), 'friends', true],
   [/^puzzleduell\/([0-9a-f]{16})$/, view('duels', 'renderPuzzleDuel'), 'friends', false],
   [/^rush$/, (r) => view('puzzles', 'renderPuzzles')(r, 'rush'), 'puzzles', false],
-  [/^coach(?:\?(.*))?$/, view('coachtalk', 'renderCoachTalk'), 'train', true],
+  [/^coach(?:\?(.*))?$/, view('coachtalk', 'renderCoachTalk'), 'coach', true],
   [/^leitplan$/, view('leitplan', 'renderLeitplan'), 'train', true],
   [/^sicherheitscheck$/, view('safetycheck', 'renderSafetyCheck'), 'train', false],
   [/^train$/, view('home', 'renderTraining'), 'train', true],
@@ -110,6 +110,7 @@ const TABS = [
   ['play', '#/play', 'knight', 'Spielen'],
   ['puzzles', '#/puzzles', 'puzzle', 'Puzzles'],
   ['train', '#/train', 'dumbbell', 'Training'],
+  ['coach', '#/coach', 'sparkles', 'Coach'],
   ['friends', '#/freunde', 'users', 'Freunde'],
 ];
 
@@ -170,7 +171,9 @@ function decorateTopbar() {
         if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
       } }, icon(dark ? 'sun' : 'moon', 20)),
     h('a', { class: 'me-chip', href: me.token ? '#/konto' : '#/settings', 'data-tip': me.token ? `Angemeldet als ${me.name}` : 'Einstellungen' },
-      h('span', { class: 'me-av' }, me.name ? me.name.slice(0, 1).toUpperCase() : icon('user', 16))));
+      h('span', { class: 'me-av' }, me.name ? me.name.slice(0, 1).toUpperCase() : icon('user', 16))),
+    // Handy: Einstellungen auf jeder Seite (am Computer stehen sie in der Seitenleiste)
+    h('a', { class: 'icon-btn top-settings', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 22)));
   bar.append(actions);
   // Brett-Seiten: Fokus-Modus (Z) – nur Brett, Uhren, Zugliste und Steuerung
   if (root.querySelector('.game-layout')) {

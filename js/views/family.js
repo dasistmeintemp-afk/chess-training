@@ -10,7 +10,7 @@ import qrcode from '../vendor/qrcode.js';
 import {
   onlineApi, syncState, login, checkServer, getLeaderboard, getProfile, adminUsers, adminDeleteUser, inviteLink, syncNow, adminOperator,
   getGroups, createGroup, joinGroup, groupDetail, updateGroup, deleteGroup, setGroupAdmin, removeGroupMember, adminResetPassword, adminBlock,
-  adminStats, adminBackupCreate, adminBackupRestore, adminBackupDownload, puzzleApi, tablebaseApi, aiCoachApi,
+  adminStats, adminBackupCreate, adminBackupRestore, adminBackupDownload, puzzleApi, tablebaseApi,
 } from '../sync.js';
 
 const fmtDur = (ms) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = s % 60; return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
@@ -182,7 +182,6 @@ export function renderAdmin(root) {
           h('div', { class: 'row-btns' }, h('button', { class: 'btn small', onclick: draw }, icon('refresh', 16), 'Aktualisieren'))),
         puzzleCard(s.puzzles),
         s.tablebase ? tablebaseCard(s.tablebase) : null,
-        aiCard,
         h('div', { class: 'section-title' }, 'Backups'),
         h('section', { class: 'card' },
           h('p', { class: 'muted small', style: 'margin-top:0' }, s.backups.keep ? `Jeden Tag automatisch, die letzten ${s.backups.keep} bleiben (Ordner „backups“ im Datenordner). Enthält Konten, Fortschritt, Online-Partien und Turniere. Zusätzlich eine Kopie herunterladen und woanders aufbewahren schadet nie.` : 'Automatische Backups sind ausgeschaltet (BACKUP_KEEP=0).'),
@@ -219,38 +218,6 @@ export function renderAdmin(root) {
           try { await puzzleApi.startImport(); toast('Puzzle-Vorrat wird geladen …'); draw(); } catch (err) { toast(err.message); }
         } }, icon('download', 16), p.enabled ? 'Neue Puzzles ergänzen' : 'Vorrat laden')));
     }
-    /** KI-Coach: Sprach-KI über eine Chat-Schnittstelle (kostenlos z. B. mit Ollama auf dem eigenen Server) */
-    const aiCard = h('section', { class: 'card ai-card' }, h('h3', {}, icon('sparkles', 18), 'KI-Coach'), loading(2));
-    aiCoachApi.getConfig().then((c) => {
-      const url = h('input', { class: 'select', placeholder: 'http://192.168.1.10:11434/v1', value: c.baseUrl || '', disabled: c.fromEnv });
-      const model = h('input', { class: 'select', placeholder: 'z. B. qwen2.5:7b', value: c.model || '', disabled: c.fromEnv });
-      const key = h('input', { class: 'select', type: 'password', autocomplete: 'off', placeholder: c.hasKey ? 'Schlüssel gespeichert – leer lassen zum Behalten' : 'API-Schlüssel (nur für Cloud-Anbieter)', disabled: c.fromEnv });
-      const on = h('input', { type: 'checkbox', class: 'toggle', checked: !!c.enabled, disabled: c.fromEnv });
-      const out = h('p', { class: 'small' });
-      const save = async () => {
-        const body = { baseUrl: url.value.trim(), model: model.value.trim(), enabled: on.checked };
-        if (key.value) body.apiKey = key.value;
-        try { const r = await aiCoachApi.setConfig(body); key.value = ''; key.placeholder = r.hasKey ? 'Schlüssel gespeichert – leer lassen zum Behalten' : 'API-Schlüssel (nur für Cloud-Anbieter)'; toast(r.available ? 'KI-Coach eingerichtet' : 'Gespeichert'); } catch (e) { toast(e.message); }
-      };
-      aiCard.replaceChildren(h('h3', {}, icon('sparkles', 18), 'KI-Coach'),
-        h('p', { class: 'muted small' }, 'Beantwortet im Erklär-Coach freie Fragen zum Schach – auf Grundlage der Daten jedes Spielers (Profil, Fehler, Partien mit Stockfish-Bewertung). Kostenlos und privat mit Ollama: in Unraid unter „Apps“ nach „Ollama“ suchen und installieren, dann im Ollama-Container ein Modell laden (z. B. „ollama pull qwen2.5:7b“, braucht etwa 8 GB Arbeitsspeicher). Adresse: http://<IP-des-Servers>:11434/v1. Ohne Einrichtung antwortet der Erklär-Coach wie bisher.'),
-        c.fromEnv ? h('p', { class: 'small' }, 'Eingestellt über Umgebungsvariablen (AI_BASE_URL, AI_MODEL).') : null,
-        h('label', { class: 'field' }, h('span', { class: 'small' }, 'Adresse der Chat-Schnittstelle'), url),
-        h('label', { class: 'field' }, h('span', { class: 'small' }, 'Modell'), model),
-        h('label', { class: 'field' }, h('span', { class: 'small' }, 'API-Schlüssel (optional)'), key),
-        h('p', { class: 'muted small' }, 'Hinweis: Bei Cloud-Anbietern gehen die Schachdaten der Spieler (ohne Namen) an den Anbieter – mit Ollama bleibt alles im eigenen Netz.'),
-        h('label', { class: 'switch-row' }, h('b', {}, 'KI-Coach aktiv'), on),
-        c.fromEnv ? null : h('div', { class: 'row-btns' },
-          h('button', { class: 'btn small primary', onclick: save }, 'Speichern'),
-          h('button', { class: 'btn small', onclick: async (e) => {
-            const b = e.currentTarget; b.disabled = true; out.replaceChildren(h('span', { class: 'spinner-inline' }), ' Frage die KI … (kann ohne Grafikkarte bis zu einer Minute dauern)');
-            await save();
-            try { const r = await aiCoachApi.test(); out.replaceChildren(r.ok ? h('span', {}, h('b', { style: { color: 'var(--accent)' } }, `Funktioniert (${(r.ms / 1000).toFixed(1).replace('.', ',')} s): `), r.answer) : h('span', { style: { color: 'var(--danger)' } }, `Fehler: ${r.error}`)); } catch (err) { out.replaceChildren(err.message); }
-            b.disabled = false;
-          } }, 'Speichern & testen')),
-        out);
-    }).catch((e) => aiCard.replaceChildren(h('h3', {}, icon('sparkles', 18), 'KI-Coach'), h('p', { class: 'muted small' }, e.message)));
-
     /** Endspiel-Datenbank (Syzygy bis 5 Steine, etwa 1 GB): Download auf Knopfdruck */
     let tbPoll = null;
     function tablebaseCard(t) {

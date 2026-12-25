@@ -92,3 +92,15 @@ test('Erfolgs-Karte: wegwischen, Schließen-Knopf, daneben klicken, Esc; Antippe
   await expect(page).toHaveURL(/#\/stats$/);
   await expect(pop).toHaveCount(0);
 });
+
+test('Handy: Einstellungen über das Zahnrad in der Kopfzeile jeder Seite, Coach als eigener Tab', async ({ page }, info) => {
+  test.skip(info.project.name !== 'handy', 'Handy-Ansicht');
+  await page.goto('/#/puzzles');
+  await page.locator('.topbar .top-settings').click();
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(page.locator('.topbar .top-settings')).toBeHidden(); // nicht auf den Einstellungen selbst
+  await page.locator('.tabbar .tab', { hasText: 'Coach' }).click();
+  await expect(page).toHaveURL(/#\/coach$/);
+  await expect(page.locator('.ct-log')).toContainText('Hallo');
+  await expect(page.locator('.topbar .top-settings')).toBeVisible();
+});

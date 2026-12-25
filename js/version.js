@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.40.1';
+export const APP_VERSION = '2.41.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.41.0',
+    date: '2026-12-25',
+    items: [
+      'Der Coach hat jetzt einen eigenen Tab in der unteren Leiste',
+      'Einstellungen auf dem Handy von jeder Seite aus: über das Zahnrad oben rechts',
+      'Den KI-Coach richtet der Administrator jetzt in den Einstellungen ein (statt in der Verwaltung); alle anderen sehen dort, ob er aktiv ist',
+    ],
+  },
   {
     version: '2.40.1',
     date: '2026-12-25',

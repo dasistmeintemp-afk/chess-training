@@ -17,7 +17,7 @@ export function renderCoachTalk(root, query = '') {
   const input = h('input', { class: 'select ct-input', placeholder: 'Eigene Frage, z. B. „Warum verliere ich?“', maxlength: 200, enterkeyhint: 'send' });
   const form = h('form', { class: 'ct-form', onsubmit: (e) => { e.preventDefault(); ask(input.value); input.value = ''; } }, input,
     h('button', { class: 'btn primary', type: 'submit', 'aria-label': 'Fragen' }, icon('next', 18)));
-  root.append(header('Erklär-Coach', { back: '#/leitplan' }),
+  root.append(header('Coach', { back: null }),
     h('main', { class: 'page narrow coach-talk' },
       h('p', { class: 'muted small' }, 'Frag mich zu deinem Spiel. Ich antworte aus deinen analysierten Partien und Übungen – mit echten Zahlen.'),
       status, log, form));
@@ -27,7 +27,7 @@ export function renderCoachTalk(root, query = '') {
     login: ['Ohne KI: Für den KI-Coach musst du mit deinem Server-Konto angemeldet sein (Einstellungen → Synchronisierung). Bis dahin beantworte ich die Fragen, die ich kenne.', '#/settings', 'Anmelden'],
     offline: ['Ohne KI: Du bist offline – ich beantworte die Fragen, die ich aus deinen Daten kenne.', null, null],
     checking: ['Prüfe, ob dein Server eine KI hat …', null, null],
-    none: ['Ohne KI: Auf deinem Server ist noch kein KI-Coach eingerichtet. Ich beantworte die Fragen, die ich kenne. Einrichten (kostenlos mit Ollama): Verwaltung → KI-Coach.', '#/verwaltung', 'Zur Verwaltung'],
+    none: ['Ohne KI: Auf deinem Server ist noch kein KI-Coach eingerichtet. Ich beantworte die Fragen, die ich kenne. Einrichten (kostenlos mit Ollama): Einstellungen → KI-Coach.', '#/settings', 'Zu den Einstellungen'],
     error: ['Ohne KI: Dein Server antwortet gerade nicht – ich beantworte die Fragen, die ich kenne.', null, null],
   };
   const drawStatus = () => {
