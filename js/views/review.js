@@ -11,6 +11,8 @@ import { analyseGame, countClasses, evalPosition, unpackAnalysis, gameInsights, 
 import { pvToSan, uciToSan, uciToMove, describeMove, sentence } from '../explain.js';
 import { addMistakesFromGame } from './mistakes.js';
 import { gameDebrief, debriefContext } from '../debrief.js';
+import { principleViolations } from '../principlecheck.js';
+import { PRINCIPLES } from '../principles.js';
 import { aiCoachApi } from '../sync.js';
 import { playFromPosition } from './play.js';
 import { counterForGame } from '../counters.js';
@@ -502,12 +504,24 @@ export function renderReview(root, idParam) {
       } catch (e) { aiOut.replaceChildren(h('p', { class: 'small muted' }, `Der KI-Coach antwortet gerade nicht (${e.message}).`)); aiBtn.disabled = false; }
     } }, icon('sparkles', 16), 'Ausführlich mit dem KI-Coach');
     aiCoachApi.status().then((s) => { if (s?.available) aiBtn.hidden = false; }).catch(() => {});
+    // Prinzipien-Check der Eröffnung: Verstöße mit Link zum Prinzip (antippen springt zum Zug)
+    function principlesPart() {
+      const vs = principleViolations(game, userColor);
+      if (!vs.length) return [];
+      return [h('div', { class: 'db-principles' }, h('b', { class: 'small' }, icon('book', 14), ' Prinzipien-Check der Eröffnung'),
+        ...vs.map((v) => { const p = PRINCIPLES.find((x) => x.id === v.id);
+          return h('div', { class: 'db-point clickable db-pr', onclick: () => go(v.ply) },
+            h('span', { class: 'db-ic g-orange' }, icon('book', 16)),
+            h('div', {}, h('b', {}, p?.title || v.id), h('div', { class: 'small muted' }, v.text),
+              h('a', { class: 'small', href: `#/prinzipien?p=${v.id}`, onclick: (e) => e.stopPropagation() }, 'Warum? →'))); }))];
+    }
     return h('section', { class: 'card debrief-card' },
       h('h3', {}, icon('cap', 18), 'Nachbesprechung'),
       ...d.points.map((p) => h('div', { class: 'db-point' + (p.ply != null ? ' clickable' : ''), onclick: p.ply != null ? () => go(p.ply) : null },
         h('span', { class: `db-ic ${ICON[p.kind][1]}` }, icon(ICON[p.kind][0], 16)),
         h('div', {}, h('b', {}, p.title), h('div', { class: 'small muted' }, p.text),
           p.link ? h('a', { class: 'small', href: p.link.href, onclick: (e) => e.stopPropagation() }, `${p.link.label} →`) : null))),
+      ...principlesPart(),
       h('div', { class: 'row-btns' }, aiBtn, h('a', { class: 'btn small ghost', href: `#/coach?f=lastgame&id=${game.id}` }, 'Coach fragen')),
       aiOut);
   }

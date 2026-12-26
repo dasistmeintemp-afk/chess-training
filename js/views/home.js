@@ -218,6 +218,7 @@ export function renderTraining(root) {
         tile('#/puzzles', 'puzzle', 'g-blue', 'Puzzles', 'Taktik mit eigener Wertung'),
         tile('#/mistakes', 'target', 'g-red', 'Fehler-Training', total ? `${total} Stellungen, ${due} fällig` : 'Füllt sich mit deinen analysierten Partien', due ? `${due}` : null),
         tile('#/sicherheitscheck', 'shield', 'g-green', 'Sicherheits-Check', 'Sicher oder Patzer? Vor jedem Zug prüfen'),
+        tile('#/kandidaten', 'search', 'g-blue', 'Kandidatenzüge', 'Wie Großmeister denken: erst 2–3 Züge suchen, dann entscheiden'),
         tile('#/threats', 'alert', 'g-orange', 'Was droht?', 'Drohungen erkennen und abwehren'),
         tile('#/calc', 'flask', 'g-red', 'Rechnen & Visualisieren', 'Lösungen im Kopf, ohne zu ziehen'),
         tile('#/vision', 'eye', 'g-purple', 'Brettvision', 'Koordinaten blind finden'),

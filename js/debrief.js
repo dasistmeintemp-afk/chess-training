@@ -2,6 +2,7 @@
 // Aus der Analyse (Stockfish); offline und sofort. Optional formuliert der KI-Coach eine eigene Nachbesprechung.
 import { gameInsights, MOTIFS, PHASE_NAME } from './analysis.js';
 import { sanDe } from './notation.js';
+import { principleViolations } from './principlecheck.js';
 
 const BAD = ['mistake', 'blunder', 'miss'];
 const CLS_NAME = { blunder: 'Patzer', mistake: 'Fehler', miss: 'verpasste Chance', brilliant: 'brillant', great: 'großartig' };
@@ -53,5 +54,6 @@ export function debriefContext(A, game, color) {
     `Genauigkeit: ${A.accuracy?.[color] != null ? `${Math.round(A.accuracy[color])} %` : '–'}; Fehler/Patzer/verpasste Chancen: ${errs.length}.`];
   for (const m of errs.slice(0, 5)) L.push(`- ${no(m.ply)} ${sanDe(m.san || '')} (${CLS_NAME[m.cls] || m.cls}${m.motif && MOTIFS[m.motif] ? `, ${MOTIFS[m.motif].label}` : ''}): ${strip(m.explanation)}`);
   L.push(...d.points.filter((p) => p.kind === 'good').map((p) => `Positiv: ${p.title} – ${p.text}`));
+  for (const v of principleViolations(game, color)) L.push(`Verstoß gegen ein Eröffnungsprinzip: ${v.text}`);
   return L.join('\n');
 }

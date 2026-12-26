@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.44.0';
+export const APP_VERSION = '2.45.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.45.0',
+    date: '2026-12-26',
+    items: [
+      'Prinzipien-Check: Die Nachbesprechung erkennt Verstöße gegen die Eröffnungsprinzipien in deinen Partien (frühe Dame, späte Rochade, dieselbe Figur mehrfach, Randbauernzüge, Figuren zu Hause) – mit Link zum Warum',
+      'Schachprinzipien zeigen oben, welche Prinzipien du in deinen letzten Partien am häufigsten verletzt',
+      'Neu: Kandidatenzüge-Training (Training → Taktik & Rechnen) – erst 2–3 Kandidaten suchen, dann entscheiden; Stockfish bewertet jeden Kandidaten',
+    ],
+  },
   {
     version: '2.44.0',
     date: '2026-12-26',

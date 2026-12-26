@@ -311,3 +311,50 @@ test('Frag den Coach in der Lektion: ohne KI Antwort aus den Prinzipien; Prinzip
   await expect(page.locator('#pr-queen-early')).toHaveAttribute('open', '');
   await expect(page.locator('.principles-page')).toContainText('Vor jedem Zug: der Sicherheits-Check');
 });
+
+test('Kandidatenzüge: Kandidaten ziehen, Brett springt zurück, wählen, Stockfish bewertet; bester Zug gefunden bzw. verpasst', async ({ page }) => {
+  const { Chess } = await import('../../js/vendor/chess.js');
+  const practice = JSON.parse(readFileSync(new URL('../../data/lesson-practice.json', import.meta.url), 'utf8'));
+  const all = [...PUZZLES, ...Object.values(practice).flat()];
+  await page.goto('/#/kandidaten');
+  const card = page.locator('.cand-card');
+  for (let round = 0; round < 2; round++) {
+    await expect(card).toHaveAttribute('data-key', /^[tq]\d+$/);
+    const key = await card.getAttribute('data-key');
+    const p = all.find((x) => x.id === +key.slice(1));
+    const c = new Chess(p.fen); c.move({ from: p.moves[0].slice(0, 2), to: p.moves[0].slice(2, 4), promotion: p.moves[0][4] });
+    const others = c.moves({ verbose: true }).map((m) => m.from + m.to + (m.promotion || '')).filter((u) => u !== p.moves[1] && !u[4]);
+    const cands = round === 0 ? [others[0], p.moves[1]] : [others[0], others[1]];
+    await expect(card.getByRole('button', { name: /Mindestens 2 Kandidaten/ })).toBeDisabled();
+    for (const u of cands) await playMove(page, u);
+    await expect(card.locator('.cand-row')).toHaveCount(2);
+    await card.getByRole('button', { name: 'Kandidaten fertig – entscheiden' }).click();
+    await card.locator('.cand-choose .btn').nth(round === 0 ? 1 : 0).click();
+    await expect(card).toContainText(round === 0 ? 'Der beste Zug war unter deinen Kandidaten!' : 'Der beste Zug war nicht dabei.', { timeout: 60000 });
+    await expect(card.locator('.cand-row.chosen')).toContainText(round === 0 ? 'Bester Zug' : '← gewählt');
+    await card.getByRole('button', { name: 'Nächste Stellung' }).click();
+  }
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem('sct.candidates')));
+  expect(st.items).toBe(2); expect(st.found).toBe(1); expect(st.chosen).toBeGreaterThanOrEqual(1);
+});
+
+test('Nachbesprechung: Prinzipien-Check meldet die früh gejagte Dame mit Link zum Prinzip', async ({ page }) => {
+  await page.goto('/#/games');
+  await expect(page.locator('main')).toContainText('Noch keine Partien');
+  await page.evaluate(async () => {
+    const s = JSON.parse(localStorage.getItem('sct.settings') || '{}');
+    localStorage.setItem('sct.settings', JSON.stringify({ ...s, analysisDepth: 8 }));
+    const { store } = await import('/js/storage.js');
+    store.saveGame({
+      id: 'pr-1', startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      moves: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'h5f3', 'g8f6', 'f3b3', 'd7d5', 'b3b5', 'a7a6', 'b5a4', 'f8c5'],
+      userColor: 'w', botId: 'b3', rated: false, help: false, startedAt: Date.now() - 60000, endedAt: Date.now(), result: '0-1', reason: 'Aufgabe',
+    });
+  });
+  await page.goto('/#/review/pr-1');
+  const pr = page.locator('.debrief-card .db-pr');
+  await expect(pr.first()).toContainText('Die Dame nicht zu früh herausholen', { timeout: 60000 });
+  await expect(pr.first()).toContainText('2.');
+  await pr.first().getByRole('link', { name: 'Warum? →' }).click();
+  await expect(page).toHaveURL(/#\/prinzipien\?p=queen-early$/);
+});

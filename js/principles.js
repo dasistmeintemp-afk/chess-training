@@ -2,7 +2,7 @@
 // wann es Ausnahmen gibt und welche Lektion sie übt. Dient als Nachschlageseite und als Offline-Antwort für
 // „Frag den Coach“ in Lektionen und Eröffnungstheorie (wenn kein KI-Coach eingerichtet ist).
 
-/** @typedef {{ id: string, area: string, title: string, rule: string, why: string, except?: string, lesson?: string, keys: string[] }} Principle */
+/** @typedef {{ id: string, area: string, title: string, rule: string, why: string, except?: string, lesson?: string, train?: [string, string], keys: string[] }} Principle */
 
 export const AREAS = [
   ['opening', 'Eröffnung', 'Die ersten 10–15 Züge: Figuren raus, Zentrum, König in Sicherheit.'],
@@ -57,7 +57,7 @@ export const PRINCIPLES = [
     why: 'Ein Bauer ist etwa 1 Punkt wert, drei Tempi Entwicklung sind ähnlich viel. Wer gierig Bauern frisst und dabei Figuren zu Hause lässt, wird oft überrannt. Wer das Gambit ablehnt oder den Bauern bei Gelegenheit zurückgibt, ist meist auf der sicheren Seite.',
     keys: ['gambit', 'opfer', 'bauer nehmen', 'gierig', 'material'] },
   // ---------- Sicherheit ----------
-  { id: 'blunder-check', area: 'safety', title: 'Vor jedem Zug: der Sicherheits-Check', lesson: 'checklist',
+  { id: 'blunder-check', area: 'safety', title: 'Vor jedem Zug: der Sicherheits-Check', lesson: 'checklist', train: ['#/sicherheitscheck', 'Sicherheits-Check üben'],
     rule: '1. Was will der Gegner mit seinem letzten Zug? 2. Was hängt nach meinem Zug? 3. Welche Schachs, Schlagzüge und Drohungen hat er dann?',
     why: 'Fast alle Partien unter Meisterniveau werden durch einen übersehenen Schlag entschieden. Diese drei Fragen kosten 10 Sekunden und verhindern die meisten Patzer – sie sind der größte Schritt zu „fast keine Fehler“.',
     keys: ['hängt', 'haengt', 'patzer', 'übersehen', 'fehler', 'check', 'sicher', 'blunder'] },
@@ -132,7 +132,7 @@ export const PRINCIPLES = [
     why: 'Die eigenen Bauern vor dem gegnerischen König vorzuschieben schwächt den eigenen König nicht (er steht ja auf der anderen Seite). Wer zuerst Linien öffnet, gewinnt meist. Verteidigungszüge sind hier oft zu langsam.',
     keys: ['verschiedenseitig', 'lange rochade', 'bauernsturm', 'rennen'] },
   // ---------- Denkweise ----------
-  { id: 'candidates', area: 'thinking', title: 'Erst Kandidatenzüge, dann rechnen', lesson: 'calculation',
+  { id: 'candidates', area: 'thinking', title: 'Erst Kandidatenzüge, dann rechnen', lesson: 'calculation', train: ['#/kandidaten', 'Kandidatenzüge trainieren'],
     rule: 'Suche zuerst 2–3 sinnvolle Züge (Kandidaten) und rechne dann jeden der Reihe nach – statt beim ersten guten Einfall sofort zu ziehen.',
     why: 'Der erste Zug, der einem einfällt, ist oft nicht der beste. Wer bewusst Alternativen sucht (die Methode geht auf Alexander Kotov zurück), findet öfter den stärksten Zug und übersieht seltener eine Widerlegung. „Wenn du einen guten Zug siehst, suche einen besseren.“',
     keys: ['kandidat', 'kandidatenzüge', 'rechnen', 'denken', 'wie denken', 'denkweise', 'großmeister', 'grossmeister', 'carlsen', 'magnus'] },
