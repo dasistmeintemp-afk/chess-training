@@ -17,10 +17,10 @@ export function renderPrinciples(root, q) {
   };
   root.append(header('Schachprinzipien', { back: '#/train' }),
     h('main', { class: 'page narrow principles-page' },
-      h('p', { class: 'muted' }, 'Dein Grundlagenplan: die wichtigsten Prinzipien von der Eröffnung bis zum Endspiel – jeweils mit dem Warum. Prinzipien sind Faustregeln: Konkrete Berechnung (vor allem Schachs, Schlagzüge, Drohungen) geht immer vor.'),
+      h('p', { class: 'muted' }, 'Dein Grundlagenplan: die wichtigsten Prinzipien von der Eröffnung bis zum Endspiel, dazu wo man spielt (Damen- oder Königsflügel) und wie Großmeister denken – jeweils mit dem Warum. Prinzipien sind Faustregeln: Konkrete Berechnung (vor allem Schachs, Schlagzüge, Drohungen) geht immer vor.'),
       ...AREAS.map(([id, title, sub]) => h('section', { class: 'card' },
         h('h3', {}, title), h('p', { class: 'muted small' }, sub),
         ...principlesOf(id).map(item))),
-      askCoachCard({ title: 'Schachprinzipien', get: () => ({}), chips: ['Warum soll ich früh rochieren?', 'Was ist ein Tempo?', 'Wann darf ich die Dame früh ziehen?'] })));
+      askCoachCard({ title: 'Schachprinzipien', get: () => ({}), chips: ['Wie denkt ein Großmeister wie Magnus Carlsen?', 'Wann greife ich am Damenflügel an?', 'Warum soll ich früh rochieren?'] })));
   if (open) setTimeout(() => document.getElementById(`pr-${open}`)?.scrollIntoView({ block: 'center' }), 50);
 }

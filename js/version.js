@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.43.0';
+export const APP_VERSION = '2.44.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.44.0',
+    date: '2026-12-26',
+    items: [
+      'Schachprinzipien: neuer Bereich „Wie Großmeister denken“ – Kandidatenzüge, kleine Vorteile sammeln, zwei Schwächen, nicht hetzen, Prophylaxe, einfach gewinnen, Endspiele als Fundament, praktisch spielen',
+      'Neuer Bereich „Damenflügel, Königsflügel, Zentrum“: was die Begriffe bedeuten, wo man angreift, Bauernmehrheit, Minoritätsangriff, verschiedenseitige Rochade',
+    ],
+  },
   {
     version: '2.43.0',
     date: '2026-12-26',

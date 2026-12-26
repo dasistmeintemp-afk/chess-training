@@ -155,7 +155,7 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
   5 Steinen (etwa 1 GB, von `tablebase.lichess.ovh`) nach `DATA_DIR/syzygy`; ein abgebrochener Download lässt sich
   fortsetzen. Danach rechnet die Server-Engine solche Endspiele exakt, und das Analysebrett zeigt „Weiß gewinnt“,
   „Remis“ oder „Schwarz gewinnt“. `SYZYGY_PATH` nutzt stattdessen ein vorhandenes Verzeichnis, `SYZYGY_URL` eine andere Quelle.
-- **Frag den Coach & Schachprinzipien:** Unter jedem Lektionsschritt und in der Eröffnungstheorie eigene Fragen stellen („Warum ist das so?“) – mit KI-Coach beantwortet er sie zum Inhalt des Schritts, sonst antwortet die App offline aus der Seite „Schachprinzipien“ (Grundlagenplan von Eröffnung bis Endspiel, je Prinzip Regel, Warum, Ausnahme und Lektion).
+- **Frag den Coach & Schachprinzipien:** Unter jedem Lektionsschritt und in der Eröffnungstheorie eigene Fragen stellen („Warum ist das so?“) – mit KI-Coach beantwortet er sie zum Inhalt des Schritts, sonst antwortet die App offline aus der Seite „Schachprinzipien“ (Grundlagenplan von Eröffnung bis Endspiel, dazu Damen-/Königsflügel und „Wie Großmeister denken“, je Prinzip Regel, Warum, Ausnahme und Lektion).
 - **Nachbesprechung:** In jeder Partieanalyse drei Punkte – größter Fehler (antippen springt zum Zug), was gut war, ein Tipp mit passender Übung; mit KI-Coach auf Wunsch ausführlich formuliert.
 - **KI-Coach (optional):** In den Einstellungen (als Server-Administrator) lässt sich eine Sprach-KI mit OpenAI-kompatibler Chat-Schnittstelle eintragen –
   kostenlos und privat z. B. **Ollama** (Unraid: Apps → „Ollama“, dann `ollama pull qwen2.5:7b`, Adresse `http://<IP>:11434/v1`).
