@@ -177,7 +177,7 @@ function stats() {
 // ---------- Routing ----------
 const limiter = createRateLimiter();
 setInterval(() => limiter.sweep(), 600000).unref();
-// KI-Coach (Sprach-KI über den eigenen Server, z. B. Ollama): Verwaltung → KI-Coach oder AI_BASE_URL/AI_MODEL
+// KI-Coach (Sprach-KI über den eigenen Server, z. B. Ollama): Einstellungen → KI-Coach oder AI_BASE_URL/AI_MODEL
 const aiCoach = createAiCoach({ storage, send, readBody, isAdmin: accounts.isAdmin, limiter, env });
 const router = createRouter({ authenticate: accounts.authenticate });
 router

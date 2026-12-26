@@ -8,6 +8,7 @@ import { LINES, getLine, strip } from '../openings.js';
 import { store } from '../storage.js';
 import { theoryFor } from '../openingtheory.js';
 import { dueOpenings } from '../due.js';
+import { askCoachCard } from './askcoach.js';
 
 const OP_INTERVALS = [1, 3, 7, 16, 35, 90];
 
@@ -173,7 +174,9 @@ export function renderOpeningTrainer(root, rawId) {
       h('h3', {}, icon('knight', 18), `Was ${COLOR_NAME[other]} vorhat`), ul(theory.plans[other]),
       h('h3', {}, icon('alert', 18), 'Achtung'), ul(theory.watch),
       h('p', { class: 'muted small' }, 'Auf dem Brett: die Stellung am Ende der Linie.'),
-      h('button', { class: 'btn primary', onclick: () => { mode = 'learn'; restart(); } }, icon('play', 18), 'Jetzt Zug für Zug lernen')));
+      h('button', { class: 'btn primary', onclick: () => { mode = 'learn'; restart(); } }, icon('play', 18), 'Jetzt Zug für Zug lernen')),
+    askCoachCard({ title: `Eröffnung: ${line.name}`, chips: ['Warum ist diese Eröffnung gut?', 'Was mache ich, wenn der Gegner abweicht?', 'Welche typischen Fehler gibt es?'],
+      get: () => ({ text: `${theory.idea} Warum gut: ${theory.why.join(' ')} Pläne ${COLOR_NAME[color]}: ${theory.plans[color].join(' ')} Achtung: ${theory.watch.join(' ')}`, fen: end.fen(), extra: `Zugfolge: ${line.moves.map(([san]) => sanDe(san)).join(' ')}. Der Spieler hat ${COLOR_NAME[color]}.` }) }));
   }
 
   function step() {

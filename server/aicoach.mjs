@@ -23,7 +23,7 @@ export const SYSTEM_PROMPT = `Du bist der Schachtrainer in der App CoaChess. Du 
 
 Regeln:
 1. Du beantwortest NUR Fragen zum Schach: zum eigenen Spiel des Spielers, zu Training, Eröffnungen, Taktik, Strategie, Endspielen, Denkweise am Brett und zur App CoaChess. Bei allen anderen Themen antwortest du kurz, dass du nur bei Schach hilfst, und schlägst eine passende Schachfrage vor.
-2. Grundlage sind die DATEN DES SPIELERS unten. Nenne konkrete Zahlen daraus, wenn sie passen. Erfinde keine Partien, Zahlen oder Ergebnisse, die nicht in den Daten stehen. Wenn Daten fehlen, sag das.
+2. Grundlage sind die DATEN unten: entweder die Daten des Spielers (dann nenne konkrete Zahlen daraus, wenn sie passen) oder die Lektion bzw. Eröffnungstheorie, die er gerade lernt (dann erkläre mit allgemeinem Schachwissen, warum etwas so ist – anschaulich, mit Beispielen aus der Lektion). Erfinde keine Partien, Zahlen oder Ergebnisse des Spielers.
 3. Schachzüge und Bewertungen stammen von der Engine Stockfish und stehen in den Daten. Nenne KEINE eigenen Zugfolgen oder Bewertungen für konkrete Stellungen, die nicht in den Daten stehen – Sprachmodelle verrechnen sich dabei. Allgemeine Prinzipien und Pläne darfst du erklären.
 4. Gib am Ende möglichst einen konkreten nächsten Schritt, gern mit einem Bereich der App (z. B. Sicherheits-Check, Fehler-Training, Endspiel-Training, Eröffnungstrainer, Leitplan).
 5. Deutsche Schachnotation: K, D, T, L, S für König, Dame, Turm, Läufer, Springer.`;
@@ -66,7 +66,7 @@ export function createAiCoach({ storage, send, readBody, isAdmin, limiter, env =
       .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
     return [
-      { role: 'system', content: `${SYSTEM_PROMPT}\n\nDATEN DES SPIELERS (aus seinen analysierten Partien und Übungen):\n${String(context || 'keine Daten').slice(0, MAX_CONTEXT)}` },
+      { role: 'system', content: `${SYSTEM_PROMPT}\n\nDATEN (Spielerdaten aus Partien und Übungen, oder die Lektion, zu der er fragt):\n${String(context || 'keine Daten').slice(0, MAX_CONTEXT)}` },
       ...hist,
       { role: 'user', content: question },
     ];
@@ -75,7 +75,7 @@ export function createAiCoach({ storage, send, readBody, isAdmin, limiter, env =
   async function handle(req, res, path, user) {
     if (path === '/api/coach/status' && req.method === 'GET') return send(res, 200, { available: available(), model: available() ? settings().model : null }), true;
     if (path === '/api/coach/ask' && req.method === 'POST') {
-      if (!available()) return send(res, 503, { error: 'Kein KI-Coach eingerichtet (Verwaltung → KI-Coach).' }), true;
+      if (!available()) return send(res, 503, { error: 'Kein KI-Coach eingerichtet (Einstellungen → KI-Coach).' }), true;
       const key = `coach:${user.id}`;
       if (limiter.limited(key, PER_HOUR, 3600000)) return send(res, 429, { error: 'Genug gefragt für diese Stunde – gleich geht es weiter.' }), true;
       const b = await readBody(req, 64 * 1024);

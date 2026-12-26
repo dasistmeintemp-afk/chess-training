@@ -1521,3 +1521,19 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
 .debrief-card .db-ic { flex: 0 0 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; }
 .debrief-card .db-ai { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--bg-2, rgba(255,255,255,.04)); }
 .lp-note { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(240, 192, 64, .1); }
+
+/* Frag den Coach (Lektionen, Theorie) */
+.ask-card > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.ask-card > summary::-webkit-details-marker { display: none; }
+.ask-card .ask-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+.ask-card .ask-row { display: flex; gap: 8px; }
+.ask-card .ask-row .ask-input { flex: 1; min-width: 0; }
+.ask-card .ask-q { margin: 12px 0 6px auto; max-width: 85%; width: fit-content; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--accent-soft); }
+.ask-card .ask-a { padding: 10px 12px; border-radius: 14px 14px 14px 4px; background: var(--surface2); }
+.ask-card .ask-a p { margin: 6px 0; }
+.ask-card .ask-p + .ask-p { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+/* Schachprinzipien */
+.principles-page .pr-item { border-top: 1px solid var(--border); padding: 10px 0; }
+.principles-page .pr-item > summary { cursor: pointer; list-style: none; }
+.principles-page .pr-item > summary::-webkit-details-marker { display: none; }
+.principles-page .pr-item[open] > summary b { color: var(--accent); }

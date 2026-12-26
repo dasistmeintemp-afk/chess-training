@@ -101,6 +101,7 @@ const routes = [
   [/^analysis(?:\/(.+))?$/, (r, fen) => view('analysisBoard', 'renderAnalysisBoard')(r, fen ? decodeURIComponent(fen) : null), 'train', false],
   [/^games$/, view('games', 'renderGames'), 'train', true],
   [/^stats$/, view('stats', 'renderStats'), 'stats', true],
+  [/^prinzipien(?:\?(.*))?$/, view('principles', 'renderPrinciples'), 'train', true],
   [/^settings$/, view('settings', 'renderSettings'), 'settings', true],
   [/^konto$/, view('settings', 'renderAccount'), 'settings', true],
 ];

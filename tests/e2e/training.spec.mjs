@@ -293,3 +293,21 @@ test('Eröffnungen: erst die Theorie (Idee, warum gut, Pläne, Achtung), dann Zu
   await expect(page.locator('.side-col')).toContainText('Spiele e4');
   await expect(page.getByRole('button', { name: 'Theorie' })).toBeVisible();
 });
+
+test('Frag den Coach in der Lektion: ohne KI Antwort aus den Prinzipien; Prinzipien-Seite', async ({ page }) => {
+  await page.goto('/#/lesson/counter-principles');
+  await page.getByRole('button', { name: 'Weiter' }).click();
+  await page.getByRole('button', { name: 'Weiter' }).click();
+  await expect(page.locator('.lesson-text')).toContainText('Die Dame kommt früh heraus');
+  const card = page.locator('.ask-card');
+  await card.locator('summary').click();
+  await expect(card).toContainText('ohne KI');
+  await card.locator('.ask-input').fill('Warum ist es ein Verstoß, die Dame früh rauszuholen?');
+  await card.locator('.ask-input').press('Enter');
+  await expect(card.locator('.ask-a').last()).toContainText('Die Dame nicht zu früh herausholen');
+  await expect(card.locator('.ask-a').last()).toContainText('Warum?');
+  await card.locator('.ask-a').last().getByRole('link', { name: 'Alle Schachprinzipien →' }).click();
+  await expect(page).toHaveURL(/#\/prinzipien\?p=queen-early$/);
+  await expect(page.locator('#pr-queen-early')).toHaveAttribute('open', '');
+  await expect(page.locator('.principles-page')).toContainText('Vor jedem Zug: der Sicherheits-Check');
+});

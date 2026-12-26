@@ -11,6 +11,7 @@ import { evalPosition } from '../analysis.js';
 import { winPctFor, formatScore, getEngine } from '../engine.js';
 import { explainWrongMove } from '../explain.js';
 import { lessonProgress, nextLesson, nextRuleLesson } from '../due.js';
+import { askCoachCard } from './askcoach.js';
 import { scheduleLesson, reviewLesson, reviewAnswer, hasPractice, ROUND } from '../lessonpractice.js';
 
 const KEY = 'sct.lessons';
@@ -38,7 +39,9 @@ export function renderLessonList(root) {
         h('div', { class: 'lesson-overview' }, h('div', {}, h('b', {}, `${done} von ${LESSONS.length} Lektionen abgeschlossen`),
           h('div', { class: 'muted small' }, 'Ein Kurs vom Anfänger zum Vereinsspieler – mit Erklärungen, Aufgaben und Quizfragen.'))),
         bar.el,
-        next ? h('a', { class: 'btn primary', href: `#/lesson/${next.id}` }, icon('play', 18), done ? `Weiter: ${next.title}` : `Starten: ${next.title}`) : h('p', {}, 'Alle Lektionen abgeschlossen – stark!')),
+        h('div', { class: 'row-btns' },
+          next ? h('a', { class: 'btn primary', href: `#/lesson/${next.id}` }, icon('play', 18), done ? `Weiter: ${next.title}` : `Starten: ${next.title}`) : h('p', {}, 'Alle Lektionen abgeschlossen – stark!'),
+          h('a', { class: 'btn', href: '#/prinzipien' }, icon('book', 18), 'Alle Schachprinzipien'))),
       CATEGORIES.map((c) => {
         const ls = LESSONS.filter((l) => l.cat === c.id);
         const n = ls.filter((l) => prog[l.id]?.done).length;
@@ -101,7 +104,9 @@ export function renderLesson(root, id) {
       h('div', { class: 'side-col' },
         h('div', { class: 'card' }, h('div', { class: 'lesson-head' }, h('span', { class: 'chip ' + cat.grad }, cat.title), stepLabel), bar.el),
         content,
-        h('div', { class: 'lesson-nav' }, prevBtn, nextBtn))));
+        h('div', { class: 'lesson-nav' }, prevBtn, nextBtn),
+        // eigene Fragen zum aktuellen Schritt (mit KI-Coach, sonst aus den Schachprinzipien)
+        review ? null : askCoachCard({ title: lesson.title, lesson: lesson.id, get: () => { const st = lesson.steps[idx] || {}; return { text: [st.text, st.q, st.explain].filter(Boolean).join(' '), fen: st.fen || lastFen }; } }))));
 
   function persist(extra = {}) {
     if (review) return;

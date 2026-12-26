@@ -188,3 +188,18 @@ test('Einstellungen: KI-Coach einrichten (Adresse, Modell, Schlüssel bleibt geh
   await card.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.locator('.toast').last()).toContainText('Gespeichert');
 });
+
+test('Frag den Coach in der Lektion mit KI: Frage samt Lektionsinhalt geht an den Server', async ({ page }, info) => {
+  test.skip(info.project.name === 'handy', 'einmal reicht');
+  let sent = null;
+  await page.route('**/api/coach/status', (r) => r.fulfill({ json: { available: true, model: 'test' } }));
+  await page.route('**/api/coach/ask', (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { answer: 'Weil der Gegner die Dame mit Tempo angreift.' } }); });
+  await signUp(page, `lk-${Date.now() % 100000}`);
+  await page.goto('/#/lesson/counter-principles');
+  await page.locator('.ask-card summary').click();
+  await expect(page.locator('.ask-card')).toContainText('mit KI');
+  await page.locator('.ask-card .ct-chip').first().click();
+  await expect(page.locator('.ask-card .ask-a').last()).toContainText('mit Tempo angreift');
+  expect(sent.question).toBe('Warum ist das so?');
+  expect(sent.context).toContain('Eröffnungen kontern');
+});

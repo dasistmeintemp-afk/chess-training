@@ -209,6 +209,7 @@ export function renderTraining(root) {
       group('Dein Weg', 'Schritt für Schritt besser werden',
         tile('#/leitplan', 'target', 'g-gold', 'Dein Leitplan', 'Fehlerquote, Einheit für heute, Empfehlungen'),
         tile('#/coach', 'sparkles', 'g-teal', 'Erklär-Coach', 'Fragen zu deinem Spiel – Antworten aus deinen Partien'),
+        tile('#/prinzipien', 'book', 'g-gold', 'Schachprinzipien', 'Dein Grundlagenplan: alle Prinzipien mit dem Warum'),
         tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Vom Einsteiger zum Fortgeschrittenen'),
         tile('#/program', 'target', 'g-blue', 'Trainingsprogramm', loadProgram()?.goal ? `Ziel ${loadProgram().goal.target}` : 'Einstufung & Wochenplan'),
         tile('#/lessons', 'cap', 'g-teal', 'Lektionen', `${lessonsDone}/${LESSONS.length} abgeschlossen`),

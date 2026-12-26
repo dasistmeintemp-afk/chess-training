@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.42.0';
+export const APP_VERSION = '2.43.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.43.0',
+    date: '2026-12-26',
+    items: [
+      '„Frag den Coach“ unter jedem Lektionsschritt und in der Eröffnungstheorie: eigene Fragen wie „Warum ist das so?“ – mit KI-Coach zum Inhalt des Schritts beantwortet, sonst offline aus den Schachprinzipien',
+      'Neue Seite „Schachprinzipien“ (Training → Dein Weg, oder bei den Lektionen): der Grundlagenplan von der Eröffnung bis zum Endspiel, jeweils mit Warum, Ausnahmen und passender Lektion',
+    ],
+  },
   {
     version: '2.42.0',
     date: '2026-12-25',
