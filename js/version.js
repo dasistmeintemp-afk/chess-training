@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.45.0';
+export const APP_VERSION = '2.46.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.46.0',
+    date: '2026-12-27',
+    items: [
+      'Gegen Fehlgriffe: Einstellungen → Figurenbewegung – „Nur Ziehen“ zeigt beim Antippen nur die Laufwege, gezogen wird durch Schieben',
+      'Zugbestätigung mit ✓/✗: nie, nur Fernschach, online (außer Bullet) oder immer – dann auch bei Puzzles und gegen den Computer',
+    ],
+  },
   {
     version: '2.45.0',
     date: '2026-12-26',

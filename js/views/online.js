@@ -1,6 +1,6 @@
 // Online spielen gegen Familie & Freunde (eigener Server, Gruppen): Lobby mit Herausforderungen und Partie-Ansicht.
 // Fernschach (ein bis 14 Tage pro Zug) und Partien mit Uhr (Bullet bis Klassisch).
-import { Board } from '../board.js';
+import { Board, onlineConfirm } from '../board.js';
 import { h, icon, toast, modal, avatar, userAvatar, fmtTime, playMoveSound, sound, COLOR_NAME, fmtDate, keyed, loading } from '../ui.js';
 import { header, playerBar, renderCaptured, MoveList } from '../components.js';
 import { syncState, onlineApi, getGroups } from '../sync.js';
@@ -175,7 +175,7 @@ export function renderOnlineGame(root, id) {
   /** @type {any} */
   let g = null; let recvAt = 0; let destroyed = false; let sending = false; let announced = false;
   const boardHost = h('div', { class: 'board-host' });
-  const board = new Board(boardHost, { orientation: 'w', onMove });
+  const board = new Board(boardHost, { orientation: 'w', onMove, confirm: () => onlineConfirm(g) });
   const clockTop = h('div', { class: 'clock' }); const clockBottom = h('div', { class: 'clock' });
   let oppDot = null;
   let viewPly = null; // null = aktuelle Stellung, sonst angesehener Zug (Zurückblättern)

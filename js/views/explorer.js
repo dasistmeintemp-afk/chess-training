@@ -19,7 +19,7 @@ export function renderExplorer(root) {
   let sans = []; let cursor = 0; let train = null; let evalToken = 0;
   const boardHost = h('div', { class: 'board-host' });
   const evalBar = new EvalBar();
-  const board = new Board(boardHost, { onMove });
+  const board = new Board(boardHost, { onMove, confirm: false });
   const nameEl = h('div', { class: 'explorer-name' });
   const table = h('div', { class: 'explorer-table' });
   const exBox = h('div');

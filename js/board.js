@@ -1,6 +1,6 @@
 // Schachbrett: chessground (Darstellung, Drag & Drop, Pfeile) + chess.js (Regeln).
 import { Chessground } from './vendor/chessground.min.js';
-import { h } from './ui.js';
+import { h, icon, toast } from './ui.js';
 import { store } from './storage.js';
 
 /** @type {Record<string, 'white'|'black'>} */
@@ -36,10 +36,13 @@ function pieceAt(cg, key) {
 
 /** @typedef {{ orig: string, dest?: string, brush?: string, [k: string]: any }} Shape  Pfeil (mit dest) oder Kreis */
 
+let dragHintShown = false; // Hinweis zu „nur Ziehen“ einmal je Sitzung
+
 export class Board {
   /**
    * @param {HTMLElement} container
-   * @param {{ orientation?: string, onMove?: (m: { from: string, to: string, promotion?: string }) => void, premove?: boolean }} [opts]
+   * @param {{ orientation?: string, onMove?: (m: { from: string, to: string, promotion?: string }) => void, premove?: boolean, confirm?: boolean|(() => boolean) }} [opts]
+   *   confirm: Zug erst nach ✓ ausführen (Standard: Einstellung „Zugbestätigung: immer“; false = nie, z. B. Analysebrett)
    */
   constructor(container, opts = {}) {
     this.container = container;
@@ -55,9 +58,9 @@ export class Board {
       coordinates: s.coords,
       animation: { enabled: true, duration: s.animation },
       highlight: { lastMove: true, check: true },
-      movable: { free: false, color: undefined, showDests: s.showLegal, events: { after: (o, d) => this._after(o, d) } },
+      movable: { free: false, color: undefined, showDests: s.showLegal, events: { after: (o, d, meta) => this._after(o, d, meta) } },
       premovable: { enabled: false },
-      draggable: { enabled: true, showGhost: true },
+      draggable: { enabled: (s.moveInput || 'both') !== 'click', showGhost: true }, // Figurenbewegung: nur Tippen = kein Ziehen
       disableContextMenu: true,
       drawable: {
         // Rechtsklick-Pfeile zeichnet Board selbst (nur entlang der Bewegungsmuster der Figur)
@@ -85,6 +88,9 @@ export class Board {
     this.lLayer.setAttribute('class', 'knight-arrows');
     this.lLayer.setAttribute('viewBox', '0 0 8 8');
     this.wrap.append(this.lLayer);
+    // Figurenbewegung „nur Ziehen“: merken, auf welchem Feld der Finger zuletzt aufgesetzt hat –
+    // liegt es auf dem Zielfeld, war der Zug ein Antippen (nicht erlaubt), sonst ein Ziehen
+    this.el.addEventListener('pointerdown', (e) => { try { this._downSq = this.cg.getKeyAtDomPos([e.clientX, e.clientY]); } catch { this._downSq = null; } }, true);
     this._bindDrawing();
     this._bindWheel();
     this._bindTyping();
@@ -306,6 +312,8 @@ export class Board {
    * @param {{ lastMove?: string[]|null, interactive?: 'w'|'b'|string|null, shapes?: Shape[] }} [opts] interactive: Farbe, die ziehen darf, oder null
    */
   set(chess, { lastMove, interactive = null, shapes } = {}) {
+    if (this._pendingConfirm && !this._restoring) this._pendingConfirm.cancel(); // neue Stellung von außen: offenen Zug verwerfen
+    this._lastSet = { lastMove, interactive, shapes };
     const boardFen = chess.fen().split(' ')[0];
     const fenChanged = this._boardFen !== undefined && boardFen !== this._boardFen;
     this._boardFen = boardFen;
@@ -429,8 +437,44 @@ export class Board {
     this._renderShapes();
   }
 
-  async _after(orig, dest) {
+  /** Stellung vor dem (abgelehnten oder zurückgenommenen) Zug wiederherstellen */
+  _restore() {
+    this._restoring = true;
+    try { if (this.chess) this.set(this.chess, this._lastSet || {}); } finally { this._restoring = false; }
+  }
+
+  /** Zugbestätigung gewünscht? (Online-Partien geben ihre Regel als Funktion mit) */
+  _wantsConfirm() {
+    const c = this.opts.confirm;
+    if (c === false) return false;
+    if (typeof c === 'function') return c();
+    return (store.settings().confirmMoves || 'never') === 'always';
+  }
+
+  /** ✓/✗ über dem Brett, weg vom Zielfeld; löst mit true (bestätigt) oder false auf */
+  _askConfirm(dest) {
+    return new Promise((resolve) => {
+      const low = (this.orientation === 'w' ? +dest[1] <= 4 : +dest[1] >= 5); // Zielfeld in der unteren Hälfte -> Leiste oben
+      const done = (ok) => { bar.remove(); this._pendingConfirm = null; document.removeEventListener('keydown', key); resolve(ok); };
+      const key = (e) => { if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } };
+      const bar = h('div', { class: 'confirm-bar ' + (low ? 'top' : 'bottom') },
+        h('button', { class: 'btn confirm-no', type: 'button', 'aria-label': 'Zug zurücknehmen', onclick: () => done(false) }, icon('x', 22), 'Zurück'),
+        h('button', { class: 'btn primary confirm-yes', type: 'button', 'aria-label': 'Zug bestätigen', onclick: () => done(true) }, icon('check', 22), 'Bestätigen'));
+      this._pendingConfirm = { cancel: () => done(null) };
+      document.addEventListener('keydown', key);
+      this.cg.set({ movable: { color: undefined } }); // solange offen: keine weiteren Züge
+      this.wrap.append(bar);
+    });
+  }
+
+  async _after(orig, dest, meta = {}) {
     if (this.editing) return; // Stellungseditor: Verschieben ist kein Zug
+    // Figurenbewegung „nur Ziehen“: ein angetippter Zug wird zurückgenommen (Vorzüge sind bewusst gesetzt)
+    if (!meta.premove && (store.settings().moveInput || 'both') === 'drag' && this._downSq === dest && this.chess) {
+      this._restore();
+      if (!dragHintShown) { dragHintShown = true; toast('Nur Ziehen ist eingestellt: Figur mit dem Finger aufs Zielfeld schieben (Einstellungen → Figurenbewegung).'); }
+      return;
+    }
     if (!this.chess) { if (this.opts.onMove) this.opts.onMove({ from: orig, to: dest }); return; }
     const piece = this.chess.get(orig);
     // König auf den eigenen Turm gezogen = Rochade (e1→h1 wird e1→g1)
@@ -440,6 +484,12 @@ export class Board {
     if (piece && piece.type === 'p' && (dest[1] === '8' || dest[1] === '1')) {
       promotion = store.settings().autoQueen ? 'q' : await this.pickPromotion(piece.color);
       if (!promotion) { this.set(this.chess, { interactive: piece.color }); return; }
+    }
+    if (!meta.premove && this.opts.onMove && this._wantsConfirm()) {
+      const chessBefore = this.chess;
+      const ok = await this._askConfirm(dest);
+      if (ok === null || this.chess !== chessBefore) return; // inzwischen neue Stellung (z. B. Zeit abgelaufen)
+      if (!ok) { this._restore(); return; }
     }
     if (this.opts.onMove) this.opts.onMove({ from: orig, to: dest, promotion });
   }
@@ -462,6 +512,19 @@ export class Board {
 }
 
 /** Pfeil-Shape von einem UCI-Zug. */
+/**
+ * Zugbestätigung in Online-Partien laut Einstellung: nie, nur Fernschach, online außer Bullet, immer.
+ * @param {{ tc?: { mode: string, base?: number, inc?: number } }|null} g
+ */
+export function onlineConfirm(g) {
+  const s = store.settings().confirmMoves || 'never';
+  if (s === 'always') return true;
+  if (s === 'never' || !g?.tc) return false;
+  if (g.tc.mode === 'corr') return true;
+  const bullet = (g.tc.base || 0) + 40 * (g.tc.inc || 0) < 180000; // wie bei Lichess: geschätzte Dauer unter 3 Minuten
+  return s === 'online' && !bullet;
+}
+
 export function arrow(uci, brush = 'green') {
   if (!uci) return null;
   return { orig: uci.slice(0, 2), dest: uci.slice(2, 4), brush };

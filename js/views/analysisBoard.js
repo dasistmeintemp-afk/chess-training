@@ -93,7 +93,7 @@ export function renderAnalysisBoard(root, fenParam) {
 
   const evalBar = new EvalBar();
   const boardHost = h('div', { class: 'board-host' });
-  const board = new Board(boardHost, { onMove });
+  const board = new Board(boardHost, { onMove, confirm: false });
   const linesEl = h('div', { class: 'card engine-lines' });
   const treeEl = h('div', { class: 'var-tree' });
   const nodeActions = h('div', { class: 'row-btns' });

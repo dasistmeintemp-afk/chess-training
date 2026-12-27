@@ -1547,3 +1547,8 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
 .cand-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; display: inline-block; }
 .cand-dot.c0 { background: #3b82f6; } .cand-dot.c1 { background: #eab308; } .cand-dot.c2 { background: #ef4444; }
 .cand-choose .btn { gap: 8px; }
+/* Zugbestätigung über dem Brett */
+.confirm-bar { position: absolute; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: 10px; padding: 8px; border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); animation: bubbleIn .25s var(--spring) both; }
+.confirm-bar.top { top: 10px; } .confirm-bar.bottom { bottom: 10px; }
+.confirm-bar .btn { min-height: 48px; padding: 0 18px; gap: 6px; font-size: 1.02em; }
