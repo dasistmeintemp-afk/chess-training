@@ -62,6 +62,7 @@ const routes = [
   [/^coach(?:\?(.*))?$/, view('coachtalk', 'renderCoachTalk'), 'coach', true],
   [/^leitplan$/, view('leitplan', 'renderLeitplan'), 'train', true],
   [/^sicherheitscheck$/, view('safetycheck', 'renderSafetyCheck'), 'train', false],
+  [/^wochenberichte(?:\?(.*))?$/, view('weeks', 'renderWeeks'), 'train', true],
   [/^kandidaten$/, view('candidates', 'renderCandidates'), 'train', false],
   [/^train$/, view('home', 'renderTraining'), 'train', true],
   [/^lessons$/, view('lessons', 'renderLessonList'), 'train', true],

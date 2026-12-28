@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.46.0';
+export const APP_VERSION = '2.47.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.47.0',
+    date: '2026-12-28',
+    items: [
+      'Wochenberichte zum Nachlesen: alle abgeschlossenen Wochen der letzten sechs Monate, mit Durchblättern (Training → Wochenberichte oder im Leitplan „Letzte Woche“)',
+      'Gemeinsames Gerät: Meldet sich ein anderer Spieler an, fragt die App, ob das Gerät für ihn geleert werden soll – so hat jeder seinen eigenen Plan',
+      'Beim Abmelden wird der letzte Stand noch auf den Server geladen',
+    ],
+  },
   {
     version: '2.46.0',
     date: '2026-12-27',

@@ -203,3 +203,24 @@ test('Frag den Coach in der Lektion mit KI: Frage samt Lektionsinhalt geht an de
   expect(sent.question).toBe('Warum ist das so?');
   expect(sent.context).toContain('Eröffnungen kontern');
 });
+
+test('Gemeinsames Gerät: anderer Spieler meldet sich an – Gerät leeren, damit jeder seinen eigenen Plan hat', async ({ page }, info) => {
+  test.skip(info.project.name === 'handy', 'einmal reicht');
+  const a = `geraet-a-${Date.now() % 100000}`; const b = `geraet-b-${Date.now() % 100000}`;
+  await signUp(page, a);
+  await page.evaluate(() => { localStorage.setItem('sct.program', JSON.stringify({ goal: 1500, history: [] })); localStorage.setItem('sct.lessons', JSON.stringify({ values: { done: true } })); });
+  await page.goto('/#/settings');
+  await page.locator('.sync-card').getByRole('button', { name: 'Abmelden' }).click();
+  await page.locator('.modal').getByRole('button', { name: 'Abmelden' }).click();
+  await expect(page.getByRole('button', { name: 'Neues Konto erstellen' })).toBeVisible();
+  // B registriert sich am selben Gerät: Frage erscheint, „Gerät leeren“
+  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
+  await page.locator('.sync-form input[placeholder="Name"]').fill(b);
+  await page.locator('.sync-form input[type=password]').fill('geheim1234');
+  await page.locator('.sync-form input[placeholder="Einladungscode"]').fill(INVITE);
+  await page.locator('.sync-form button[type=submit]').click();
+  await expect(page.locator(".modal")).toContainText(`Fortschritte von ${a}`);
+  await page.locator('.modal').getByRole('button', { name: 'Gerät leeren, eigenen Stand laden' }).click();
+  await expect(page.locator('.sync-card')).toContainText(`Angemeldet als ${b}`);
+  expect(await page.evaluate(() => [localStorage.getItem('sct.program'), localStorage.getItem('sct.lessons')])).toEqual([null, null]);
+});

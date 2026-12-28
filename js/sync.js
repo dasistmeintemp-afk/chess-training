@@ -61,11 +61,24 @@ export async function checkServer(server) {
   if (!res.ok || !(res.headers.get('content-type') || '').includes('application/json')) throw new Error('Kein CoaChess-Server unter dieser Adresse (oder ein Schutz wie Cloudflare blockiert die Anfrage).');
   return res.json();
 }
-export async function login(server, name, password, invite = null) {
+/** Wer zuletzt auf diesem Gerät angemeldet war (nach dem Abmelden), sonst null */
+export const previousUser = () => syncState().prev || null;
+
+/**
+ * @param {{ fresh?: boolean }} [opt] fresh: die Daten auf diesem Gerät vorher leeren (anderer Spieler am selben
+ *   Gerät) – dann kommt nur der Stand des neuen Kontos vom Server, nichts wird vermischt
+ */
+export async function login(server, name, password, invite = null, opt = {}) {
   const s = { ...syncState(), server: server.replace(/\/+$/, '') };
   const res = await call(s, invite !== null ? '/register' : '/login', { method: 'POST', body: { name, password, invite } });
   if (!res.ok) throw new Error(await errorText(res));
   const j = await res.json();
+  if (opt.fresh) {
+    // Einstellungen des Geräts (Brett, Ton, Bedienung) bleiben, alle Spielerdaten gehen
+    const keep = ['sct.settings', 'sct.seenVersion'].map((k) => [k, localStorage.getItem(k)]);
+    await store.resetAll();
+    for (const [k, v] of keep) if (v != null) safeSetItem(k, v);
+  }
   // Neues Konto oder anderer Nutzer: Basis verwerfen, damit vollständig zusammengeführt wird
   if (s.name !== j.name) localStorage.removeItem(BASE_KEY);
   saveState({ server: s.server, token: j.token, name: j.name, rev: 0, lastSync: 0 });
@@ -78,9 +91,11 @@ export async function logout() {
     const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
     if (sub && s.token) { await call(s, '/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
   } catch { /* egal */ }
+  // vorher den letzten Stand hochladen – er gehört zu diesem Konto
+  try { if (s.token) await syncNow(); } catch { /* offline – beim nächsten Anmelden */ }
   try { if (s.token) await call(s, '/logout', { method: 'POST' }); } catch { /* offline – egal */ }
   localStorage.removeItem(BASE_KEY);
-  saveState({ server: s.server });
+  saveState({ server: s.server, prev: s.name || null });
 }
 
 // ---------- Zusammenführen ----------

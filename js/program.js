@@ -173,3 +173,30 @@ export function weekReport(startKey, p = loadProgram()) {
   }
   return { key: startKey, total, act, lines, elo, pz, done, planned };
 }
+
+/** Vorige Woche (Montag) zu einem Wochenschlüssel; delta = -1 vorige, +1 nächste */
+export function shiftWeek(key, delta) {
+  const [y, m, d] = key.split('-').map(Number);
+  return dayKey(new Date(y, m - 1, d + 7 * delta));
+}
+
+/**
+ * Abgeschlossene Wochen mit Training oder Partien, neueste zuerst (höchstens n Wochen zurück).
+ * @returns {{ key: string, total: number, games: number, done: number|null, planned: number|null }[]}
+ */
+export function pastWeeks(n = 26, p = loadProgram()) {
+  const games = store.games().filter((g) => !g.imported && g.result);
+  const out = [];
+  let key = shiftWeek(weekKey(), -1);
+  for (let i = 0; i < n; i++, key = shiftWeek(key, -1)) {
+    const act = weekActivity(key);
+    const total = Object.values(act).reduce((a, b) => a + b, 0);
+    const [y, m, d] = key.split('-').map(Number); const s = new Date(y, m - 1, d).getTime();
+    const g = games.filter((x) => (x.startedAt || 0) >= s && (x.startedAt || 0) < s + 7 * 86400000).length;
+    if (!total && !g) continue;
+    const planned = p?.history?.find((h) => h.key === key)?.items || null;
+    const done = planned ? planned.filter((it) => (act[AREAS.find((a) => a.id === it.id)?.kind ?? ''] || 0) >= it.target).length : null;
+    out.push({ key, total, games: g, done, planned: planned ? planned.length : null });
+  }
+  return out;
+}

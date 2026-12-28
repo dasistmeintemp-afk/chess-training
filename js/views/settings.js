@@ -5,7 +5,7 @@ import { store } from '../storage.js';
 import { pushSupport, pushState, enablePush, disablePush } from '../notify.js';
 import { pushApi, aiCoachApi } from '../sync.js';
 import { APP_VERSION } from '../version.js';
-import { syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
+import { previousUser, syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
 import { getEngine, canMultiThread, autoAnalysisDepth } from '../engine.js';
 import { checkServerEngine } from '../serverengine.js';
 import { fullEngineSupport, fullEngineStatus, downloadFullEngine, removeFullEngine, FULL_SIZE_MB } from '../fullengine.js';
@@ -171,7 +171,7 @@ function syncCard() {
         h('div', { class: 'row-btns' }, btnSync,
           h('a', { class: 'btn small', href: '#/konto' }, icon('user', 16), 'Konto & Gruppen'),
           h('button', { class: 'btn small', onclick: async () => {
-            if (!(await modal('Abmelden?', 'Die Daten auf diesem Gerät bleiben erhalten. Auf dem Server bleibt dein Stand gespeichert.', [{ label: 'Abbrechen', value: false }, { label: 'Abmelden', value: true, class: 'danger' }]))) return;
+            if (!(await modal('Abmelden?', 'Dein Stand wird vorher noch auf den Server geladen. Die Daten bleiben auch auf diesem Gerät – meldet sich danach jemand anderes an, fragt die App, ob das Gerät für ihn geleert werden soll.', [{ label: 'Abbrechen', value: false }, { label: 'Abmelden', value: true, class: 'danger' }]))) return;
             await logout(); draw();
           } }, 'Abmelden')));
       return;
@@ -199,7 +199,17 @@ function syncCard() {
       go.disabled = true; msg.textContent = 'Verbinde …';
       try {
         await checkServer(srv);
-        const r = await login(srv, name.value.trim(), pw.value, mode === 'register' ? invite.value.trim() : null);
+        // Gemeinsames Gerät: Hat sich vorher jemand anderes angemeldet, gehören die Daten hier zu dieser Person –
+        // nicht ungefragt in das neue Konto mischen (sonst bekäme z. B. das Kind den Plan der Eltern)
+        const prev = previousUser();
+        let fresh = false;
+        if (prev && prev.toLowerCase() !== name.value.trim().toLowerCase() && (store.games().length || localStorage.getItem('sct.program') || localStorage.getItem('sct.puzzles') || localStorage.getItem('sct.lessons'))) {
+          const v = await modal('Anderer Spieler auf diesem Gerät?', `<p>Auf diesem Gerät liegen noch die Partien und Fortschritte von <b>${prev.replace(/[<>&]/g, '')}</b> (sie sind auf dem Server gespeichert).</p><p>Für <b>${name.value.trim().replace(/[<>&]/g, '')}</b> empfehle ich: Gerät leeren und nur den eigenen Stand laden – so hat jeder seinen eigenen Plan.</p>`,
+            [{ label: 'Gerät leeren, eigenen Stand laden', value: 'fresh', class: 'primary' }, { label: 'Daten übernehmen', value: 'merge' }, { label: 'Abbrechen', value: null }]);
+          if (!v) { msg.textContent = ''; go.disabled = false; return; }
+          fresh = v === 'fresh';
+        }
+        const r = await login(srv, name.value.trim(), pw.value, mode === 'register' ? invite.value.trim() : null, { fresh });
         toast(r.changed ? 'Angemeldet – Fortschritt zusammengeführt' : 'Angemeldet und synchronisiert');
         draw();
       } catch (err) {

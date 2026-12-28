@@ -358,3 +358,24 @@ test('Nachbesprechung: Prinzipien-Check meldet die früh gejagte Dame mit Link z
   await pr.first().getByRole('link', { name: 'Warum? →' }).click();
   await expect(page).toHaveURL(/#\/prinzipien\?p=queen-early$/);
 });
+
+test('Wochenberichte: frühere Wochen nachlesen und durchblättern, Link aus dem Leitplan', async ({ page }) => {
+  await page.goto('/#/');
+  await page.evaluate(async () => {
+    const { weekKey, shiftWeek, dayKey } = await import('/js/program.js');
+    const day = (key, plus) => { const [y, m, d] = key.split('-').map(Number); return dayKey(new Date(y, m - 1, d + plus)); };
+    const w1 = shiftWeek(weekKey(), -1); const w2 = shiftWeek(weekKey(), -2);
+    localStorage.setItem('sct.activity', JSON.stringify({ [day(w1, 1)]: { puzzle: 7 }, [day(w2, 3)]: { lesson: 2, puzzle: 1 } }));
+  });
+  await page.goto('/#/leitplan');
+  await page.getByRole('link', { name: 'Letzte Woche & Wochenberichte' }).click();
+  await expect(page).toHaveURL(/#\/wochenberichte\?w=\d{4}-\d\d-\d\d$/);
+  const detail = page.locator('.week-detail');
+  await expect(detail).toContainText('7 Übungseinheiten');
+  await expect(page.locator('.weeks-page .list-item')).toHaveCount(2);
+  await detail.getByRole('button', { name: 'Ältere Woche' }).click();
+  await expect(detail).toContainText('3 Übungseinheiten');
+  await expect(detail.getByRole('button', { name: 'Ältere Woche' })).toBeDisabled();
+  await page.locator('.weeks-page .list-item').first().click();
+  await expect(detail).toContainText('7 Übungseinheiten');
+});

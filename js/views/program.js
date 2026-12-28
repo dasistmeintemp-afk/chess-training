@@ -58,7 +58,7 @@ export function renderProgram(root) {
       }))),
     skillCard(p),
     h('section', { class: 'card row-btns' },
-      p.history?.length ? h('button', { class: 'btn small', onclick: () => showReport(p.history.at(-1).key) }, icon('chart', 16), 'Letzter Wochenbericht') : null,
+      p.history?.length ? h('a', { class: 'btn small', href: `#/wochenberichte?w=${p.history.at(-1).key}` }, icon('chart', 16), 'Wochenberichte') : null,
       h('a', { class: 'btn small', href: '#/program/test' }, icon('refresh', 16), 'Einstufung wiederholen'),
       h('button', { class: 'btn small', onclick: () => chooseGoal(p.placement, true) }, icon('target', 16), 'Ziel ändern'),
       h('button', { class: 'btn small danger', onclick: async () => { if (await modal('Programm beenden?', 'Ziel, Einstufung und Wochenpläne werden gelöscht. Deine Partien und Fortschritte bleiben.', [{ label: 'Beenden', value: true, class: 'danger' }, { label: 'Abbrechen', value: false }])) { resetProgram(); location.hash = '#/program'; location.reload(); } } }, icon('trash', 16), 'Beenden')));
@@ -75,20 +75,29 @@ function skillCard(p) {
     })));
 }
 
-/** Wochenbericht als Dialog. */
-export function showReport(key) {
-  const r = weekReport(key);
+/** Zeitraum einer Woche als Text, z. B. „22.12.–28.12.“ */
+export function weekRange(key) {
   const [y, m, d] = key.split('-').map(Number);
-  const end = new Date(y, m - 1, d + 6);
-  return modal(`Wochenbericht ${new Date(y, m - 1, d).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}–${end.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}`,
-    h('div', {}, r.lines.map((l) => h('p', {}, l)),
-      r.planned ? h('div', { class: 'report-items' }, r.planned.map((it) => {
-        const a = AREAS.find((x) => x.id === it.id); const have = r.act[a.kind] || 0;
-        return h('div', { class: 'report-item' + (have >= it.target ? ' done' : '') }, icon(have >= it.target ? 'check' : a.icon, 16), h('span', { class: 'grow' }, a.label), h('b', {}, `${have}/${it.target}`));
-      })) : null,
-      h('p', { class: 'muted small' }, 'Dein neuer Wochenplan ist fertig und berücksichtigt diese Ergebnisse.')),
-    [{ label: 'Zum Wochenplan', value: 'plan', class: 'primary' }, { label: 'Schließen', value: null }], { icon: 'chart', iconClass: 'g-blue' })
-    .then((v) => { if (v === 'plan') location.hash = '#/program'; });
+  const f = (dt) => dt.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+  return `${f(new Date(y, m - 1, d))}–${f(new Date(y, m - 1, d + 6))}`;
+}
+
+/** Inhalt eines Wochenberichts (Dialog und Seite „Wochenberichte“) */
+export function reportBody(key) {
+  const r = weekReport(key);
+  return h('div', { class: 'report-body' }, r.lines.map((l) => h('p', {}, l)),
+    r.planned ? h('div', { class: 'report-items' }, r.planned.map((it) => {
+      const a = AREAS.find((x) => x.id === it.id); const have = r.act[a.kind] || 0;
+      return h('div', { class: 'report-item' + (have >= it.target ? ' done' : '') }, icon(have >= it.target ? 'check' : a.icon, 16), h('span', { class: 'grow' }, a.label), h('b', {}, `${have}/${it.target}`));
+    })) : null);
+}
+
+/** Wochenbericht als Dialog (einmal nach Wochenwechsel); jederzeit wieder unter „Wochenberichte“ */
+export function showReport(key) {
+  return modal(`Wochenbericht ${weekRange(key)}`,
+    h('div', {}, reportBody(key), h('p', { class: 'muted small' }, 'Dein neuer Wochenplan ist fertig und berücksichtigt diese Ergebnisse. Alle Berichte findest du jederzeit unter Training → Wochenberichte.')),
+    [{ label: 'Zum Wochenplan', value: 'plan', class: 'primary' }, { label: 'Alle Wochenberichte', value: 'all' }, { label: 'Schließen', value: null }], { icon: 'chart', iconClass: 'g-blue' })
+    .then((v) => { if (v === 'plan') location.hash = '#/program'; else if (v === 'all') location.hash = `#/wochenberichte?w=${key}`; });
 }
 
 /** Beim App-Start: anstehenden Wochenbericht einmal zeigen. */

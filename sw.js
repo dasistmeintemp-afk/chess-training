@@ -1,5 +1,5 @@
 // Service Worker: speichert die komplette App inkl. Engine für die Offline-Nutzung.
-const VERSION = 'v2.46.0'; // gleich wie APP_VERSION in js/version.js
+const VERSION = 'v2.47.0'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
 const FULL_CACHE = 'engine-full-19'; // gleich wie in js/fullengine.js
 // Erst bei Bedarf geladen und dann für offline gemerkt (nicht bei der Installation): die Puzzle-Teile nach Wertung
@@ -153,6 +153,7 @@ const ASSETS = [
   'js/views/askcoach.js',
   'js/views/principles.js',
   'js/views/candidates.js',
+  'js/views/weeks.js',
   'js/views/threats.js',
   'js/views/classics.js',
   'js/views/vision.js',

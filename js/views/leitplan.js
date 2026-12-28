@@ -5,7 +5,7 @@ import { header, progressBar } from '../components.js';
 import { lineChart } from './stats.js';
 import { ownAnalysed, errorRate, currentGoal, todaySession, recommendations, weekReview, leitplanSettings, saveLeitplanSettings, MINUTES, FINAL_TARGET } from '../leitplan.js';
 import { safetyAccuracy, safetyStats } from '../safetycheck.js';
-import { weekKey } from '../program.js';
+import { weekKey, pastWeeks, shiftWeek } from '../program.js';
 import { computeProfile, trackProfile } from '../profile.js';
 
 const f1 = (x) => (x == null ? '–' : x.toFixed(1).replace('.', ','));
@@ -84,7 +84,8 @@ export function renderLeitplan(root) {
         stat('Puzzles', `${wr.act.puzzle || 0}`),
         stat('Sicherheits-Checks', `${wr.act.safety || 0}${acc != null && ss.n >= 10 ? ` · ${Math.round(acc * 100)} % richtig` : ''}`),
         stat('Wiederholungen', `${wr.act.review || 0}`)),
-      h('div', { class: 'row-btns' }, h('a', { class: 'btn small', href: '#/path' }, icon('flag', 16), 'Stufen-Pfad'), h('a', { class: 'btn small', href: '#/stats' }, icon('chart', 16), 'Statistik')));
+      h('div', { class: 'row-btns' }, h('a', { class: 'btn small primary', href: '#/wochenberichte' + (pastWeeks(1).length ? `?w=${shiftWeek(weekKey(), -1)}` : '') }, icon('chart', 16), 'Letzte Woche & Wochenberichte'),
+        h('a', { class: 'btn small', href: '#/path' }, icon('flag', 16), 'Stufen-Pfad'), h('a', { class: 'btn small', href: '#/stats' }, icon('chart', 16), 'Statistik')));
     main.replaceChildren(goal, profCard, todayCard, recCard, weekCard);
   };
   draw();
