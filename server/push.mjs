@@ -77,8 +77,20 @@ export function createPush({ storage, send, readBody, subject = process.env.PUSH
     return r.status;
   }
 
+  // Posteingang je Konto (im Speicher, 3 Tage, höchstens 40): die Android-App fragt ihn im Hintergrund ab,
+  // weil Web Push in ihrer WebView nicht geht. Die Zeit dient als fortlaufende Nummer (auch über Neustarts).
+  const inbox = new Map(); let lastT = 0;
+  const INBOX_MAX = 40; const INBOX_AGE = 3 * 86400000;
+  function remember(uid, msg) {
+    const t = lastT = Math.max(Date.now(), lastT + 1);
+    const list = (inbox.get(uid) || []).filter((x) => t - x.t < INBOX_AGE);
+    list.push({ t, title: String(msg.title || 'CoaChess').slice(0, 80), body: String(msg.body || '').slice(0, 300), url: String(msg.url || '#/').slice(0, 200), tag: String(msg.tag || '').slice(0, 60) });
+    inbox.set(uid, list.slice(-INBOX_MAX));
+  }
+
   /** Nachricht an alle Geräte eines Kontos; abgelaufene Abos (404/410) fliegen raus. */
   async function notify(uid, msg) {
+    remember(uid, msg);
     const list = subs[uid];
     if (!list?.length) return 0;
     let sent = 0; let changed = false;
@@ -123,6 +135,11 @@ export function createPush({ storage, send, readBody, subject = process.env.PUSH
       lastTest.set(user.id, Date.now());
       const sent = await notify(user.id, { title: 'CoaChess', body: 'Benachrichtigungen funktionieren 👍', url: '#/', tag: 'test' });
       return send(res, 200, { sent }), true;
+    }
+    if (path === '/api/push/inbox' && req.method === 'GET') {
+      const since = Number(new URL(req.url, 'http://x').searchParams.get('since')) || 0;
+      const items = (inbox.get(user.id) || []).filter((x) => x.t > since && Date.now() - x.t < INBOX_AGE);
+      return send(res, 200, { items, now: Math.max(Date.now(), lastT) }), true;
     }
     return send(res, 404, { error: 'Unbekannt' }), true;
   }

@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.47.0';
+export const APP_VERSION = '2.48.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.48.0',
+    date: '2026-12-28',
+    items: [
+      'Benachrichtigungen jetzt auch in der Android-App (ohne Google-Dienste): Herausforderungen, „Du bist am Zug“, Partieende, Remisangebote, Aufgaben – einschalten unter Einstellungen → Benachrichtigungen',
+      'Online-Partien melden jetzt auch das Ergebnis (gewonnen/verloren/Remis, z. B. bei Aufgabe oder abgelaufener Zeit), Remisangebote und Bitten um Zurücknahme',
+    ],
+  },
   {
     version: '2.47.0',
     date: '2026-12-28',

@@ -122,3 +122,24 @@ test('Sicherheit: nur Push-Dienste der Browser, ein Gerät = ein Konto, Test geb
   assert.equal((await post('/api/push/test', {}, papa)).status, 200);
   assert.equal((await post('/api/push/test', {}, papa)).status, 429, 'zweiter Test sofort danach gebremst');
 });
+
+test('Posteingang für die Android-App: Meldungen abrufen, nur neue seit „since“, Remisangebot im Fernschach', async () => {
+  const papa = await login('Papa'); const lena = await login('Lena');
+  const inbox = async (since) => (await fetch(`${base}/api/push/inbox?since=${since}`, { headers: { Authorization: `Bearer ${lena}` } })).json();
+  assert.equal((await fetch(`${base}/api/push/inbox`)).status, 401);
+  const first = await inbox(0);
+  assert.ok(first.items.some((x) => x.title === 'Neue Herausforderung'), 'Meldungen aus dem ersten Test stehen auch im Posteingang');
+  const mark = first.now;
+  const g = await (await post('/api/online/challenge', { opponent: 'bbbbbbbbbbbbbbbb', color: 'w', tc: { mode: 'corr', days: 1 } }, papa)).json();
+  await post(`/api/online/game/${g.id}/accept`, {}, lena);
+  await post(`/api/online/game/${g.id}/move`, { uci: 'd2d4', ply: 0 }, papa);
+  await post(`/api/online/game/${g.id}/move`, { uci: 'd7d5', ply: 1 }, lena);
+  await post(`/api/online/game/${g.id}/draw`, { action: 'offer' }, papa);
+  const n = await inbox(mark);
+  assert.deepEqual(n.items.map((x) => x.title), ['Neue Herausforderung', 'Du bist am Zug', 'Remisangebot']);
+  assert.ok(n.items.every((x) => x.t > mark && x.url === `#/online/${g.id}`));
+  assert.deepEqual((await inbox(n.items.at(-1).t)).items, []);
+  // Papa bekommt Lenas Meldungen nicht
+  const p = await (await fetch(`${base}/api/push/inbox?since=${mark}`, { headers: { Authorization: `Bearer ${papa}` } })).json();
+  assert.ok(!p.items.some((x) => x.title === 'Remisangebot'));
+});

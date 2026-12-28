@@ -1,5 +1,7 @@
 // Benachrichtigungen per Web Push: Abo im Browser anlegen und beim eigenen Server hinterlegen.
-// Der Server meldet sich bei Herausforderungen, „Du bist am Zug“, neuen Turnierpartien und Aufgaben.
+// Der Server meldet sich bei Herausforderungen, „Du bist am Zug“, Partieende, Remisangeboten, neuen
+// Turnierpartien und Aufgaben. In der Android-App (WebView, kein Web Push) fragt die App stattdessen den
+// Posteingang des Servers im Hintergrund ab (höchstens alle 15 Minuten, siehe android/…/Notifier.kt).
 import { pushApi, syncState } from './sync.js';
 import { store } from './storage.js';
 
@@ -7,8 +9,13 @@ const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.p
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 /** Was geht auf diesem Gerät? { ok } oder { ok: false, why } */
+/** Android-App mit eigener Benachrichtigungs-Brücke (ab APK 1.0.84; ältere APKs haben sie nicht) */
+const android = () => { const a = /** @type {any} */ (window).AndroidApp; return a && typeof a.enableNotifications === 'function' ? a : null; };
+export const isAndroidApp = () => !!(/** @type {any} */ (window).AndroidApp);
+
 export function pushSupport() {
-  if (window.AndroidApp) return { ok: false, why: 'In der Android-App gibt es noch keine Benachrichtigungen. Öffne CoaChess dafür im Browser (z. B. Chrome) und installiere es dort als Web-App („Zum Startbildschirm hinzufügen“).' };
+  if (isAndroidApp() && !android()) return { ok: false, why: 'Benachrichtigungen gibt es ab der neuen App-Version – bitte die App aktualisieren (Einstellungen → Nach Updates suchen).' };
+  if (android()) return syncState().token ? { ok: true } : { ok: false, why: 'Melde dich zuerst unter „Synchronisierung“ an – die Benachrichtigungen kommen von deinem CoaChess-Server.' };
   if (isIos() && !standalone()) return { ok: false, why: 'Auf iPhone und iPad gehen Benachrichtigungen nur, wenn CoaChess über Safari → Teilen → „Zum Home-Bildschirm“ installiert ist (ab iOS 16.4).' };
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { ok: false, why: 'Dieser Browser unterstützt keine Benachrichtigungen.' };
   if (!window.isSecureContext) return { ok: false, why: 'Benachrichtigungen gehen nur über https (z. B. über Cloudflare), nicht über eine lokale IP-Adresse.' };
@@ -20,6 +27,7 @@ const keyBytes = (b64u) => { const s = atob(b64u.replace(/-/g, '+').replace(/_/g
 
 export async function pushState() {
   if (!pushSupport().ok) return 'unsupported';
+  if (android()) { const st = android().notificationState(); return st === 'on' && store.settings().notify ? 'on' : st === 'denied' ? 'denied' : 'off'; }
   if (Notification.permission === 'denied') return 'denied';
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.getSubscription();
@@ -29,6 +37,14 @@ export async function pushState() {
 export async function enablePush() {
   const s = pushSupport();
   if (!s.ok) throw new Error(s.why);
+  if (android()) {
+    const st = syncState();
+    const r = android().enableNotifications(st.server, st.token);
+    store.saveSettings({ ...store.settings(), notify: true });
+    if (r === 'asking') await /** @type {Promise<void>} */ (new Promise((ok) => { const f = () => { window.removeEventListener('androidnotify', f); ok(); }; window.addEventListener('androidnotify', f); setTimeout(f, 60000); }));
+    if (android().notificationState() === 'denied') throw new Error('Benachrichtigungen sind für CoaChess nicht erlaubt – in den Android-Einstellungen (Apps → CoaChess → Benachrichtigungen) einschalten.');
+    return;
+  }
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error('Benachrichtigungen wurden nicht erlaubt. Du kannst das in den Website-Einstellungen des Browsers ändern.');
   const reg = await navigator.serviceWorker.ready;
@@ -46,6 +62,7 @@ export async function enablePush() {
 
 export async function disablePush() {
   store.saveSettings({ ...store.settings(), notify: false });
+  if (android()) { android().disableNotifications(); return; }
   if (!('serviceWorker' in navigator)) return;
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager?.getSubscription();
@@ -55,7 +72,12 @@ export async function disablePush() {
 /** Beim Start: eingeschaltete Benachrichtigungen beim Server auffrischen (z. B. nach neuer Anmeldung). */
 export async function refreshPush() {
   try {
-    if (!store.settings().notify || !pushSupport().ok || Notification.permission !== 'granted') return;
+    if (!store.settings().notify || !pushSupport().ok) return;
+    if (android()) { const st = syncState(); android().enableNotifications(st.server, st.token); return; } // neuer Token nach Anmeldung
+    if (Notification.permission !== 'granted') return;
     await enablePush();
   } catch { /* offline o. Ä. */ }
 }
+
+/** Android-App: sofort beim Server nachsehen (für „Test senden“) */
+export function checkNowAndroid() { try { android()?.checkNotificationsNow?.(); } catch { /* alte App */ } }

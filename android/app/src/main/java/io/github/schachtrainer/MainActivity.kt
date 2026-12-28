@@ -6,6 +6,8 @@ import android.app.AlertDialog
 import android.net.Uri
 import android.webkit.ValueCallback
 import android.webkit.JavascriptInterface
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -109,7 +111,10 @@ class MainActivity : Activity() {
         // Brücke für die Web-App: Version anzeigen, Update-Prüfung aus den Einstellungen
         webView.addJavascriptInterface(AppBridge(), "AndroidApp")
 
-        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
+        val openUrl = intent?.getStringExtra(Notifier.EXTRA_URL)
+        if (openUrl != null) {
+            webView.loadUrl(START_URL + openUrl) // aus einer Benachrichtigung geöffnet
+        } else if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(START_URL)
         }
         checkForUpdate(manual = false)
@@ -128,6 +133,25 @@ class MainActivity : Activity() {
         @JavascriptInterface fun contentVersion(): String = updater.activeVersion
         /** Die Web-App ist gestartet (Rückfallschutz für Inhalts-Updates, siehe WebUpdater). */
         @JavascriptInterface fun confirmStarted() { updater.confirmStarted() }
+
+        // Benachrichtigungen (siehe Notifier): an/aus, Zustand, sofort abrufen
+        @JavascriptInterface fun notificationsSupported(): Boolean = true
+        @JavascriptInterface fun enableNotifications(server: String, token: String): String {
+            Notifier.enable(applicationContext, server, token)
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY) }
+                return "asking"
+            }
+            return notificationState()
+        }
+        @JavascriptInterface fun disableNotifications() { Notifier.disable(applicationContext) }
+        @JavascriptInterface fun notificationState(): String {
+            if (!Notifier.isOn(applicationContext)) return "off"
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return "denied"
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            return if (nm.areNotificationsEnabled()) "on" else "denied"
+        }
+        @JavascriptInterface fun checkNotificationsNow() { Notifier.checkNow(applicationContext) }
         @JavascriptInterface fun checkForUpdate() { runOnUiThread { checkForUpdate(manual = true) } }
 
         // Starke Engine
@@ -334,12 +358,26 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Notifier.foreground = true
         webView.onResume()
     }
 
     override fun onPause() {
+        Notifier.foreground = false
         webView.onPause()
         super.onPause()
+    }
+
+    /** Benachrichtigung angetippt, während die App schon läuft: zur passenden Seite springen */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val url = intent.getStringExtra(Notifier.EXTRA_URL) ?: return
+        if (url.startsWith("#/")) webView.evaluateJavascript("location.hash=${JSONObject.quote(url)}", null)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIFY) webView.evaluateJavascript("window.dispatchEvent(new Event('androidnotify'))", null)
     }
 
     override fun onDestroy() {
@@ -413,6 +451,7 @@ class MainActivity : Activity() {
         )
         const val REQ_OPEN_FILE = 41
         const val REQ_SAVE_FILE = 42
+        const val REQ_NOTIFY = 43
         const val HOST = "appassets.androidplatform.net"
         const val START_URL = "https://$HOST/index.html"
         const val RELEASE_API = "https://api.github.com/repos/dasistmeintemp-afk/chess-training/releases/latest"

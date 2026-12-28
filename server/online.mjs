@@ -112,7 +112,16 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
     rate(g);
     save(g);
     try { onFinish(g); } catch (e) { console.error('Partieende:', e); }
+    // Ergebnis an alle, die gerade nicht in der App sind (z. B. Zeit/Frist abgelaufen, Gegner hat aufgegeben)
+    for (const [c, id] of [['w', g.white], ['b', g.black]]) {
+      if (!id || !away(id)) continue;
+      const oppName = nameOf(c === 'w' ? g.black : g.white);
+      const res = result === '1/2-1/2' ? 'Remis' : (result === '1-0') === (c === 'w') ? 'Gewonnen' : 'Verloren';
+      push(id, { title: `Partie beendet: ${res}`, body: `gegen ${oppName} (${reason})`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
+    }
   }
+  /** gerade nicht in der App (letzte Anfrage länger her) */
+  const away = (uid) => Date.now() - (lastSeen.get(uid) || 0) > ONLINE_MS;
   function abort(g, reason = 'abgebrochen') {
     g.status = 'aborted'; g.reason = reason; g.ended = Date.now(); g.drawOffer = null; g.takebackOffer = null;
     save(g);
@@ -383,10 +392,11 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
       g.takebackOffer = null;
       if (g.tc.mode === 'corr') g.deadline = now + g.tc.days * 86400000;
       const oppId = me === 'w' ? g.black : g.white;
-      if (g.tc.mode === 'corr' || now - (lastSeen.get(oppId) || 0) > ONLINE_MS) {
-        push(oppId, { title: chess.isCheckmate() ? 'Partie beendet' : 'Du bist am Zug', body: `${nameOf(user.id)}: ${mv.san}${chess.isCheckmate() ? ' – Matt' : ''}`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
-      }
       const end = gameEnd(chess);
+      // Partieende meldet finish() selbst
+      if (!end && (g.tc.mode === 'corr' || away(oppId))) {
+        push(oppId, { title: 'Du bist am Zug', body: `${nameOf(user.id)}: ${mv.san}`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
+      }
       if (end) { finish(g, end.result, reasonCode(end.reason), now); return ok(); }
       save(g);
       return ok();
@@ -407,7 +417,10 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
       const mine = g.moves.filter((_, i) => (i % 2 === 0 ? 'w' : 'b') === me).length;
       if (a === 'offer') {
         if (!mine) return fail(409, 'Du hast noch keinen Zug gemacht.');
-        g.takebackOffer = me; save(g); return ok();
+        g.takebackOffer = me; save(g);
+        const oppId = me === 'w' ? g.black : g.white;
+        if (g.tc.mode === 'corr' || away(oppId)) push(oppId, { title: 'Bitte um Zurücknahme', body: `${nameOf(user.id)} möchte einen Zug zurücknehmen`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
+        return ok();
       }
       if (a === 'accept') {
         const by = g.takebackOffer;
@@ -432,7 +445,10 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
       if (a === 'offer') {
         if (g.drawOffer === other(me)) { finish(g, '1/2-1/2', 'Einigung', now); return ok(); }
         if (g.moves.length < 2) return fail(409, 'Remis erst nach dem ersten Zugpaar.');
-        g.drawOffer = me; save(g); return ok();
+        g.drawOffer = me; save(g);
+        const oppId = me === 'w' ? g.black : g.white;
+        if (g.tc.mode === 'corr' || away(oppId)) push(oppId, { title: 'Remisangebot', body: `${nameOf(user.id)} bietet Remis an`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
+        return ok();
       }
       if (a === 'accept') {
         if (g.drawOffer !== other(me)) return fail(409, 'Es liegt kein Remisangebot vor.');
