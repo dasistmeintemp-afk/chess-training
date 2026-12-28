@@ -105,6 +105,7 @@ const ASSETS = [
   'js/principles.js',
   'js/principlecheck.js',
   'js/candidates.js',
+  'js/calcpick.js',
   'js/mistakes.js',
   'js/reviewlogic.js',
   'js/onlinegame.js',

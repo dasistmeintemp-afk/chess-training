@@ -6,6 +6,7 @@ import { header } from '../components.js';
 import { store, safeSetItem, readJSON } from '../storage.js';
 import { loadPuzzleRange } from '../puzzles.js';
 import { uciToMove } from '../explain.js';
+import { pickFresh, calcSeen, markCalcSeen } from '../calcpick.js';
 
 const KEY = 'sct.calc';
 const FILES = 'abcdefgh';
@@ -52,7 +53,7 @@ export function renderCalc(root) {
   async function next() {
     sel = null; job = null;
     const r = store.puzzleState().rating;
-    const all = await loadPuzzleRange(r - 300, r + 300);
+    const all = await loadPuzzleRange(r - 450, r + 450);
     if (destroyed) return;
     if (mode === 'calc') startCalc(all); else startVisual(all);
   }
@@ -60,9 +61,8 @@ export function renderCalc(root) {
   // ---------- Lösung im Kopf ----------
   function startCalc(all) {
     const r = store.puzzleState().rating;
-    const multi = all.filter((p) => p.moves.length >= 4);
-    const pool = (multi.length >= 5 ? multi : all).slice().sort((a, b) => Math.abs(a.rating - r) - Math.abs(b.rating - r)).slice(0, 15);
-    const pz = pool[Math.floor(Math.random() * pool.length)];
+    const pz = pickFresh(all, { rating: r, minMoves: 4, seen: calcSeen('calc') });
+    markCalcSeen('calc', pz.id);
     const start = new Chess(pz.fen); start.move(uciToMove(pz.moves[0]));
     const me = start.turn();
     const hidden = new Chess(start.fen());
@@ -132,8 +132,8 @@ export function renderCalc(root) {
     const s = st.visual;
     const need = Math.max(2, Math.min(8, s.level));
     // Zugfolge: Puzzle-Züge, bei Bedarf mit Engine-freier Fortsetzung aus anderen Puzzles nicht mischen – nur lange genug nehmen
-    const pool = all.filter((p) => p.moves.length >= Math.min(need, 5));
-    const pz = pool[Math.floor(Math.random() * pool.length)] || all[0];
+    const pz = pickFresh(all, { rating: store.puzzleState().rating, minMoves: Math.min(need, 5), seen: calcSeen('visual') });
+    markCalcSeen('visual', pz.id);
     const start = new Chess(pz.fen);
     const seq = pz.moves.slice(0, need);
     // bei kurzen Puzzles mit legalen, „natürlichen“ Zügen auffüllen (Schlagzüge/Schachs bevorzugt)

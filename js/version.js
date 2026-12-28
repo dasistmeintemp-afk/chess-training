@@ -10,6 +10,7 @@ export const CHANGELOG = [
       'Wochenberichte zum Nachlesen: alle abgeschlossenen Wochen der letzten sechs Monate, mit Durchblättern (Training → Wochenberichte oder im Leitplan „Letzte Woche“)',
       'Gemeinsames Gerät: Meldet sich ein anderer Spieler an, fragt die App, ob das Gerät für ihn geleert werden soll – so hat jeder seinen eigenen Plan',
       'Beim Abmelden wird der letzte Stand noch auf den Server geladen',
+      'Rechnen & Visualisieren: Stellungen aus allen passenden Puzzles um deine Wertung (Tausende statt 15) – die letzten 500 kommen nicht wieder',
     ],
   },
   {
