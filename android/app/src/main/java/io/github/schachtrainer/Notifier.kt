@@ -59,6 +59,7 @@ object Notifier {
     fun disable(ctx: Context) {
         prefs(ctx).edit().putBoolean("on", false).remove("token").putLong("since", 0L).apply()
         WorkManager.getInstance(ctx).cancelUniqueWork(WORK_PERIODIC)
+        LiveService.stop(ctx)
     }
 
     fun isOn(ctx: Context) = prefs(ctx).getBoolean("on", false) && !prefs(ctx).getString("token", "").isNullOrEmpty()
@@ -79,22 +80,30 @@ object Notifier {
         })
     }
 
-    /** Posteingang abrufen und neue Einträge anzeigen; true = erfolgreich (oder nichts zu tun) */
-    fun poll(ctx: Context): Boolean {
+    /** Sofort-Meldungen über die Dauerverbindung (LiveService) während Online-Partien */
+    fun liveOn(ctx: Context) = isOn(ctx) && prefs(ctx).getBoolean("live", true)
+    fun setLive(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("live", on).apply() }
+
+    /**
+     * Posteingang abrufen und neue Einträge anzeigen. waitSec > 0: der Server hält die Anfrage offen, bis
+     * etwas Neues kommt (Dauerverbindung). Ergebnis: Zahl der aktiven Online-Partien, -1 = Fehler, 0 = keine
+     * (oder aus).
+     */
+    fun poll(ctx: Context, waitSec: Int = 0): Int {
         val p = prefs(ctx)
-        if (!p.getBoolean("on", false)) return true
+        if (!p.getBoolean("on", false)) return 0
         val server = p.getString("server", "") ?: ""
         val token = p.getString("token", "") ?: ""
-        if (server.isEmpty() || token.isEmpty()) return true
+        if (server.isEmpty() || token.isEmpty()) return 0
         val since = p.getLong("since", 0L)
-        val conn = URL("$server/api/push/inbox?since=${URLEncoder.encode(since.toString(), "UTF-8")}").openConnection() as HttpURLConnection
+        val conn = URL("$server/api/push/inbox?since=${URLEncoder.encode(since.toString(), "UTF-8")}&wait=$waitSec").openConnection() as HttpURLConnection
         try {
-            conn.connectTimeout = 15000; conn.readTimeout = 15000
+            conn.connectTimeout = 15000; conn.readTimeout = 15000 + waitSec * 1000
             conn.setRequestProperty("Authorization", "Bearer $token")
             conn.setRequestProperty("Cache-Control", "no-store")
             val code = conn.responseCode
-            if (code == 401) { disable(ctx); return true } // abgemeldet oder Konto gelöscht
-            if (code != 200) return false
+            if (code == 401) { disable(ctx); return 0 } // abgemeldet oder Konto gelöscht
+            if (code != 200) return -1
             val j = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val items = j.optJSONArray("items")
             var last = since
@@ -109,11 +118,11 @@ object Notifier {
             if (items != null) for (i in 0 until items.length()) last = maxOf(last, items.getJSONObject(i).optLong("t", 0L))
             last = maxOf(last, if (since == 0L) j.optLong("now", 0L) else 0L)
             p.edit().putLong("since", last).apply()
-            return true
+            return j.optInt("active", 0)
         } finally { conn.disconnect() }
     }
 
-    private fun show(ctx: Context, title: String, body: String, url: String, tag: String) {
+    fun show(ctx: Context, title: String, body: String, url: String, tag: String) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return
         val open = Intent(ctx, MainActivity::class.java)
@@ -136,6 +145,6 @@ object Notifier {
 
 class InboxWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        try { if (Notifier.poll(applicationContext)) Result.success() else Result.retry() } catch (_: Exception) { Result.retry() }
+        try { if (Notifier.poll(applicationContext) >= 0) Result.success() else Result.retry() } catch (_: Exception) { Result.retry() }
     }
 }

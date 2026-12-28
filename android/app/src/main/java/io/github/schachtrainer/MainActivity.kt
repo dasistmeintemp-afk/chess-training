@@ -152,6 +152,9 @@ class MainActivity : Activity() {
             return if (nm.areNotificationsEnabled()) "on" else "denied"
         }
         @JavascriptInterface fun checkNotificationsNow() { Notifier.checkNow(applicationContext) }
+        /** Sofort-Meldungen per Dauerverbindung während Online-Partien */
+        @JavascriptInterface fun liveNotifications(): Boolean = Notifier.liveOn(applicationContext)
+        @JavascriptInterface fun setLiveNotifications(on: Boolean) { Notifier.setLive(applicationContext, on) }
         @JavascriptInterface fun checkForUpdate() { runOnUiThread { checkForUpdate(manual = true) } }
 
         // Starke Engine
@@ -359,11 +362,13 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Notifier.foreground = true
+        LiveService.stop(this) // App vorne: die Web-App zeigt alles selbst
         webView.onResume()
     }
 
     override fun onPause() {
         Notifier.foreground = false
+        LiveService.start(this) // läuft nur bei aktiver Online-Partie und beendet sich sonst selbst
         webView.onPause()
         super.onPause()
     }

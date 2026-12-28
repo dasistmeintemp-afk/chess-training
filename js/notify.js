@@ -81,3 +81,7 @@ export async function refreshPush() {
 
 /** Android-App: sofort beim Server nachsehen (für „Test senden“) */
 export function checkNowAndroid() { try { android()?.checkNotificationsNow?.(); } catch { /* alte App */ } }
+
+/** Android-App: Sofort-Meldungen per Dauerverbindung während Online-Partien (null = gibt es in dieser App nicht) */
+export function liveSetting() { const a = android(); return a && typeof a.liveNotifications === 'function' ? !!a.liveNotifications() : null; }
+export function setLiveSetting(on) { try { android()?.setLiveNotifications?.(!!on); } catch { /* alte App */ } }

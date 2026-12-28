@@ -80,12 +80,15 @@ export function createPush({ storage, send, readBody, subject = process.env.PUSH
   // Posteingang je Konto (im Speicher, 3 Tage, höchstens 40): die Android-App fragt ihn im Hintergrund ab,
   // weil Web Push in ihrer WebView nicht geht. Die Zeit dient als fortlaufende Nummer (auch über Neustarts).
   const inbox = new Map(); let lastT = 0;
+  const waiters = new Map(); // Konto -> Set(wecken) für wartende Abrufe (Android-Dauerverbindung)
+  let activeCount = (_uid) => 0;
   const INBOX_MAX = 40; const INBOX_AGE = 3 * 86400000;
   function remember(uid, msg) {
     const t = lastT = Math.max(Date.now(), lastT + 1);
     const list = (inbox.get(uid) || []).filter((x) => t - x.t < INBOX_AGE);
     list.push({ t, title: String(msg.title || 'CoaChess').slice(0, 80), body: String(msg.body || '').slice(0, 300), url: String(msg.url || '#/').slice(0, 200), tag: String(msg.tag || '').slice(0, 60) });
     inbox.set(uid, list.slice(-INBOX_MAX));
+    for (const wake of waiters.get(uid) || []) wake();
   }
 
   /** Nachricht an alle Geräte eines Kontos; abgelaufene Abos (404/410) fliegen raus. */
@@ -137,12 +140,23 @@ export function createPush({ storage, send, readBody, subject = process.env.PUSH
       return send(res, 200, { sent }), true;
     }
     if (path === '/api/push/inbox' && req.method === 'GET') {
-      const since = Number(new URL(req.url, 'http://x').searchParams.get('since')) || 0;
-      const items = (inbox.get(user.id) || []).filter((x) => x.t > since && Date.now() - x.t < INBOX_AGE);
-      return send(res, 200, { items, now: Math.max(Date.now(), lastT) }), true;
+      const q = new URL(req.url, 'http://x').searchParams;
+      const since = Number(q.get('since')) || 0;
+      const wait = Math.min(25, Math.max(0, Number(q.get('wait')) || 0)) * 1000; // Long-Polling: bis zu 25 s auf Neues warten
+      const fresh = () => (inbox.get(user.id) || []).filter((x) => x.t > since && Date.now() - x.t < INBOX_AGE);
+      if (wait && !fresh().length && activeCount(user.id) > 0) {
+        await /** @type {Promise<void>} */ (new Promise((resolve) => {
+          const set = waiters.get(user.id) || new Set(); waiters.set(user.id, set);
+          const done = () => { clearTimeout(timer); set.delete(done); if (!set.size) waiters.delete(user.id); resolve(); };
+          const timer = setTimeout(done, wait);
+          set.add(done);
+          res.on('close', done); // Verbindung weg: nicht weiter warten
+        }));
+      }
+      return send(res, 200, { items: fresh(), now: Math.max(Date.now(), lastT), active: activeCount(user.id) }), true;
     }
     return send(res, 404, { error: 'Unbekannt' }), true;
   }
 
-  return { handle, notify, forget: (uid) => { delete subs[uid]; saveSubs(); }, count: () => Object.values(subs).reduce((n, l) => n + l.length, 0) };
+  return { handle, notify, setActiveCount: (fn) => { activeCount = fn; }, isWaiting: (uid) => (waiters.get(uid)?.size || 0) > 0, forget: (uid) => { delete subs[uid]; saveSubs(); }, count: () => Object.values(subs).reduce((n, l) => n + l.length, 0) };
 }

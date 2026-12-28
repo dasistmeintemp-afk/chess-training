@@ -143,3 +143,24 @@ test('Posteingang für die Android-App: Meldungen abrufen, nur neue seit „sinc
   const p = await (await fetch(`${base}/api/push/inbox?since=${mark}`, { headers: { Authorization: `Bearer ${papa}` } })).json();
   assert.ok(!p.items.some((x) => x.title === 'Remisangebot'));
 });
+
+test('Dauerverbindung: wartender Abruf kommt sofort zurück, wenn der Gegner zieht – auch direkt nach dem Verlassen der App', async () => {
+  const papa = await login('Papa'); const lena = await login('Lena');
+  const get = (tok, q) => fetch(`${base}/api/push/inbox?${q}`, { headers: { Authorization: `Bearer ${tok}` } }).then((r) => r.json());
+  const g = await (await post('/api/online/challenge', { opponent: 'bbbbbbbbbbbbbbbb', color: 'w', tc: { mode: 'live', base: 600000, inc: 0 } }, papa)).json();
+  await post(`/api/online/game/${g.id}/accept`, {}, lena); // Lena war eben noch in der App (zuletzt gesehen: jetzt)
+  const { now, active } = await get(lena, 'since=0');
+  assert.ok(active >= 1, 'aktive Partie gezählt');
+  const t0 = Date.now();
+  const waiting = get(lena, `since=${now}&wait=25`); // Lena verlässt die App: die Dauerverbindung wartet
+  await new Promise((r) => setTimeout(r, 300));
+  await post(`/api/online/game/${g.id}/move`, { uci: 'e2e4', ply: 0 }, papa);
+  const r = await waiting;
+  assert.ok(Date.now() - t0 < 5000, 'kam sofort statt nach 25 s');
+  assert.deepEqual(r.items.map((x) => x.title), ['Du bist am Zug']);
+  assert.match(r.items[0].body, /e4/);
+  // Partie beendet: eine aktive Partie weniger (bei 0 beendet sich der Dienst auf dem Handy)
+  await post(`/api/online/game/${g.id}/move`, { uci: 'e7e5', ply: 1 }, lena);
+  await post(`/api/online/game/${g.id}/resign`, {}, papa);
+  assert.equal((await get(lena, 'since=0')).active, active - 1);
+});

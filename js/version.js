@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.48.0';
+export const APP_VERSION = '2.49.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.49.0',
+    date: '2026-12-28',
+    items: [
+      'Android: Züge in Online-Partien kommen jetzt sofort als Benachrichtigung – solange eine Partie läuft, hält die App im Hintergrund die Verbindung zum Server offen (Anzeige „Wartet auf Züge“, abschaltbar)',
+      'Live-Partien: „Du bist am Zug“ kommt auch, wenn du die App gerade erst verlassen hast',
+    ],
+  },
   {
     version: '2.48.0',
     date: '2026-12-28',

@@ -2,7 +2,7 @@
 import { h, modal, toast, fmtDate, icon, applyTheme, sound, preloadSounds, loading } from '../ui.js';
 import { header } from '../components.js';
 import { store } from '../storage.js';
-import { pushSupport, pushState, enablePush, disablePush, isAndroidApp, checkNowAndroid } from '../notify.js';
+import { pushSupport, pushState, enablePush, disablePush, isAndroidApp, checkNowAndroid, liveSetting, setLiveSetting } from '../notify.js';
 import { pushApi, aiCoachApi } from '../sync.js';
 import { APP_VERSION } from '../version.js';
 import { previousUser, syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
@@ -21,8 +21,15 @@ function notifyCard() {
     toggle.checked = st === 'on'; toggle.disabled = !sup.ok || st === 'denied';
     testBtn.hidden = st !== 'on';
     status.textContent = !sup.ok ? sup.why : st === 'denied' ? (isAndroidApp() ? 'Für CoaChess blockiert – in den Android-Einstellungen (Apps → CoaChess → Benachrichtigungen) erlauben.' : 'Im Browser blockiert – in den Website-Einstellungen erlauben.')
-      : st === 'on' ? `An: Herausforderungen, „Du bist am Zug“, Partieende und Remisangebote (wenn du nicht gerade in der App bist), neue Turnierpartien und Aufgaben.${isAndroidApp() ? ' In der Android-App mit bis zu 15 Minuten Verzögerung (Android prüft im Hintergrund höchstens viertelstündlich).' : ''}` : 'Aus.';
+      : st === 'on' ? `An: Herausforderungen, „Du bist am Zug“, Partieende und Remisangebote (wenn du nicht gerade in der App bist), neue Turnierpartien und Aufgaben.${isAndroidApp() ? ' Ohne Online-Partie prüft Android höchstens viertelstündlich.' : ''}` : 'Aus.';
+    const live = liveSetting();
+    liveRow.hidden = st !== 'on' || live === null;
+    liveToggle.checked = !!live;
   };
+  // Android: Dauerverbindung während Online-Partien (Züge sofort statt bis zu 15 Minuten später)
+  const liveToggle = h('input', { type: 'checkbox', onchange: (e) => setLiveSetting(e.target.checked) });
+  const liveRow = h('label', { class: 'switch-row', hidden: true }, h('div', {}, h('b', {}, 'Züge sofort melden (Online-Partien)'),
+    h('div', { class: 'muted small' }, 'Solange eine Online-Partie läuft und die App im Hintergrund ist, hält CoaChess die Verbindung zum Server offen – Züge kommen in Sekunden. Android zeigt dabei „Wartet auf Züge“ an; das kostet etwas Akku und endet von selbst, wenn keine Partie mehr läuft.')), liveToggle);
   toggle.addEventListener('change', async () => {
     toggle.disabled = true;
     try { if (toggle.checked) await enablePush(); else await disablePush(); } catch (e) { toast(e.message, 5000); }
@@ -31,6 +38,7 @@ function notifyCard() {
   draw();
   return h('section', { class: 'card' },
     h('label', { class: 'switch-row' }, h('div', {}, h('b', {}, 'Benachrichtigungen'), status), toggle),
+    liveRow,
     h('div', { class: 'row-btns' }, testBtn));
 }
 

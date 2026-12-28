@@ -132,8 +132,10 @@ const push = createPush({ storage, send, readBody });
 const notify = (uid, msg) => { push.notify(uid, msg).catch(() => {}); };
 const online = await createOnline({
   storage, publicDir: PUBLIC_DIR, getAccounts, saveAccounts: accounts.save, send, readBody, shareGroup, groupsOf, groupById, notify,
+  listening: (uid) => push.isWaiting(uid),
   onFinish: (g) => { analysis?.onlineFinished(g); tournaments?.gameFinished(g); },
 });
+push.setActiveCount((uid) => online.activeCount(uid)); // Android-Dauerverbindung läuft nur bei aktiven Partien
 analysis = createAnalysisService({ storage, send, readBody, engine: engineService, onlineGame: (id) => online.getGame(id) });
 tournaments = createTournaments({ storage, send, readBody, online, getAccounts, groupsOf, groupById, isGroupAdmin });
 const tasks = createTasks({ storage, send, readBody, getAccounts, shareGroup, notify });

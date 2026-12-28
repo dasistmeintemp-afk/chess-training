@@ -35,9 +35,9 @@ export { REACTIONS, categoryOf } from './online-rules.mjs';
 
 /**
  * @param {{ storage: import('./storage.mjs').Storage, publicDir: string, getAccounts: Function, saveAccounts: Function, send: Function, readBody: Function,
- *   shareGroup?: Function, groupsOf?: Function, groupById?: Function, onFinish?: Function, notify?: Function }} deps
+ *   shareGroup?: Function, groupsOf?: Function, groupById?: Function, onFinish?: Function, notify?: Function, listening?: (uid: string) => boolean }} deps
  */
-export async function createOnline({ storage, publicDir, getAccounts, saveAccounts, send, readBody, shareGroup = () => true, groupsOf = () => [], groupById = () => null, onFinish = () => {}, notify = () => {} }) {
+export async function createOnline({ storage, publicDir, getAccounts, saveAccounts, send, readBody, shareGroup = () => true, groupsOf = () => [], groupById = () => null, onFinish = () => {}, notify = () => {}, listening = (_uid) => false }) {
   // Schachregeln aus der Web-App (derselbe Code wie im Browser)
   const { replay: replayMoves, gameEnd, timeoutEnd, toMove, START_FEN } = await import(pathToFileURL(join(publicDir, 'js', 'game.js')).href);
   const key = (id) => `online/${id}.json`;
@@ -121,7 +121,8 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
     }
   }
   /** gerade nicht in der App (letzte Anfrage länger her) */
-  const away = (uid) => Date.now() - (lastSeen.get(uid) || 0) > ONLINE_MS;
+  // (oder die Android-Dauerverbindung wartet gerade – dann ist die App sicher im Hintergrund)
+  const away = (uid) => listening(uid) || Date.now() - (lastSeen.get(uid) || 0) > ONLINE_MS;
   function abort(g, reason = 'abgebrochen') {
     g.status = 'aborted'; g.reason = reason; g.ended = Date.now(); g.drawOffer = null; g.takebackOffer = null;
     save(g);
@@ -489,5 +490,5 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
   /** Turnier abgebrochen: laufende Partien ohne Wertung beenden */
   function abortGame(id, reason) { const g = games.get(id); if (g && (g.status === 'active' || g.status === 'challenge')) abort(g, reason); }
   const stats = () => { const all = [...games.values()]; return { total: all.length, active: all.filter((g) => g.status === 'active').length, challenges: all.filter((g) => g.status === 'challenge').length }; };
-  return { handle, exportFor, forget, count: () => games.size, getGame: (id) => games.get(id) || null, createActive, abortGame, stats, isOnline: (uid) => Date.now() - (lastSeen.get(uid) || 0) < ONLINE_MS, lastSeen: (uid) => lastSeen.get(uid) || 0 };
+  return { handle, exportFor, forget, count: () => games.size, activeCount: (uid) => involved(uid).filter((g) => g.status === 'active').length, getGame: (id) => games.get(id) || null, createActive, abortGame, stats, isOnline: (uid) => Date.now() - (lastSeen.get(uid) || 0) < ONLINE_MS, lastSeen: (uid) => lastSeen.get(uid) || 0 };
 }
