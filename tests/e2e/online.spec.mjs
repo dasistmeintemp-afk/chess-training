@@ -134,13 +134,13 @@ test('Vorzug, Zurücknehmen (ungewertet) und Revanche', async ({ request, browse
   await expect(e.locator('.status')).toContainText('Du bist am Zug', { timeout: 10000 });
   await playMove(f, 'g8f6'); // Vorzug
   await playMove(e, 'f1c4');
-  await expect(e.locator('.movelist')).toContainText('Sf6', { timeout: 10000 }); // Vorzug automatisch gespielt
+  await expect(e.locator('.movelist')).toContainText('♘f6', { timeout: 10000 }); // Vorzug automatisch gespielt
   // Emil bittet um Zurücknahme seines letzten Zugs (Fritz hat schon geantwortet -> zwei Halbzüge)
   await e.getByRole('button', { name: 'Zurück' }).click();
   await expect(f.locator('.online-offer')).toContainText('möchte den letzten Zug zurücknehmen', { timeout: 10000 });
   await f.locator('.offer-row.takeback').getByRole('button', { name: 'Annehmen' }).click();
-  await expect(e.locator('.movelist')).not.toContainText('Lc4', { timeout: 10000 });
-  await expect(e.locator('.movelist')).toContainText('Sc6');
+  await expect(e.locator('.movelist')).not.toContainText('♗c4', { timeout: 10000 });
+  await expect(e.locator('.movelist')).toContainText('♘c6');
   await expect(e.locator('.status')).toContainText('Du bist am Zug');
   // Aufgeben, dann Revanche mit getauschten Farben
   await f.getByRole('button', { name: 'Aufgeben' }).click();
