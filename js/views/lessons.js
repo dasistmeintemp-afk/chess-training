@@ -173,7 +173,7 @@ export function renderLesson(root, id) {
       h('div', { class: 'stars-info' }, count),
       msg, expl,
       h('div', { class: 'row-btns' },
-        h('button', { class: 'btn small', onclick: () => { msg.innerHTML = `<p class="muted">${st.hint}</p>`; } }, icon('bulb', 16), 'Tipp'),
+        h('button', { class: 'btn small stars-hint', onclick: () => { msg.innerHTML = `<p class="muted">${st.hint}</p>`; } }, icon('bulb', 16), 'Tipp'),
         h('button', { class: 'btn small', onclick: start }, icon('refresh', 16), 'Von vorn')));
     start();
     setNext(solved.has(idx));
@@ -183,6 +183,7 @@ export function renderLesson(root, id) {
     const f = free;
     const done = starsDone(f.pieces, f.stars, f.st.capture);
     const left = f.stars.length + (f.st.capture ? Object.values(f.pieces).filter((p) => p === p.toLowerCase()).length : 0);
+    const hintBtn = content.querySelector('.stars-hint'); if (hintBtn) /** @type {HTMLElement} */ (hintBtn).hidden = done; // geschafft: kein Tipp mehr
     f.count.textContent = done ? `${f.moves} ${f.moves === 1 ? 'Zug' : 'Züge'}` : `Noch ${left} · ${f.moves} ${f.moves === 1 ? 'Zug' : 'Züge'}`;
     const danger = f.st.safe ? [...attackedByBlack(f.pieces)].filter((x) => !f.pieces[x]).map((x) => ({ orig: x, customSvg: { html: DANGER } })) : [];
     board.setFree({ fen: boardFen(f.pieces), dests: done ? new Map() : freeDests(f.pieces, f.st), lastMove, shapes: [...danger, ...f.stars.map(starShape)] });
@@ -386,7 +387,7 @@ export function renderLesson(root, id) {
     content.append(
       h('div', { class: 'lesson-q' }, h('span', { class: 'turn-dot ' + me }), h('b', {}, st.task)),
       msg, expl,
-      h('div', { class: 'row-btns' },
+      task.done ? null : h('div', { class: 'row-btns task-help' },
         h('button', { class: 'btn small', onclick: showHint }, icon('bulb', 16), 'Tipp'),
         h('button', { class: 'btn small', onclick: showSolution }, icon('eye', 16), 'Lösung zeigen')));
     if (task.done) {
@@ -432,6 +433,7 @@ export function renderLesson(root, id) {
   function complete(viaSolution = false) {
     if (!task) return;
     task.done = true;
+    content.querySelector('.task-help')?.remove(); // Tipp/Lösung nach dem Lösen weg
     solved.add(idx);
     if (!task.failed && !viaSolution) firstTry.add(idx);
     noteReview(task.st, !task.failed && !viaSolution);

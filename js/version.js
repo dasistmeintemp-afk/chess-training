@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.49.0';
+export const APP_VERSION = '2.49.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.49.1',
+    date: '2026-12-29',
+    items: [
+      'Nach dem Lösen verschwinden „Tipp“, „Hinweis“ und „Lösung zeigen“ – bei Rechnen, Lektionsaufgaben, Sterne-Aufgaben, „Was droht?“ und Aufgaben',
+    ],
+  },
   {
     version: '2.49.0',
     date: '2026-12-28',

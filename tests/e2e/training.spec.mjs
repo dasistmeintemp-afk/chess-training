@@ -28,6 +28,29 @@ test('„Was droht?“: mehrfach „Lösung zeigen“ ergibt genau einen Weiter-
   await show.click();
   await expect(page.getByRole('button', { name: 'Nächste Übung' })).toHaveCount(1);
   await expect(show).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Drohung zeigen' })).toHaveCount(0); // Schritt-1-Hilfe ist weg
+  await expect(page.getByRole('button', { name: 'Tipp' })).toHaveCount(0);
+});
+
+test('Nach dem Lösen verschwinden Tipp und „Lösung zeigen“ (Lektion, Rechnen)', async ({ page }) => {
+  await page.goto('/#/lesson/fork');
+  await page.getByRole('button', { name: 'Weiter' }).click();
+  await expect(page.locator('.lesson-q')).toBeVisible();
+  await page.getByRole('button', { name: 'Lösung zeigen' }).click();
+  await expect(page.locator('.task-msg')).toContainText('Lösung', { timeout: 15000 });
+  await expect(page.locator('.lesson-card').getByRole('button', { name: 'Tipp' })).toHaveCount(0);
+  await expect(page.locator('.lesson-card').getByRole('button', { name: 'Lösung zeigen' })).toHaveCount(0);
+  // zurück zum gelösten Schritt: keine Hilfe-Knöpfe
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await page.getByRole('button', { name: 'Weiter' }).click();
+  await expect(page.locator('.task-msg')).toContainText('Gelöst');
+  await expect(page.locator('.lesson-card').getByRole('button', { name: 'Tipp' })).toHaveCount(0);
+  // Rechnen: Lösung zeigen -> Hilfe weg, nur „Nächste Aufgabe“
+  await page.goto('/#/calc');
+  await page.getByRole('button', { name: 'Lösung zeigen' }).click();
+  await expect(page.getByRole('button', { name: 'Nächste Aufgabe' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Lösung zeigen' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stellung kurz zeigen' })).toHaveCount(0);
 });
 
 test('Stufen-Pfad zeigt die Stufen und startet die Prüfung', async ({ page }) => {

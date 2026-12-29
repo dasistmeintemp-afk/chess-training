@@ -77,7 +77,7 @@ export function renderCalc(root) {
       h('div', { class: 'lesson-q' }, h('span', { class: 'turn-dot ' + me }), h('b', {}, `${COLOR_NAME[me]} am Zug. Berechne die ganze Lösung (${solveLen} ${solveLen > 1 ? 'Züge' : 'Zug'}) im Kopf.`)),
       h('p', { class: 'small muted' }, 'Tippe für jeden deiner Züge Start- und Zielfeld an. Die Figuren bleiben stehen – die Antworten des Gegners werden nur angesagt. Stell dir die Stellung vor!'),
       lineEl, msg,
-      h('div', { class: 'row-btns' },
+      h('div', { class: 'row-btns calc-help' },
         h('button', { class: 'btn small', onclick: () => { failed = true; board.set(hidden, {}); setTimeout(() => !destroyed && job && board.set(start, {}), 2500); } }, icon('eye', 16), 'Stellung kurz zeigen'),
         h('button', { class: 'btn small', onclick: () => finish(false) }, 'Lösung zeigen')));
     const renderLine = () => {
@@ -88,6 +88,7 @@ export function renderCalc(root) {
       if (finished) return; // schon aufgelöst (z. B. doppelt auf „Lösung zeigen“ getippt)
       finished = true;
       job = null; sel = null;
+      info.querySelector('.calc-help')?.remove(); // Hilfe-Knöpfe nach dem Lösen weg
       const s = st.calc;
       if (ok && !failed) { s.solved++; s.streak++; s.best = Math.max(s.best, s.streak); sound.good(); } else { s.streak = 0; if (!ok) sound.bad(); }
       saveState(st); drawSeg();

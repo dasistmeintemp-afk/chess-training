@@ -92,7 +92,7 @@ export function renderTask(root, id) {
         sound.bad();
         msg.replaceChildren(h('b', {}, 'Nicht ganz.'), ` ${sanDe(m.san)} lässt zu viel liegen – versuch es nochmal!`,
           h('div', { class: 'row-btns' }, h('button', { class: 'btn small primary', onclick: () => { reset(); msg.replaceChildren(h('span', { class: `turn-dot ${me}` }), ' Neuer Versuch – finde den besten Zug!'); } }, 'Nochmal'),
-            h('button', { class: 'btn small', onclick: () => { solved = true; showBest(before); board.set(new Chess(t.fen), {}); } }, 'Lösung zeigen')));
+            h('button', { class: 'btn small', onclick: () => { solved = true; msg.replaceChildren(h('b', {}, 'Lösung:'), ' der grüne Pfeil.'); showBest(before); board.set(new Chess(t.fen), {}); } }, 'Lösung zeigen')));
       }
     }
     async function showBest(e) {

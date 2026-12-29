@@ -65,7 +65,7 @@ export function renderThreats(root) {
       h('div', { class: 'lesson-q' }, h('span', { class: 'turn-dot ' + cur.me }), h('b', {}, `Du spielst ${COLOR_NAME[cur.me]} und bist am Zug.`)),
       h('p', {}, h('b', {}, '1. Was droht dein Gegner?'), ' Ziehe die gegnerische Figur so, wie er spielen würde, wenn du jetzt nichts unternimmst.'),
       h('div', { class: 'task-msg' }), h('div', { class: 'task-expl' }),
-      h('div', { class: 'row-btns' },
+      h('div', { class: 'row-btns threat-help' },
         h('button', { class: 'btn small', onclick: hintThreat }, icon('bulb', 16), 'Tipp'),
         h('button', { class: 'btn small', onclick: () => revealThreat(true) }, icon('eye', 16), 'Drohung zeigen')));
   }
@@ -95,6 +95,7 @@ export function renderThreats(root) {
 
   function showDefensePhase() {
     phase = 'defense';
+    $('.threat-help')?.remove(); // Drohung ist gefunden: deren Tipp/„Drohung zeigen“ weg
     const c = new Chess(cur.fen);
     board.set(c, { interactive: cur.me, shapes: [arrow(cur.threats[0], 'red')] });
     info.append(h('div', { class: 'defense-box' },
