@@ -5,6 +5,7 @@
 // Hat sich nur eine Seite geändert, gilt diese. Haben sich beide geändert, wird je Datenart
 // zusammengeführt (Partien vereinigen, gelöste Puzzles vereinigen, Zähler: Maximum …).
 import { store, safeSetItem, readJSON, localDay } from './storage.js';
+import { toLetters } from './notation.js';
 
 const PREFIX = 'sct.';
 const STATE_KEY = 'sct.sync';
@@ -437,7 +438,8 @@ export const puzzleApi = {
 // KI-Coach (Sprach-KI über den eigenen Server; Einrichtung nur durch den Administrator)
 export const aiCoachApi = {
   status: () => apiJson('/coach/status', { timeout: 6000 }),
-  ask: (question, context, history) => apiJson('/coach/ask', { method: 'POST', body: { question, context, history }, timeout: 200000 }),
+  // an die KI immer Buchstaben-Notation (Sf3 statt ♘f3) – Sprachmodelle lesen das verlässlicher
+  ask: (question, context, history) => apiJson('/coach/ask', { method: 'POST', body: { question: toLetters(question), context: toLetters(context), history: (history || []).map((x) => ({ ...x, content: toLetters(x.content) })) }, timeout: 200000 }),
   getConfig: () => apiJson('/admin/coach'),
   setConfig: (c) => apiJson('/admin/coach', { method: 'POST', body: c }),
   test: () => apiJson('/admin/coach/test', { method: 'POST', body: {}, timeout: 200000 }),

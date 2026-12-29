@@ -1,7 +1,10 @@
 // Kleine UI-Helfer, Notation, Klassifizierungs-Metadaten, Sounds.
 import { store } from './storage.js';
 import { icon } from './icons.js';
-import { sanDe, CLS } from './notation.js';
+import { sanDe, CLS, setFigurineSource } from './notation.js';
+
+// Figurensymbole (♘f3): Standard an; Buchstaben nur, wenn in den Einstellungen abgeschaltet
+setFigurineSource(() => store.settings().figurines !== false);
 
 export { icon };
 
@@ -116,12 +119,7 @@ export function modal(title, body, buttons = [{ label: 'OK', value: true, class:
 // ---------- Notation (aus notation.js, hier für die Ansichten weitergereicht) ----------
 export { sanDe, PIECE_NAME, PIECE_ACC, PIECE_VAL, COLOR_NAME, CLS, CLS_ORDER, fmtTime } from './notation.js';
 /** Zug für Zuglisten: deutsche Buchstaben oder – in den Einstellungen wählbar – Figurensymbole (♘f3). */
-const FIG = { N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔' };
-export function moveText(san) {
-  if (!san) return '';
-  if (!store.settings().figurines) return sanDe(san);
-  return san.replace(/^[NBRQK]/, (c) => FIG[c]).replace(/=([NBRQ])/, (_, c) => '=' + FIG[c]);
-}
+export function moveText(san) { return sanDe(san); } // sanDe beachtet die Einstellung selbst
 export function clsBadge(cls) {
   const c = CLS[cls];
   if (!c) return h('span');

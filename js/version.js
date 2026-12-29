@@ -8,6 +8,7 @@ export const CHANGELOG = [
     date: '2026-12-29',
     items: [
       'Nach dem Lösen verschwinden „Tipp“, „Hinweis“ und „Lösung zeigen“ – bei Rechnen, Lektionsaufgaben, Sterne-Aufgaben, „Was droht?“ und Aufgaben',
+      'Figurensymbole (♘f3 statt Sf3) jetzt überall – Zuglisten, Puzzle-Lösungen, Erklärungen, Online-Partien, Rechnen, Coach – und standardmäßig eingeschaltet',
     ],
   },
   {

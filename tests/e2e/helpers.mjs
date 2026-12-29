@@ -11,7 +11,11 @@ export const test = base.extend({
   page: async ({ page }, use) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.addInitScript(() => { if (!localStorage.getItem('sct.seenVersion')) localStorage.setItem('sct.seenVersion', '99.0.0'); });
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('sct.seenVersion')) localStorage.setItem('sct.seenVersion', '99.0.0');
+      // Tests prüfen Züge in Buchstaben (Sf3); die Figurensymbole (Standard) prüft ein eigener Test
+      if (!localStorage.getItem('sct.settings') && !sessionStorage.getItem('figDefault')) localStorage.setItem('sct.settings', JSON.stringify({ figurines: false }));
+    });
     await use(page);
     expect(errors, 'JavaScript-Fehler auf der Seite').toEqual([]);
   },

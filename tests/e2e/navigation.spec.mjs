@@ -1,5 +1,5 @@
 // Alle Bereiche öffnen sich ohne Fehler.
-import { test, expect } from './helpers.mjs';
+import { test, expect, playMove } from './helpers.mjs';
 
 const ROUTES = ['', 'play', 'puzzles', 'rush', 'train', 'lessons', 'basics', 'lesson/fork', 'lesson/r-rook', 'threats', 'classics', 'vision', 'program', 'calc',
   'repertoire', 'path', 'traps', 'trap/schaefer', 'explorer', 'mistakes', 'openings', 'opening/italian', 'endgames', 'endgame/kq',
@@ -105,4 +105,18 @@ test('Handy: Einstellungen und Coach als Tabs unten, kein zweites Zahnrad in der
   await expect(page.locator('.ct-log')).toContainText('Hallo');
   await page.goto('/#/');
   await expect(page.locator('.topbar [href="#/settings"]:visible')).toHaveCount(0); // auch nicht auf der Startseite
+});
+
+test('Figurensymbole sind Standard: Zugliste, Puzzle-Lösung und Analyse zeigen ♘ statt S', async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem('figDefault')) { sessionStorage.setItem('figDefault', '1'); localStorage.removeItem('sct.settings'); } });
+  await page.goto('/#/analysis');
+  await playMove(page, 'g1f3');
+  await expect(page.locator('.main-line, .analysis-moves, .moves-card, main').first()).toContainText('♘f3');
+  await page.goto('/#/settings');
+  await expect(page.locator('.switch-row', { hasText: 'Figurensymbole' }).locator('input')).toBeChecked();
+  // abgeschaltet: Buchstaben
+  await page.locator('.switch-row', { hasText: 'Figurensymbole' }).locator('input').uncheck();
+  await page.goto('/#/analysis');
+  await playMove(page, 'g1f3');
+  await expect(page.locator('main')).toContainText('Sf3');
 });

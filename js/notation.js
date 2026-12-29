@@ -1,11 +1,26 @@
 // Schach-Texte ohne Oberfläche: deutsche Notation, Figurennamen, Zugklassen, Uhrzeit.
 // Fachlogik (Analyse, Erklärungen) nutzt nur dieses Modul; ui.js reicht alles für die Ansichten weiter.
 const DE = { N: 'S', B: 'L', R: 'T', Q: 'D', K: 'K' };
-/** Englische SAN in deutsche Notation (S, L, T, D, K). */
-export function sanDe(san) {
+const FIG = { N: '♘', B: '♗', R: '♖', Q: '♕', K: '♔' };
+const FIG_DE = { '♘': 'S', '♗': 'L', '♖': 'T', '♕': 'D', '♔': 'K' };
+// Figurensymbole (♘f3 statt Sf3): Die Oberfläche meldet hier die Einstellung an (ohne dieses Modul an den
+// Speicher zu binden); ohne Anmeldung – z. B. auf dem Server oder in Tests – bleiben es Buchstaben.
+let figurines = () => false;
+/** @param {() => boolean} fn */
+export function setFigurineSource(fn) { figurines = fn; }
+/** Deutsche Notation mit Buchstaben (S, L, T, D, K) – unabhängig von der Einstellung, z. B. für den KI-Coach */
+export function sanLetters(san) {
   if (!san) return '';
   return san.replace(/^[NBRQK]/, (c) => DE[c]).replace(/=([NBRQ])/, (_, c) => '=' + DE[c]);
 }
+/** Zug zum Anzeigen: deutsche Buchstaben oder – Einstellung „Figurensymbole“ – ♘f3 */
+export function sanDe(san) {
+  if (!san) return '';
+  if (!figurines()) return sanLetters(san);
+  return san.replace(/^[NBRQK]/, (c) => FIG[c]).replace(/=([NBRQ])/, (_, c) => '=' + FIG[c]);
+}
+/** Figurensymbole in einem Text zurück in Buchstaben (für Texte an den KI-Coach) */
+export const toLetters = (text) => String(text ?? '').replace(/[♘♗♖♕♔]/g, (c) => FIG_DE[c]);
 export const PIECE_NAME = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' };
 export const PIECE_ACC = { p: 'den Bauern', n: 'den Springer', b: 'den Läufer', r: 'den Turm', q: 'die Dame', k: 'den König' };
 export const PIECE_VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
