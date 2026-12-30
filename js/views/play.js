@@ -4,7 +4,7 @@ import { Board, arrow } from '../board.js';
 import { hangingSquares } from '../boardhelp.js';
 import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, clsBadge, COLOR_NAME, icon, avatar, userAvatar, haptic } from '../ui.js';
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
-import { BOTS, getBot, botMove, adaptiveBot, STYLES } from '../bots.js';
+import { BOTS, getBot, botMove, adaptiveBot, STYLES, SELF_BOT } from '../bots.js';
 import { LINES, getLine, detectOpening } from '../openings.js';
 import { onlinePending } from '../online.js';
 import { loadRep, loadDeviations, repertoireMove, repertoireReady } from '../repertoire.js';
@@ -14,6 +14,8 @@ import { submitGame } from '../serveranalysis.js';
 import { evalPosition } from '../analysis.js';
 import { uciToSan } from '../explain.js';
 import { BotGame, shownGame, START_FEN, inLine, lineMove, scoreFor, botDrawAnswer } from '../game.js';
+import { offlineAnswer, positionContext, QUESTIONS } from '../positioncoach.js';
+import { aiCoachApi } from '../sync.js';
 import { BAD, bookHint, engineHint, findThreat, gradeCandidates, bookFeedback, rateMove, botMoveNote, guideTip, guideSummary } from '../coach.js';
 
 const TIMES = {
@@ -64,10 +66,10 @@ export function renderSetup(root) {
   const botGrid = h('div', { class: 'bot-grid' });
   const drawBots = () => {
     const isSel = (b) => (b.adaptive ? String(bot).startsWith('adaptive') : b.id === bot);
-    botGrid.replaceChildren(...[adaptive, ...BOTS].map((b) => h('button', { class: 'bot-card' + (isSel(b) ? ' active' : '') + (b.adaptive ? ' adaptive' : ''), onclick: () => { bot = b.adaptive ? 'adaptive' : b.id; haptic(6); drawBots(); } },
-      avatar(b, true), h('div', { class: 'bot-name' }, b.name), h('div', { class: 'bot-elo' }, b.elo))));
+    botGrid.replaceChildren(...[adaptive, SELF_BOT, ...BOTS].map((b) => h('button', { class: 'bot-card' + (isSel(b) ? ' active' : '') + (b.adaptive ? ' adaptive' : ''), onclick: () => { bot = b.adaptive ? 'adaptive' : b.id; haptic(6); drawBots(); } },
+      avatar(b, true), h('div', { class: 'bot-name' }, b.name), h('div', { class: 'bot-elo' }, b.eloLabel || b.elo))));
     const b = bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive : getBot(bot);
-    botDesc.replaceChildren(h('div', { class: 'bot-detail' }, avatar(b), h('div', {}, h('b', {}, `${b.name} · ${b.elo} Elo`), h('div', { class: 'muted small' }, b.desc))));
+    botDesc.replaceChildren(h('div', { class: 'bot-detail' }, avatar(b), h('div', {}, h('b', {}, b.self ? `${b.name} · ${b.eloLabel}` : `${b.name} · ${b.elo} Elo`), h('div', { class: 'muted small' }, b.desc))));
   };
   const botDesc = h('div');
 
@@ -98,7 +100,7 @@ export function renderSetup(root) {
     header('Neue Partie', { back: null }),
     h('main', { class: 'page setup-page' },
       cur && !cur.result ? h('a', { class: 'list-item', href: '#/game', style: { marginBottom: '12px' } }, avatar(getBot(cur.botId), true),
-        h('div', { class: 'grow' }, h('b', {}, 'Laufende Partie fortsetzen'), h('div', { class: 'muted small' }, `gegen ${getBot(cur.botId).name} · ${Math.ceil(cur.moves.length / 2)} Züge`)), icon('next', 20, 'chev')) : null,
+        h('div', { class: 'grow' }, h('b', {}, 'Laufende Partie fortsetzen'), h('div', { class: 'muted small' }, `${cur.self ? 'gegen dich selbst' : `gegen ${getBot(cur.botId).name}`} · ${Math.ceil(cur.moves.length / 2)} Züge`)), icon('next', 20, 'chev')) : null,
       (() => {
         const n = onlinePending();
         return h('a', { class: 'list-item online-cta' + (n ? ' attention' : ''), href: '#/online', style: { marginBottom: '12px' } }, h('div', { class: 'lead g-blue' }, icon('globe', 20)),
@@ -133,11 +135,13 @@ export function renderSetup(root) {
           store.saveSettings({ ...store.settings(), lastBot: bot === 'adaptive' || String(bot).startsWith('adaptive') ? 'adaptive' : bot, lastColor: color, lastTime: time, lastHelp: help, lastOpening: opening, lastRated: rated, lastStyle: style });
           const userColor = color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
           const t = TIMES[time];
+          const self = bot === 'self'; // gegen dich selbst: ungewertet, zählt nicht in Statistik und Leitplan (wie Zu-zweit-Partien)
           const game = {
             id: uid(), startFen: START_FEN, moves: [], sans: [], userColor, botId: bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive.id : bot, rated, style,
             time: t.base ? { base: t.base * 1000, inc: t.inc * 1000 } : null,
             clocks: t.base ? { w: t.base * 1000, b: t.base * 1000 } : null,
-            help: help && !rated, openingId: opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
+            help: help && !(rated && !self), openingId: self ? null : opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
+            ...(self ? { self: true, local: true, rated: false, players: { w: 'Du (Weiß)', b: 'Du (Schwarz)' } } : {}),
             // Lernpartie: Coach leitet die Eröffnung aktiv an (Regelkurs, Anfänger-Modus, erste Partien)
             guided: help && !rated && (!!preset || (beginner && store.games().filter((g) => !g.imported).length < 3)),
           };
@@ -161,8 +165,13 @@ export function renderGame(root) {
   const rep = useRep ? loadRep() : null;
   let repDevs = {};
   if (useRep) loadDeviations().then((d) => { repDevs = d; });
-  const userColor = game.userColor;
-  const botColor = userColor === 'w' ? 'b' : 'w';
+  // Gegen dich selbst: „du“ bist immer die Seite am Zug – Coach, Tipps, Drohungen gelten für sie
+  /** @type {'w'|'b'} */
+  let userColor = game.userColor;
+  /** @type {'w'|'b'} */
+  let botColor = userColor === 'w' ? 'b' : 'w';
+  const bottomColor = game.userColor; const topColor = bottomColor === 'w' ? 'b' : 'w';
+  const sideSync = () => { if (game.self) { userColor = /** @type {'w'|'b'} */ (model.turn()); botColor = userColor === 'w' ? 'b' : 'w'; } };
   const engine = getEngine();
   const coachEngine = game.help ? getEngine('coach') : engine;
   const stopEngines = () => { engine.cancelAll(); if (coachEngine !== engine) coachEngine.cancelAll(); };
@@ -186,6 +195,7 @@ export function renderGame(root) {
   // Regeln, Uhr, Ende und Zurücknehmen stecken im Spielmodell; hier nur Darstellung, Coach und Computerzüge
   const model = new BotGame(game);
   const chess = () => model.chess();
+  sideSync();
   /** Stellung nach Halbzug n (−1 = Startstellung). */
   const chessAt = (n) => model.chessAt(n);
 
@@ -207,8 +217,8 @@ export function renderGame(root) {
     btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }, '', 'f', 'Brett drehen'),
     btn('handshake', 'Remis', offerDraw, '', null, 'Remis anbieten'),
     btn('flag', 'Aufgeben', resign, 'danger', null, 'Partie aufgeben'));
-  const topBar = playerBar(avatar(bot, true), bot.name, `(${bot.elo})`, game.time ? clockTop : null);
-  const bottomBar = playerBar(userAvatar(true), 'Du', COLOR_NAME[userColor], game.time ? clockBottom : null);
+  const topBar = game.self ? playerBar(userAvatar(true), 'Du', COLOR_NAME[topColor], game.time ? clockTop : null) : playerBar(avatar(bot, true), bot.name, `(${bot.elo})`, game.time ? clockTop : null);
+  const bottomBar = playerBar(userAvatar(true), 'Du', COLOR_NAME[bottomColor], game.time ? clockBottom : null);
 
   const moveStrip = h('div', { class: 'move-strip' }, moveList.el);
   const browseEl = h('div', { class: 'browse-bar', hidden: true });
@@ -220,9 +230,9 @@ export function renderGame(root) {
     browseEl,
     bottomBar,
     controls);
-  const sideCol = h('div', { class: 'side-col' }, game.help ? coachEl : h('div', { class: 'card' }, openingEl, statusEl), movesCard);
+  const sideCol = h('div', { class: 'side-col' }, game.help ? coachEl : h('div', { class: 'card' }, openingEl, statusEl), game.self ? selfAskCard() : null, movesCard);
   root.append(
-    header(`${game.rated ? 'Gewertet · ' : ''}Partie gegen ${bot.name}`, { back: '#/' }),
+    header(game.self ? 'Gegen dich selbst' : `${game.rated ? 'Gewertet · ' : ''}Partie gegen ${bot.name}`, { back: '#/' }),
     h('main', { class: 'game-layout fit fit-game' }, boardCol, sideCol));
   // Großer Bildschirm: Zugliste (als Tabelle) und Steuerung im rechten Panel wie bei chess.com;
   // Handy: Zugliste als Leiste über dem Brett, Steuerung darunter.
@@ -318,21 +328,22 @@ export function renderGame(root) {
     moveList.render(game.sans.map((s, i) => ({ san: s, cls: game.cls?.[i] })));
     // hängende eigene Figuren markieren (nur mit Coach)
     board.setMarks(new Map(game.help && showHanging && !game.result ? hangingSquares(c, userColor).map((sq) => [sq, 'hanging']) : []));
-    renderCaptured(topBar.captured, c, botColor);
-    renderCaptured(bottomBar.captured, c, userColor);
+    renderCaptured(topBar.captured, c, topColor);
+    renderCaptured(bottomBar.captured, c, bottomColor);
     topBar.classList.toggle('thinking', thinking);
     const name = game.startFen === START_FEN ? detectOpening(game.sans) : null;
     openingEl.replaceChildren();
     if (name) openingEl.append(icon('book', 16), h('span', {}, name));
     if (line) openingEl.append(h('span', { class: 'muted small' }, inBook() ? ` · Linie „${line.name}“: Zug ${game.sans.length + 1}/${line.moves.length}` : game.sans.length >= line.moves.length ? ' · Eröffnungslinie abgeschlossen ✔' : ' · Linie verlassen'));
     statusEl.replaceChildren(...(game.result ? [resultText()] : thinking ? [h('span', { class: 'spinner' }), `${bot.name} denkt nach …`]
-      : c.turn() === userColor ? [h('span', { class: 'turn-dot ' + userColor }), 'Du bist am Zug' + (c.inCheck() ? ' – Schach!' : '')] : []));
+      : c.turn() === userColor ? [h('span', { class: 'turn-dot ' + userColor }), (game.self ? `${COLOR_NAME[userColor]} am Zug` : 'Du bist am Zug') + (c.inCheck() ? ' – Schach!' : '')] : []));
     updateClocks();
     renderCoach();
   }
 
   function resultText() {
     const r = game.result;
+    if (game.self) return `${r === '1/2-1/2' ? 'Remis' : r === '1-0' ? 'Weiß gewinnt' : 'Schwarz gewinnt'} (${game.reason})`;
     const won = (r === '1-0' && userColor === 'w') || (r === '0-1' && userColor === 'b');
     return `${r === '1/2-1/2' ? 'Remis' : won ? 'Du hast gewonnen' : 'Du hast verloren'} (${game.reason})`;
   }
@@ -462,7 +473,7 @@ export function renderGame(root) {
   async function detectThreat() {
     const fen = chess().fen();
     if (!game.help || !showThreat || game.result || chess().turn() !== userColor) return;
-    const t = await findThreat(fen, bot.name, cachedEval);
+    const t = await findThreat(fen, game.self ? 'Die Gegenseite' : bot.name, cachedEval);
     if (destroyed || !t || chess().fen() !== fen) return;
     threatInfo = t;
     redraw();
@@ -516,6 +527,7 @@ export function renderGame(root) {
     const fenBefore = chess().fen();
     const wasBook = bookMove();
     applyMove(uci);
+    sideSync(); // gegen dich selbst: jetzt bist du die andere Seite
     startClock();
     hintState = null;
     hintLevel = autoHint ? 2 : 0;
@@ -528,6 +540,7 @@ export function renderGame(root) {
       redraw();
       evaluateUserMove(fenBefore, uci, wasBook, game.moves.length - 1);
     }
+    if (game.self) { redraw(); prefetch(); detectThreat(); if (game.help && autoHint) showHint(false); return; }
     botTurn();
   }
 
@@ -589,7 +602,7 @@ export function renderGame(root) {
     thinking = false;
     clearInterval(clockTimer);
     stopEngines();
-    const score = scoreFor(result, userColor);
+    const score = scoreFor(result, game.self ? 'w' : userColor);
     const won = score === 1; const draw = score === 0.5;
     // Gewertete Partie: eigene Elo anpassen (Partien mit weniger als 2 eigenen Zügen zählen nicht)
     let ratingHtml = '';
@@ -604,7 +617,7 @@ export function renderGame(root) {
     store.logActivity('game');
     sound.end(draw ? 'draw' : won ? 'win' : 'loss');
     redraw();
-    const v = await modal(draw ? 'Remis' : won ? 'Gewonnen!' : 'Verloren', `<p class="center muted">${reason}</p>${ratingHtml}<p class="center">Besprich die wichtigsten Momente – erst selbst den besseren Zug suchen, dann die Auflösung. Oder sieh dir die ganze Analyse an.</p>`,
+    const v = await modal(game.self ? (draw ? 'Remis' : result === '1-0' ? 'Weiß gewinnt' : 'Schwarz gewinnt') : draw ? 'Remis' : won ? 'Gewonnen!' : 'Verloren', `<p class="center muted">${reason}</p>${ratingHtml}<p class="center">Besprich die wichtigsten Momente – erst selbst den besseren Zug suchen, dann die Auflösung. Oder sieh dir die ganze Analyse an.</p>`,
       [{ label: 'Partie besprechen', value: 'guide', class: 'primary' }, { label: 'Analysieren', value: 'review' }, { label: 'Neue Partie', value: 'new' }, { label: 'Schließen', value: null }],
       { icon: draw ? 'handshake' : won ? 'trophy' : 'flag', iconClass: draw ? 'g-grey' : won ? 'g-gold' : 'g-red' });
     if (v === 'review') location.hash = `#/review/${game.id}`;
@@ -618,7 +631,8 @@ export function renderGame(root) {
     viewPly = null;
     stopEngines();
     thinking = false;
-    if (!model.takeback()) return; // bis vor den letzten eigenen Zug
+    if (!model.takeback()) return; // bis vor den letzten eigenen Zug (gegen dich selbst: ein Halbzug)
+    sideSync();
     lastFeedback = null; botNote = null; hintState = null;
     store.saveCurrentGame(game);
     redraw();
@@ -628,6 +642,7 @@ export function renderGame(root) {
 
   async function offerDraw() {
     if (game.result) return;
+    if (game.self) { if (await modal('Remis?', 'Die Partie als Remis beenden?', [{ label: 'Remis', value: true, class: 'primary' }, { label: 'Weiterspielen', value: false }])) finish('1/2-1/2', 'Remis vereinbart'); return; }
     if (botDrawAnswer({ cp: 0 }, botColor, game.moves.length) === 'early') { toast(`${bot.name} lehnt ab – die Partie hat gerade erst begonnen.`); return; }
     const e = await cachedEval(chess().fen(), 12, 1);
     if (!e) return;
@@ -637,8 +652,46 @@ export function renderGame(root) {
 
   async function resign() {
     if (game.result) return;
-    const v = await modal('Aufgeben?', 'Möchtest du die Partie wirklich aufgeben?', [{ label: 'Aufgeben', value: true, class: 'danger' }, { label: 'Weiterspielen', value: false }]);
+    const v = await modal('Aufgeben?', game.self ? `${COLOR_NAME[userColor]} gibt auf?` : 'Möchtest du die Partie wirklich aufgeben?', [{ label: 'Aufgeben', value: true, class: 'danger' }, { label: 'Weiterspielen', value: false }]);
     if (v) finish(userColor === 'w' ? '0-1' : '1-0', 'Aufgabe');
+  }
+
+  /** Gegen dich selbst: „Frag den Coach“ zur aktuellen Stellung (ohne KI aus der Engine, mit KI ausführlich) */
+  function selfAskCard() {
+    const out = h('div', { class: 'ask-out' });
+    const input = h('input', { class: 'select ask-input', placeholder: 'Eigene Frage zur Stellung …', enterkeyhint: 'send', maxlength: 400 });
+    const badge = h('span', { class: 'muted small' });
+    let ai = false; aiCoachApi.status().then((s) => { ai = !!s?.available; badge.textContent = ai ? 'mit KI' : 'ohne KI – Antworten aus der Engine'; }).catch(() => { badge.textContent = 'ohne KI – Antworten aus der Engine'; });
+    const history = [];
+    async function ask(id, text) {
+      const q = text || QUESTIONS.find(([k]) => k === id)?.[1] || '';
+      if (!q.trim()) return;
+      input.value = '';
+      const ans = h('div', { class: 'ask-a' }, h('span', { class: 'spinner-inline' }), ' Einen Moment …');
+      out.append(h('div', { class: 'ask-q' }, q), ans);
+      ans.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const fen = chess().fen();
+      const e = await cachedEval(fen);
+      if (destroyed) return;
+      const tInfo = threatInfo?.fen === fen && threatInfo.uci ? { uci: threatInfo.uci, san: '', text: String(threatInfo.html).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() } : null;
+      const d = { fen, lines: e?.lines || [], threat: tInfo, played: game.sans };
+      if (ai) {
+        try {
+          const r = await aiCoachApi.ask(q, positionContext(d), history.slice(-6));
+          history.push({ role: 'user', content: q }, { role: 'assistant', content: r.answer });
+          ans.replaceChildren(...String(r.answer || '').split(/\n{2,}/).filter(Boolean).map((t) => h('p', {}, t.replace(/\*\*/g, ''))));
+          return;
+        } catch { /* zurück zur Offline-Antwort */ }
+      }
+      const kind = id || (/droh|gefahr|angriff/i.test(q) ? 'threat' : /verteid|deck|schütz|retten/i.test(q) ? 'defend' : /besser|bewert|steh/i.test(q) ? 'eval' : 'plan');
+      ans.replaceChildren(...offlineAnswer(kind, d).map((t) => h('p', {}, t)));
+    }
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ask(null, input.value); });
+    return h('details', { class: 'card ask-card', open: true },
+      h('summary', {}, icon('sparkles', 18), h('b', {}, 'Frag den Coach'), badge),
+      h('div', { class: 'ask-chips' }, QUESTIONS.map(([id, label]) => h('button', { class: 'chip ct-chip', type: 'button', onclick: () => ask(id) }, label))),
+      h('div', { class: 'ask-row' }, input, h('button', { class: 'btn small primary', type: 'button', 'aria-label': 'Fragen', onclick: () => ask(null, input.value) }, icon('next', 16))),
+      out);
   }
 
   // Start

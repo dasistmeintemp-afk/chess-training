@@ -190,7 +190,7 @@ export class BotGame {
   takeback(now = Date.now()) {
     const g = this.game;
     if (g.result) return 0;
-    const n = takebackPlies(this.turn(), this.me, g.moves.length);
+    const n = g.self ? (g.moves.length ? 1 : 0) : takebackPlies(this.turn(), this.me, g.moves.length); // gegen sich selbst: genau ein Halbzug
     if (!n) return 0;
     g.moves.splice(-n); g.sans.splice(-n);
     if (g.times) g.times.length = Math.min(g.times.length, g.moves.length);

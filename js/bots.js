@@ -35,7 +35,11 @@ function onlineOpponent(id) {
   let n; try { n = decodeURIComponent(name); } catch { n = name; }
   return { id, name: n || 'Online-Gegner', elo: +elo || 1200, emoji: '👤', desc: 'Online-Partie', online: true };
 }
+/** „Du selbst“: beide Seiten selbst ziehen – mit Coach für die Seite am Zug */
+export const SELF_BOT = { id: 'self', name: 'Du selbst', elo: 0, eloLabel: 'beide Seiten', emoji: '🪞', desc: 'Du ziehst Weiß und Schwarz. Der Coach bewertet jeden Zug, zeigt Drohungen und Tipps für die Seite am Zug – ideal, um Verteidigung und Pläne auszuprobieren.', self: true };
+
 export const getBot = (id) => {
+  if (id === 'self') return SELF_BOT;
   if (typeof id === 'string' && id.startsWith('adaptive:')) return adaptiveBot(+id.slice(9));
   if (typeof id === 'string' && id.startsWith('online:')) return onlineOpponent(id);
   return BOTS.find((b) => b.id === id) || BOTS[4];

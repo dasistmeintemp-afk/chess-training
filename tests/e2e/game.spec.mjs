@@ -159,3 +159,29 @@ test('Zug eintippen, Mausrad, Figurensymbole, Fokus-Modus, Brettgröße', async 
   await page.waitForTimeout(300);
   expect(Math.abs((await board.boundingBox()).width - before)).toBeLessThan(4);
 });
+
+test('Neue Partie gegen dich selbst: beide Seiten ziehen, Coach für die Seite am Zug, ein Halbzug zurück, Frag den Coach', async ({ page }) => {
+  await page.goto('/#/play');
+  await page.locator('.bot-card', { hasText: 'Du selbst' }).click();
+  await expect(page.locator('.bot-detail')).toContainText('beide Seiten');
+  await page.getByRole('button', { name: 'Partie starten' }).click();
+  await expect(page.locator('.topbar')).toContainText('Gegen dich selbst');
+  await playMove(page, 'e2e4');
+  await expect(page.locator('.board-wrap').first()).toHaveAttribute('data-fen', /^rnbqkbnr\/pppppppp\/8\/8\/4P3\/8\/PPPP1PPP\/RNBQKBNR b/);
+  await playMove(page, 'e7e5'); // Schwarz zieht auch selbst – kein Computerzug
+  await expect(page.locator('.board-wrap').first()).toHaveAttribute('data-fen', /4p3\/4P3.* w /);
+  await expect(page.locator('.coach')).toContainText('Weiß am Zug');
+  await playMove(page, 'g1f3');
+  await page.getByRole('button', { name: 'Zurück' }).first().click(); // genau ein Halbzug
+  await expect(page.locator('.board-wrap').first()).toHaveAttribute('data-fen', /4p3\/4P3.* w /);
+  const ask = page.locator('.side-col .ask-card');
+  await expect(ask).toContainText('ohne KI');
+  await ask.getByRole('button', { name: 'Was ist der Plan?' }).click();
+  await expect(ask.locator('.ask-a').last()).toContainText('Weiß am Zug', { timeout: 60000 });
+  await page.getByRole('button', { name: 'Aufgeben' }).click();
+  await expect(page.locator('.modal')).toContainText('Weiß gibt auf?');
+  await page.locator('.modal').getByRole('button', { name: 'Aufgeben' }).click();
+  await expect(page.locator('.modal')).toContainText('Schwarz gewinnt');
+  const saved = await page.evaluate(async () => { const { store } = await import('/js/storage.js'); const g = store.games()[0]; return { self: g.self, local: g.local, rated: g.rated, moves: g.moves.length }; });
+  expect(saved).toEqual({ self: true, local: true, rated: false, moves: 2 });
+});

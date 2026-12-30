@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.50.0';
+export const APP_VERSION = '2.51.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.51.0',
+    date: '2026-12-30',
+    items: [
+      'Neue Partie gegen „Du selbst“: Weiß und Schwarz selbst ziehen – der Coach bewertet jeden Zug, zeigt Drohungen, hängende Figuren und Tipps für die Seite am Zug',
+      '„Frag den Coach“ direkt in dieser Partie, Zurücknehmen um genau einen Halbzug, danach die normale Analyse und Nachbesprechung',
+      'Partien gegen dich selbst zählen nicht für Elo, Statistik, Leitplan und Erfolge',
+    ],
+  },
   {
     version: '2.50.0',
     date: '2026-12-30',

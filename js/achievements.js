@@ -8,7 +8,7 @@ const threats = () => readJSON('sct.threats', {});
 const classics = () => readJSON('sct.classics', {});
 
 function ctx() {
-  const games = store.games().filter((g) => !g.imported && g.result);
+  const games = store.games().filter((g) => !g.imported && !g.local && g.result); // ohne Zu-zweit- und Selbst-Partien
   const won = (g) => (g.result === '1-0' && g.userColor === 'w') || (g.result === '0-1' && g.userColor === 'b');
   const wins = games.filter(won);
   const ps = store.puzzleState();

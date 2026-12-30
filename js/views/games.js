@@ -67,7 +67,7 @@ export function renderGames(root) {
       const acc = g.analysis?.accuracy?.[g.userColor];
       list.append(h('div', { class: 'list-item' }, lead,
         h('a', { href: `#/review/${g.id}`, class: 'grow' },
-          h('div', {}, h('b', {}, g.local ? `${g.players.w} – ${g.players.b}` : g.external ? `vs. ${g.opponent}` : g.imported ? 'Importierte Partie' : `vs. ${bot.name} (${bot.elo})`), g.external ? h('span', { class: 'muted small' }, ` · ${SITE_NAME[g.external]}`) : '', g.help ? h('span', { class: 'muted small' }, ' · Coach') : '', GAME_KIND(g) === 'online' ? h('span', { class: 'muted small' }, ' · Online') : ''),
+          h('div', {}, h('b', {}, g.self ? 'Gegen dich selbst' : g.local ? `${g.players.w} – ${g.players.b}` : g.external ? `vs. ${g.opponent}` : g.imported ? 'Importierte Partie' : `vs. ${bot.name} (${bot.elo})`), g.external ? h('span', { class: 'muted small' }, ` · ${SITE_NAME[g.external]}`) : '', g.help ? h('span', { class: 'muted small' }, ' · Coach') : '', GAME_KIND(g) === 'online' ? h('span', { class: 'muted small' }, ' · Online') : ''),
           h('div', { class: 'muted small' }, `${fmtDate(g.startedAt)} · ${g.local ? `Zu zweit · ${g.result === '1/2-1/2' ? 'Remis' : g.result === '1-0' ? `${g.players.w} gewinnt` : `${g.players.b} gewinnt`}` : COLOR_NAME[g.userColor]} · ${Math.ceil(g.moves.length / 2)} Züge${g.reason ? ' · ' + g.reason : ''}`),
           h('div', { class: 'muted small' }, g.opening || '', g.ratingChange != null ? h('span', { class: 'rc ' + (g.ratingChange >= 0 ? 'up' : 'down') }, ` · ${g.ratingChange >= 0 ? '+' : ''}${g.ratingChange} Elo`) : null)),
         acc != null ? h('div', { class: 'game-acc' }, h('b', { style: { color: accColor(acc) } }, acc.toFixed(0) + '%'),
