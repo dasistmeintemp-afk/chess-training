@@ -11,6 +11,8 @@ import { detectOpening } from '../openings.js';
 import { sendTaskDialog } from './tasks.js';
 import { store, uid, readJSON } from '../storage.js';
 import { playFromPosition } from './play.js';
+import { nullMoveFen, threatFrom, offlineAnswer, positionContext, QUESTIONS } from '../positioncoach.js';
+import { aiCoachApi } from '../sync.js';
 
 const START = new Chess().fen();
 const SAVE_KEY = 'sct.board';
@@ -80,6 +82,9 @@ export function renderAnalysisBoard(root, fenParam) {
   let engineOn = true;
   let tree; let cur;
   // Zustand wiederherstellen (wenn keine Stellung übergeben wurde)
+  // „Mit dir selbst spielen“ (#/analysis/neu): von der Grundstellung – vorher fragen, falls schon analysiert wurde
+  const fresh = fenParam === 'neu';
+  if (fresh) fenParam = null;
   const saved = !fenParam && (() => { return readJSON(SAVE_KEY, null); })();
   if (fenParam) {
     let f = START;
@@ -95,6 +100,49 @@ export function renderAnalysisBoard(root, fenParam) {
   const boardHost = h('div', { class: 'board-host' });
   const board = new Board(boardHost, { onMove, confirm: false });
   const linesEl = h('div', { class: 'card engine-lines' });
+  // Stellungs-Coach: Was droht? Wie verteidige ich mich? … (offline aus der Engine, mit KI ausführlich)
+  let lastLines = []; let lastThreat = null; let threatReady = false; let showThreat = localStorage.getItem('sct.board.threat') === '1';
+  const coachOut = h('div', { class: 'ask-out' });
+  const coachInput = h('input', { class: 'select ask-input', placeholder: 'Eigene Frage, z. B. Warum ist Lxf7 schlecht?', enterkeyhint: 'send', maxlength: 400 });
+  const coachBadge = h('span', { class: 'muted small' });
+  const threatToggle = h('input', { type: 'checkbox', checked: showThreat, onchange: (e) => { showThreat = e.target.checked; localStorage.setItem('sct.board.threat', showThreat ? '1' : '0'); drawArrows(); } });
+  let aiOn = null; aiCoachApi.status().then((s) => { aiOn = !!s?.available; coachBadge.textContent = aiOn ? 'mit KI' : 'ohne KI – Antworten aus der Engine'; }).catch(() => { aiOn = false; coachBadge.textContent = 'ohne KI – Antworten aus der Engine'; });
+  const coachHistory = [];
+  const playedSans = () => pathTo(cur).map((n) => n.san);
+  async function askCoach(id, text) {
+    const q = text || QUESTIONS.find(([k]) => k === id)?.[1] || '';
+    if (!q.trim()) return;
+    coachInput.value = '';
+    const ans = h('div', { class: 'ask-a' }, h('span', { class: 'spinner-inline' }), ' Einen Moment …');
+    coachOut.append(h('div', { class: 'ask-q' }, q), ans);
+    ans.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!engineOn && !aiOn) { ans.replaceChildren('Schalte die Engine ein (Knopf „Engine“ unter dem Brett) – ohne KI-Coach antworte ich mit ihren Berechnungen.'); return; }
+    if (!threatReady && engineOn && !new Chess(cur.fen).isGameOver()) { ans.replaceChildren('Die Engine prüft die Stellung noch – frag gleich nochmal.'); return; }
+    const d = { fen: cur.fen, lines: lastLines, threat: lastThreat, played: playedSans() };
+    if (aiOn) {
+      try {
+        const r = await aiCoachApi.ask(q, positionContext(d), coachHistory.slice(-6));
+        coachHistory.push({ role: 'user', content: q }, { role: 'assistant', content: r.answer });
+        ans.replaceChildren(...String(r.answer || '').split(/\n{2,}/).filter(Boolean).map((t) => h('p', {}, t.replace(/\*\*/g, ''))));
+        return;
+      } catch { /* zurück zur Offline-Antwort */ }
+    }
+    const kind = id || (/droh|gefahr|angriff/i.test(q) ? 'threat' : /verteid|deck|schütz|retten/i.test(q) ? 'defend' : /besser|bewert|steh/i.test(q) ? 'eval' : 'plan');
+    ans.replaceChildren(...offlineAnswer(kind, d).map((t) => h('p', {}, t)),
+      !id ? h('p', { class: 'muted small' }, 'Ohne KI beantworte ich freie Fragen mit der passenden Engine-Auskunft. Mit KI-Coach (Einstellungen → KI-Coach) erkläre ich ausführlich.') : null);
+  }
+  coachInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') askCoach(null, coachInput.value); });
+  const coachCard = h('details', { class: 'card ask-card board-coach', open: localStorage.getItem('sct.board.coach') !== '0', ontoggle: (e) => localStorage.setItem('sct.board.coach', e.target.open ? '1' : '0') },
+    h('summary', {}, icon('sparkles', 18), h('b', {}, 'Frag den Coach'), coachBadge),
+    h('label', { class: 'switch-row' }, h('div', {}, h('b', {}, 'Drohung zeigen'), h('div', { class: 'muted small' }, 'Roter Pfeil: was die Gegenseite spielen würde, wenn sie jetzt dran wäre')), threatToggle),
+    h('div', { class: 'ask-chips' }, QUESTIONS.map(([id, label]) => h('button', { class: 'chip ct-chip', type: 'button', onclick: () => askCoach(id) }, label))),
+    h('div', { class: 'ask-row' }, coachInput, h('button', { class: 'btn small primary', type: 'button', 'aria-label': 'Fragen', onclick: () => askCoach(null, coachInput.value) }, icon('next', 16))),
+    coachOut,
+    h('p', { class: 'muted small' }, 'Fair bleiben: In laufenden Online-Partien nicht nutzen – nach der Partie nachspielen und fragen.'));
+  function drawArrows() {
+    const engineArrows = engineOn ? lastLines.slice(0, 3).map((l, i) => arrow(l.pv[0], i === 0 ? 'green' : 'paleGreen')) : [];
+    board.setShapes([...engineArrows, ...(showThreat && lastThreat ? [arrow(lastThreat.uci, 'red')] : [])]);
+  }
   const treeEl = h('div', { class: 'var-tree' });
   const nodeActions = h('div', { class: 'row-btns' });
   const openingEl = h('div', { class: 'opening-name' });
@@ -121,6 +169,7 @@ export function renderAnalysisBoard(root, fenParam) {
           keyed(btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }), 'f'),
           btn('zap', 'Engine', () => { engineOn = !engineOn; update(); }))),
       h('div', { class: 'side-col' }, editCard, openingEl, linesEl, statsEl,
+        coachCard,
         h('div', { class: 'card' }, h('h3', {}, 'Züge & Varianten'), treeEl, nodeActions),
         h('div', { class: 'card row-btns' },
           h('button', { class: 'btn small primary', onclick: openEditor }, icon('plus', 16), 'Stellung aufbauen'),
@@ -312,6 +361,7 @@ export function renderAnalysisBoard(root, fenParam) {
   async function runEngine() {
     engine.cancelAll();
     linesEl.replaceChildren();
+    lastLines = []; lastThreat = null; threatReady = false;
     const c = new Chess(cur.fen);
     if (c.isGameOver()) { linesEl.append(h('p', {}, c.isCheckmate() ? 'Schachmatt.' : 'Remis.')); evalBar.set(c.isCheckmate() ? { cp: c.turn() === 'w' ? -10000 : 10000 } : { cp: 0 }); board.setShapes([]); return; }
     if (!engineOn) { linesEl.append(h('p', { class: 'muted' }, 'Engine ausgeschaltet.')); board.setShapes([]); return; }
@@ -327,9 +377,26 @@ export function renderAnalysisBoard(root, fenParam) {
         h('span', { class: 'epv' }, pvToSan(f, l.pv, 10)))));
       if (lines[0]) {
         evalBar.set(lines[0].score);
-        board.setShapes(lines.slice(0, 3).map((l, i) => arrow(l.pv[0], i === 0 ? 'green' : 'paleGreen')));
+        lastLines = lines;
+        drawArrows();
       }
     };
+    // Was droht? (Gegenseite wäre am Zug) – zuerst kurz rechnen, damit der Coach es gleich weiß
+    const nf = nullMoveFen(f);
+    let threatLine = null;
+    if (nf) {
+      const t = await engine.analyse({ fen: nf, depth: 12, multipv: 1 });
+      if (!t || destroyed || cur.fen !== f) return;
+      threatLine = t.lines[0] || null;
+    }
+    const quick = await engine.analyse({ fen: f, depth: 12, multipv: 1 });
+    if (!quick || destroyed || cur.fen !== f) return;
+    lastThreat = threatFrom(f, quick.lines[0] || null, threatLine);
+    if (!lastLines.length) lastLines = quick.lines;
+    threatReady = true;
+    const threatEl = lastThreat ? h('p', { class: 'small threat-note' }, icon('alert', 14), ' ', lastThreat.text) : null;
+    if (threatEl) linesEl.prepend(threatEl);
+    drawArrows();
     const r = await engine.analyse({ fen: f, depth: 22, multipv: 3, onInfo: draw });
     if (!r || destroyed || cur.fen !== f) return;
     draw(r.lines, r.lines[0]?.depth || 22);
@@ -398,6 +465,11 @@ export function renderAnalysisBoard(root, fenParam) {
   }
 
   update();
+  if (fresh) {
+    if (!tree.children.length && tree.fen === START) toast('Du spielst beide Seiten. Tipp: „Frag den Coach“ und „Drohung zeigen“ erklären die Stellung.', 5000);
+    else modal('Mit dir selbst spielen', 'Auf dem Analysebrett liegt noch deine letzte Analyse.', [{ label: 'Neue Partie', value: 'new', class: 'primary' }, { label: 'Weitermachen', value: null }])
+      .then((v) => { if (v === 'new' && !destroyed) { tree = node(null, null, null, START); cur = tree; board.setOrientation('w'); update(); } });
+  }
   return () => { destroyed = true; editor = null; document.onkeydown = null; engine.cancelAll(); board.destroy(); };
 }
 

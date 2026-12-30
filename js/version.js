@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.49.1';
+export const APP_VERSION = '2.50.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.50.0',
+    date: '2026-12-30',
+    items: [
+      'Neu: „Mit dir selbst spielen“ (Spielen) – beide Seiten selbst ziehen, Stockfish zeigt die besten Züge',
+      '„Was droht?“ im Analysebrett: die Drohung der Gegenseite als Text und auf Wunsch als roter Pfeil',
+      '„Frag den Coach“ zur aktuellen Stellung: Was droht? Wie verteidige ich mich? Wer steht besser? Was ist der Plan? – ohne KI aus der Engine, mit KI ausführlich und auch für eigene Fragen',
+    ],
+  },
   {
     version: '2.49.1',
     date: '2026-12-29',

@@ -402,3 +402,20 @@ test('Wochenberichte: frühere Wochen nachlesen und durchblättern, Link aus dem
   await page.locator('.weeks-page .list-item').first().click();
   await expect(detail).toContainText('7 Übungseinheiten');
 });
+
+test('Mit dir selbst spielen: beide Seiten ziehen, Drohung erkennen, Coach erklärt die Verteidigung (ohne KI)', async ({ page }) => {
+  await page.goto('/#/play');
+  await page.getByRole('link', { name: /Mit dir selbst spielen/ }).click();
+  await expect(page).toHaveURL(/#\/analysis\/neu$/);
+  for (const u of ['e2e4', 'e7e5', 'f1c4', 'b8c6', 'd1h5']) await playMove(page, u); // Weiß und Schwarz im Wechsel
+  await expect(page.locator('.threat-note')).toContainText('Weiß droht', { timeout: 60000 }); // Dxf7#
+  const card = page.locator('.board-coach');
+  await expect(card).toContainText('ohne KI');
+  await card.getByRole('button', { name: 'Was droht hier?' }).click();
+  await expect(card.locator('.ask-a').last()).toContainText('droht');
+  await card.getByRole('button', { name: 'Wie verteidige ich mich?' }).click();
+  await expect(card.locator('.ask-a').last()).toContainText('Am stärksten ist');
+  // Drohung als roter Pfeil
+  await card.locator('.switch-row', { hasText: 'Drohung zeigen' }).locator('input').check();
+  await expect(page.locator('cg-board ~ svg .cg-shapes, .cg-shapes').first()).toBeAttached();
+});

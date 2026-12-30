@@ -107,6 +107,8 @@ export function renderSetup(root) {
       })(),
       h('a', { class: 'list-item', href: '#/zuzweit', style: { marginBottom: '12px' } }, h('div', { class: 'lead g-gold' }, icon('users', 20)),
         h('div', { class: 'grow' }, h('b', {}, 'Zu zweit an einem Gerät'), h('div', { class: 'muted small' }, 'Gegeneinander am selben Handy oder Tablet – mit oder ohne Uhr')), icon('next', 20, 'chev')),
+      h('a', { class: 'list-item', href: '#/analysis/neu', style: { marginBottom: '12px' } }, h('div', { class: 'lead g-purple' }, icon('flask', 20)),
+        h('div', { class: 'grow' }, h('b', {}, 'Mit dir selbst spielen'), h('div', { class: 'muted small' }, 'Beide Seiten selbst ziehen – Engine, „Was droht?“ und Coach erklären, wie du verteidigst')), icon('next', 20, 'chev')),
       h('div', { class: 'setup-left' },
       h('section', { class: 'card' }, h('h3', {}, icon('user', 18), 'Gegner'), botGrid, botDesc),
       beginner ? null : h('section', { class: 'card' }, h('h3', {}, icon('zap', 18), 'Spielstil des Gegners'),
