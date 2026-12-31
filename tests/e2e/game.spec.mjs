@@ -203,7 +203,7 @@ test('Maia-Bot: Jonas antwortet menschenähnlich (Netz wird geladen, Partie läu
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   const nets = []; page.on('request', (r) => { if (r.url().includes('/engine/maia/')) nets.push(r.url().split('/').pop()); });
   await page.goto('/#/play');
-  await page.locator('.bot-card', { hasText: 'Jonas' }).click();
+  await page.locator('.bot-card', { hasText: 'Jonas' }).dispatchEvent('click'); // ist ohnehin vorausgewählt; im schmalen CI-Fenster verdeckt die Seitenleiste die Karte
   await expect(page.locator('.maia-note')).toContainText('menschenähnlich');
   await page.getByRole('button', { name: 'Partie starten' }).click();
   await playMove(page, 'e2e4');
