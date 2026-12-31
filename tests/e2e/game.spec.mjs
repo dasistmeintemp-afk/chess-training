@@ -201,7 +201,6 @@ test('Chess960: zufällige Startstellung ohne Rochade, Partie gegen den Computer
 
 test('Maia-Bot: Jonas antwortet menschenähnlich (Netz wird geladen, Partie läuft)', async ({ page }) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  const nets = []; page.on('request', (r) => { if (r.url().includes('/engine/maia/')) nets.push(r.url().split('/').pop()); });
   await page.goto('/#/play');
   await page.locator('.bot-card', { hasText: 'Jonas' }).dispatchEvent('click'); // ist ohnehin vorausgewählt; im schmalen CI-Fenster verdeckt die Seitenleiste die Karte
   await expect(page.locator('.maia-note')).toContainText('menschenähnlich');
@@ -210,7 +209,10 @@ test('Maia-Bot: Jonas antwortet menschenähnlich (Netz wird geladen, Partie läu
   await page.waitForTimeout(300);
   await playMove(page, 'e2e4');
   await expect.poll(async () => (await page.locator('main').innerText()).match(/1\.\s*e4\s+\S+/) !== null, { timeout: 20000 }).toBe(true);
-  expect(nets).toEqual(expect.arrayContaining(['maia-1100.bin', 'policy.json']));
+  // Netz und Zugtabelle sind erreichbar und rechnen (die Anfragen des Workers sieht die Seite nicht immer)
+  const top = await page.evaluate(async () => { const { maiaPolicy } = await import('/js/maia.js'); const r = await maiaPolicy(1100, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ['e2e4']); return [r.length, r[0].uci]; });
+  expect(top[0]).toBe(20);
+  expect(['e7e5', 'c7c5', 'e7e6', 'd7d5']).toContain(top[1]);
   expect(errors).toEqual([]);
 });
 
