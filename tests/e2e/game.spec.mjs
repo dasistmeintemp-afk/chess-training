@@ -206,6 +206,8 @@ test('Maia-Bot: Jonas antwortet menschenähnlich (Netz wird geladen, Partie läu
   await page.locator('.bot-card', { hasText: 'Jonas' }).dispatchEvent('click'); // ist ohnehin vorausgewählt; im schmalen CI-Fenster verdeckt die Seitenleiste die Karte
   await expect(page.locator('.maia-note')).toContainText('menschenähnlich');
   await page.getByRole('button', { name: 'Partie starten' }).click();
+  await expect(page.locator('.topbar')).toContainText('Jonas'); // Partie-Ansicht steht, bevor gezogen wird
+  await page.waitForTimeout(300);
   await playMove(page, 'e2e4');
   await expect.poll(async () => (await page.locator('main').innerText()).match(/1\.\s*e4\s+\S+/) !== null, { timeout: 20000 }).toBe(true);
   expect(nets).toEqual(expect.arrayContaining(['maia-1100.bin', 'policy.json']));
