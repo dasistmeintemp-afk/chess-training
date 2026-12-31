@@ -405,6 +405,13 @@ export const onlineApi = {
   stats: (user) => apiJson(`/online/stats${user ? `?user=${encodeURIComponent(user)}` : ''}`),
   react: (id, e) => apiJson(`/online/game/${id}/react`, { method: 'POST', body: { e } }),
 };
+// Geteilte Studien (Gruppe)
+export const studyApi = {
+  list: () => apiJson('/studies'),
+  get: (id) => apiJson(`/studies/${id}`),
+  share: (body) => apiJson('/studies', { method: 'POST', body }),
+  unshare: (id) => apiJson(`/studies/${id}`, { method: 'DELETE' }),
+};
 export const pushApi = {
   key: () => apiJson('/push/key'),
   subscribe: (subscription) => apiJson('/push/subscribe', { method: 'POST', body: { subscription } }),

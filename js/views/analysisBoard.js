@@ -13,6 +13,14 @@ import { store, uid, readJSON } from '../storage.js';
 import { playFromPosition } from './play.js';
 import { nullMoveFen, threatFrom, offlineAnswer, positionContext, QUESTIONS } from '../positioncoach.js';
 import { aiCoachApi } from '../sync.js';
+import { getStudy, updateChapter, addChapter, removeChapter, copyStudy, newStudy } from '../studies.js';
+
+/** kleiner Eingabedialog (Name o. Ä.); null = abgebrochen */
+async function askText(title, label, value = '') {
+  const input = h('input', { class: 'select', type: 'text', maxlength: 60, value });
+  const ok = await modal(title, h('div', {}, h('label', { class: 'muted small' }, label), input), [{ label: 'Abbrechen', value: false }, { label: 'OK', value: true, class: 'primary' }]);
+  return ok ? input.value.trim() : null;
+}
 
 const START = new Chess().fen();
 const SAVE_KEY = 'sct.board';
@@ -63,20 +71,28 @@ function toPgn(root, headers = {}) {
   const hdr = { Event: 'Analyse', Site: 'CoaChess', Date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'), White: '?', Black: '?', Result: '*', ...headers };
   if (root.fen !== START) Object.assign(hdr, { SetUp: '1', FEN: root.fen });
   const head = Object.entries(hdr).map(([k, v]) => `[${k} "${v}"]`).join('\n');
-  const body = tokens(root).map((t) => (t.type === 'open' ? '(' : t.type === 'close' ? ')' : (t.num ? t.num.replace('…', '...') + ' ' : '') + t.node.san))
+  const cmt = (n) => (n.m ? ` {${String(n.m).replace(/[{}]/g, '')}}` : '');
+  const body = (root.m ? `{${String(root.m).replace(/[{}]/g, '')}} ` : '') + tokens(root).map((t) => (t.type === 'open' ? '(' : t.type === 'close' ? ')' : (t.num ? t.num.replace('…', '...') + ' ' : '') + t.node.san + cmt(t.node)))
     .join(' ').replace(/\( /g, '(').replace(/ \)/g, ')');
   return `${head}\n\n${body} ${hdr.Result}\n`;
 }
 
-const ser = (n) => ({ u: n.uci, c: n.children.map(ser) });
+// Baum speichern: Züge, dazu für Studien Kommentar (m) und Pfeile/Kreise (s) je Zug
+const ser = (n) => ({ u: n.uci, c: n.children.map(ser), ...(n.m ? { m: n.m } : {}), ...(n.s?.length ? { s: n.s } : {}) });
 function deser(fen, data) {
   const root = node(null, null, null, fen);
-  const add = (parent, list) => { for (const d of list) { const n = child(parent, d.u); if (n) add(n, d.c); } };
+  const meta = (n, d) => { if (d.m) n.m = d.m; if (Array.isArray(d.s) && d.s.length) n.s = d.s; };
+  const add = (parent, list) => { for (const d of list) { const n = child(parent, d.u); if (n) { meta(n, d); add(n, d.c || []); } } };
+  meta(root, data);
   add(root, data.c || []);
   return root;
 }
 
-export function renderAnalysisBoard(root, fenParam) {
+/**
+ * @param {any} root @param {string|null} fenParam
+ * @param {{ id: string, chapter: number, data: any, readonly?: boolean }|null} [study] Studien-Modus: Kapitel laden/speichern, Kommentare und Pfeile
+ */
+export function renderAnalysisBoard(root, fenParam, study = null) {
   const engine = getEngine('analysis'); // nutzt die starke Engine, wenn sie geladen ist
   let destroyed = false;
   let engineOn = true;
@@ -85,8 +101,12 @@ export function renderAnalysisBoard(root, fenParam) {
   // „Mit dir selbst spielen“ (#/analysis/neu): von der Grundstellung – vorher fragen, falls schon analysiert wurde
   const fresh = fenParam === 'neu';
   if (fresh) fenParam = null;
-  const saved = !fenParam && (() => { return readJSON(SAVE_KEY, null); })();
-  if (fenParam) {
+  const saved = !fenParam && !study && (() => { return readJSON(SAVE_KEY, null); })();
+  const chap = study ? study.data.chapters[study.chapter] || study.data.chapters[0] : null;
+  if (chap) {
+    let f = START; try { f = new Chess(chap.fen).fen(); } catch { /* Grundstellung */ }
+    tree = deser(f, chap.tree || { c: [] }); cur = tree;
+  } else if (fenParam) {
     let f = START;
     try { f = new Chess(fenParam).fen(); } catch { toast('Ungültige FEN'); }
     tree = node(null, null, null, f); cur = tree;
@@ -140,9 +160,10 @@ export function renderAnalysisBoard(root, fenParam) {
     coachOut,
     h('p', { class: 'muted small' }, 'Fair bleiben: In laufenden Online-Partien nicht nutzen – nach der Partie nachspielen und fragen.'));
   function drawArrows() {
-    const engineArrows = engineOn ? lastLines.slice(0, 3).map((l, i) => arrow(l.pv[0], i === 0 ? 'green' : 'paleGreen')) : [];
-    board.setShapes([...engineArrows, ...(showThreat && lastThreat ? [arrow(lastThreat.uci, 'red')] : [])]);
+    const engineArrows = engineOn && !study ? lastLines.slice(0, 3).map((l, i) => arrow(l.pv[0], i === 0 ? 'green' : 'paleGreen')) : engineOn && showEngineArrows ? lastLines.slice(0, 1).map((l) => arrow(l.pv[0], 'paleGreen')) : [];
+    board.setShapes([...(cur?.s || []), ...engineArrows, ...(showThreat && lastThreat ? [arrow(lastThreat.uci, 'red')] : [])]);
   }
+  const showEngineArrows = false; // Studie: eigene Pfeile im Vordergrund (Engine-Linien stehen als Text daneben)
   const treeEl = h('div', { class: 'var-tree' });
   const nodeActions = h('div', { class: 'row-btns' });
   const openingEl = h('div', { class: 'opening-name' });
@@ -158,7 +179,54 @@ export function renderAnalysisBoard(root, fenParam) {
   /** @type {null | { placement: string, turn: 'w'|'b', castling: { K: boolean, Q: boolean, k: boolean, q: boolean }, tool: any }} */
   let editor = null;
 
-  root.append(header('Analysebrett', { back: '#/train' }),
+  // ---------- Studie: Kapitel, Kommentar, Pfeile ----------
+  let drawMode = false; let drawFrom = null; let brush = 'green';
+  const studyCard = study ? h('div', { class: 'card study-card' }) : null;
+  const commentCard = study ? h('div', { class: 'card study-comment' }) : null;
+  const saveStudyTree = (() => { let t = null; return () => { if (!study || study.readonly) return; clearTimeout(t); t = setTimeout(() => updateChapter(study.id, study.chapter, { tree: ser(tree) }), 400); }; })();
+  function drawStudy() {
+    if (!study) return;
+    const s = study.readonly ? study.data : getStudy(study.id) || study.data;
+    const chips = s.chapters.map((c, i) => h('a', { class: 'chip ct-chip' + (i === study.chapter ? ' active' : ''), href: study.readonly ? `#/studie/geteilt/${study.id}/${i}` : `#/studie/${study.id}/${i}` }, `${i + 1}. ${c.name}`));
+    studyCard.replaceChildren(
+      h('div', { class: 'title-row' }, h('h3', {}, icon('book', 18), s.name), study.readonly ? h('span', { class: 'muted small' }, `geteilt von ${study.data.owner || '?'}`) : null),
+      h('div', { class: 'ask-chips' }, chips),
+      study.readonly ? h('div', { class: 'row-btns' }, h('button', { class: 'btn small primary', onclick: () => { const c = copyStudy({ name: s.name, chapters: s.chapters }); toast('Als eigene Studie gespeichert'); location.hash = `#/studie/${c.id}/0`; } }, icon('copy', 16), 'Als Kopie speichern'))
+        : h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small', onclick: async () => { const v = await askText('Neues Kapitel', 'Name', `Kapitel ${s.chapters.length + 1}`); if (v === null) return; const fromHere = cur !== tree && await modal('Startstellung', 'Ab welcher Stellung soll das neue Kapitel beginnen?', [{ label: 'Aktuelle Stellung', value: true, class: 'primary' }, { label: 'Grundstellung', value: false }]); const i = addChapter(study.id, { name: v || undefined, fen: fromHere ? cur.fen : START }); location.hash = `#/studie/${study.id}/${i}`; } }, icon('plus', 16), 'Kapitel'),
+          h('button', { class: 'btn small', onclick: async () => { const v = await askText('Kapitel umbenennen', 'Name', s.chapters[study.chapter].name); if (v) { updateChapter(study.id, study.chapter, { name: v }); drawStudy(); } } }, 'Umbenennen'),
+          s.chapters.length > 1 ? h('button', { class: 'btn small danger', onclick: async () => { if (await modal('Kapitel löschen?', `„${s.chapters[study.chapter].name}“ mit allen Zügen und Kommentaren.`, [{ label: 'Löschen', value: true, class: 'danger' }, { label: 'Abbrechen', value: false }])) { removeChapter(study.id, study.chapter); location.hash = `#/studie/${study.id}/0`; } } }, icon('trash', 16)) : null));
+  }
+  function drawComment() {
+    if (!study) return;
+    const label = cur === tree ? 'Zur Startstellung' : `Zu ${moveText(cur.san)}`;
+    if (study.readonly) { commentCard.replaceChildren(h('h3', {}, icon('bulb', 18), label), cur.m ? h('p', {}, cur.m) : h('p', { class: 'muted small' }, 'Kein Kommentar.')); commentCard.hidden = !cur.m && !(cur.s?.length); return; }
+    const ta = h('textarea', { class: 'textarea', rows: 3, placeholder: 'Kommentar zu dieser Stellung – z. B. warum dieser Zug gut ist', value: cur.m || '' });
+    ta.addEventListener('input', () => { cur.m = ta.value.trim() ? ta.value : undefined; saveStudyTree(); renderTree(); });
+    const colors = ['green', 'red', 'blue', 'yellow'].map((c) => h('button', { class: `brush-dot b-${c}` + (brush === c ? ' on' : ''), type: 'button', 'aria-label': `Farbe ${c}`, onclick: () => { brush = c; drawComment(); } }));
+    commentCard.hidden = false;
+    commentCard.replaceChildren(h('h3', {}, icon('bulb', 18), label), ta,
+      h('div', { class: 'row-btns' },
+        h('button', { class: 'btn small' + (drawMode ? ' primary' : ''), onclick: () => { drawMode = !drawMode; drawFrom = null; update(); } }, icon('next', 16), drawMode ? 'Zeichnen beenden' : 'Pfeil / Kreis zeichnen'),
+        drawMode ? h('span', { class: 'brushes' }, colors) : null,
+        cur.s?.length ? h('button', { class: 'btn small ghost', onclick: () => { cur.s = []; saveStudyTree(); drawArrows(); drawComment(); } }, 'Pfeile löschen') : null),
+      drawMode ? h('p', { class: 'muted small' }, 'Tippe zwei Felder für einen Pfeil – oder zweimal dasselbe Feld für einen Kreis. Nochmal antippen entfernt ihn.') : null);
+  }
+  // Zeichnen: zwei Felder antippen (gleiches Feld = Kreis); vorhandene Form entfernen
+  boardHost.addEventListener('pointerdown', (e) => {
+    if (!drawMode || !study || study.readonly) return;
+    let sq; try { sq = board.cg.getKeyAtDomPos([e.clientX, e.clientY]); } catch { sq = null; }
+    if (!sq) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!drawFrom) { drawFrom = sq; board.setShapes([...(cur.s || []), { orig: sq, brush: 'paleGrey' }]); return; }
+    const shape = drawFrom === sq ? { orig: sq, brush } : { orig: drawFrom, dest: sq, brush };
+    drawFrom = null;
+    const same = (x) => x.orig === shape.orig && x.dest === shape.dest;
+    cur.s = (cur.s || []).some(same) ? cur.s.filter((x) => !same(x)) : [...(cur.s || []), shape].slice(-20);
+    saveStudyTree(); drawArrows(); drawComment();
+  }, true);
+
+  root.append(header(study ? study.data.name : 'Analysebrett', { back: study ? '#/studien' : '#/train' }),
     h('main', { class: 'game-layout' },
       h('div', { class: 'board-col' }, h('div', { class: 'board-row' }, evalBar.el, boardHost), paletteEl,
         h('div', { class: 'controls' },
@@ -168,7 +236,7 @@ export function renderAnalysisBoard(root, fenParam) {
           btn('last', 'Ende', () => go(mainEnd(cur))),
           keyed(btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }), 'f'),
           btn('zap', 'Engine', () => { engineOn = !engineOn; update(); }))),
-      h('div', { class: 'side-col' }, editCard, openingEl, linesEl, statsEl,
+      h('div', { class: 'side-col' }, studyCard, commentCard, editCard, openingEl, linesEl, statsEl,
         coachCard,
         h('div', { class: 'card' }, h('h3', {}, 'Züge & Varianten'), treeEl, nodeActions),
         h('div', { class: 'card row-btns' },
@@ -178,6 +246,7 @@ export function renderAnalysisBoard(root, fenParam) {
           h('button', { class: 'btn small', onclick: downloadPgn }, icon('download', 16), 'PGN speichern'),
           h('button', { class: 'btn small', onclick: () => { navigator.clipboard?.writeText(cur.fen); toast('FEN kopiert'); } }, icon('copy', 16), 'FEN kopieren'),
           h('button', { class: 'btn small', onclick: saveForReview }, icon('search', 16), 'Hauptlinie analysieren'),
+          study ? null : h('button', { class: 'btn small', onclick: async () => { const v = await askText('Als Studie speichern', 'Name der Studie', 'Meine Studie'); if (v === null) return; const s = newStudy(v || 'Meine Studie', { name: 'Kapitel 1', fen: tree.fen, tree: ser(tree) }); toast('Studie angelegt'); location.hash = `#/studie/${s.id}/0`; } }, icon('book', 16), 'Als Studie speichern'),
           h('button', { class: 'btn small', onclick: () => playFromPosition(cur.fen) }, icon('knight', 16), 'Gegen Computer ausspielen'),
           h('button', { class: 'btn small', onclick: () => sendTaskDialog(cur.fen) }, icon('target', 16), 'Als Aufgabe schicken'),
           h('button', { class: 'btn small danger', onclick: resetBoard }, icon('trash', 16), 'Neu beginnen')))));
@@ -191,6 +260,7 @@ export function renderAnalysisBoard(root, fenParam) {
   };
 
   function persist() {
+    if (study) { saveStudyTree(); return; }
     try { localStorage.setItem(SAVE_KEY, JSON.stringify({ fen: tree.fen, tree: ser(tree), path: pathTo(cur).map((n) => n.uci) })); } catch { /* egal */ }
   }
 
@@ -208,8 +278,10 @@ export function renderAnalysisBoard(root, fenParam) {
 
   function update() {
     const c = new Chess(cur.fen);
-    board.set(c, { lastMove: cur.uci ? [cur.uci.slice(0, 2), cur.uci.slice(2, 4)] : undefined, interactive: c.turn() });
+    board.set(c, { lastMove: cur.uci ? [cur.uci.slice(0, 2), cur.uci.slice(2, 4)] : undefined, interactive: drawMode ? null : c.turn() });
     renderTree();
+    drawComment();
+    drawArrows();
     const name = tree.fen === START ? detectOpening(pathTo(cur).map((n) => n.san)) : null;
     openingEl.replaceChildren(...(name ? [icon('book', 16), name] : []));
     persist();
@@ -343,6 +415,7 @@ export function renderAnalysisBoard(root, fenParam) {
       if (t.type === 'close') { stack.pop(); continue; }
       if (t.num) top.append(h('span', { class: 'mno' }, t.num));
       top.append(h('span', { class: 'mv' + (t.node === cur ? ' current' : ''), onclick: () => go(t.node) }, moveText(t.node.san)));
+      if (t.node.m) top.append(h('span', { class: 'mv-comment', onclick: () => go(t.node) }, t.node.m.length > 60 ? `${t.node.m.slice(0, 60)}…` : t.node.m));
     }
     const curEl = treeEl.querySelector('.current'); // nur die Liste scrollen, nicht die Seite
     if (curEl) { const top = curEl.offsetTop - treeEl.offsetTop; if (top < treeEl.scrollTop || top > treeEl.scrollTop + treeEl.clientHeight - 30) treeEl.scrollTop = top - 40; }
@@ -465,6 +538,7 @@ export function renderAnalysisBoard(root, fenParam) {
   }
 
   update();
+  drawStudy();
   if (fresh) {
     if (!tree.children.length && tree.fen === START) toast('Du spielst beide Seiten. Tipp: „Frag den Coach“ und „Drohung zeigen“ erklären die Stellung.', 5000);
     else modal('Mit dir selbst spielen', 'Auf dem Analysebrett liegt noch deine letzte Analyse.', [{ label: 'Neue Partie', value: 'new', class: 'primary' }, { label: 'Weitermachen', value: null }])

@@ -99,3 +99,20 @@ test('Live-Puzzle-Battle: Warteraum, Start für alle, Zwischenstände steigend, 
   const after = await json(get(`/api/duels/${d.id}`, papa));
   assert.ok(after.progress.find((p) => !p.me).done);
 });
+
+test('Geteilte Studien: teilen in der eigenen Gruppe, sehen nur Mitglieder, ändern nur der Besitzer', async () => {
+  const papa = await login('Papa'); const lena = await login('Lena'); const fremd = await login('Fremd');
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const body = { id: 'studie123', name: 'Papas Fallen', group: '111111111111', chapters: [{ name: 'Schäfermatt', fen: START, tree: { u: null, c: [{ u: 'e2e4', m: 'Los geht es', c: [] }] } }] };
+  assert.equal((await post('/api/studies', { ...body, group: '222222222222' }, papa)).status, 404, 'fremde Gruppe');
+  assert.equal((await post('/api/studies', body, papa)).status, 200);
+  const list = await json(get('/api/studies', lena));
+  assert.deepEqual(list.map((s) => [s.name, s.owner, s.mine]), [['Papas Fallen', 'Papa', false]]);
+  const full = await json(get('/api/studies/studie123', lena));
+  assert.equal(full.chapterList[0].tree.c[0].m, 'Los geht es');
+  assert.equal((await get('/api/studies/studie123', fremd)).status, 404, 'nicht in der Gruppe');
+  assert.equal((await post('/api/studies', { ...body, name: 'Gekapert' }, lena)).status, 403, 'nur der Besitzer');
+  assert.equal((await post('/api/studies/studie123', {}, lena, 'DELETE')).status, 403);
+  assert.equal((await post('/api/studies/studie123', {}, papa, 'DELETE')).status, 200);
+  assert.equal((await json(get('/api/studies', lena))).length, 0);
+});

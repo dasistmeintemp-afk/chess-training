@@ -8,6 +8,7 @@ import { onlineState, onOnlineChange, refreshOnline, opponentOf, saveFinished, l
 import { store } from '../storage.js';
 import { tcLabel, fmtLeft, resultFor, recordText, ratingsText, clockAt, clockRunning, positionOf, optimisticMove, CAT_SHORT } from '../onlinegame.js';
 import { toMove } from '../game.js';
+import { sanDe } from '../ui.js';
 
 export { tcLabel, recordText }; // für Familie und Statistik
 
@@ -176,7 +177,7 @@ export function renderOnlineGame(root, id) {
   /** @type {any} */
   let g = null; let recvAt = 0; let destroyed = false; let sending = false; let announced = false;
   const boardHost = h('div', { class: 'board-host' });
-  const board = new Board(boardHost, { orientation: 'w', onMove, confirm: () => onlineConfirm(g) });
+  const board = new Board(boardHost, { orientation: 'w', onMove, confirm: () => !plan && onlineConfirm(g) }); // beim Planen bedingter Züge nichts bestätigen
   const clockTop = h('div', { class: 'clock' }); const clockBottom = h('div', { class: 'clock' });
   let oppDot = null;
   let viewPly = null; // null = aktuelle Stellung, sonst angesehener Zug (Zurückblättern)
@@ -221,7 +222,35 @@ export function renderOnlineGame(root, id) {
   const moveStrip = h('div', { class: 'move-strip' }, moveList.el);
   const movesCard = h('div', { class: 'card moves-card' });
   const boardCol = h('div', { class: 'board-col' }, moveStrip, topHost, h('div', { class: 'board-row' }, boardHost), browseEl, bottomHost, offerEl, controls);
-  const sideCol = h('div', { class: 'side-col' }, h('div', { class: 'card' }, statusEl, infoEl), movesCard);
+  // Bedingte Züge (Fernschach/ohne Uhr): während der Gegner am Zug ist, Antworten vorab festlegen
+  const condEl = h('div', { class: 'card cond-card', hidden: true });
+  let plan = null; // { moves: [uci…] } während des Planens
+  const condSan = (line) => { const c = positionOf(g); return line.map((u) => { try { return sanDe(c.move(toMove(u)).san); } catch { return '?'; } }); };
+  const saveLines = async (lines) => { try { accept(await onlineApi.act(id, 'conditional', { lines })); toast(lines.length ? 'Bedingte Züge gespeichert' : 'Bedingte Züge gelöscht'); } catch (e) { toast(e.message); } };
+  function drawCond() {
+    const can = g && g.you && g.status === 'active' && g.tc.mode !== 'live' && g.turn !== g.you && viewPly === null;
+    condEl.hidden = !can && !plan;
+    if (condEl.hidden) return;
+    const lines = g.conditional || [];
+    if (plan) {
+      const sans = condSan(plan.moves);
+      const pairs = []; for (let i = 0; i < sans.length; i += 2) pairs.push(`wenn ${sans[i]}${sans[i + 1] ? ` → ${sans[i + 1]}` : ' → ?'}`);
+      condEl.replaceChildren(h('h3', {}, icon('target', 18), 'Bedingte Züge planen'),
+        h('p', { class: 'small' }, plan.moves.length % 2 === 0 ? 'Zieh auf dem Brett einen möglichen Zug des Gegners …' : '… und dann deine Antwort darauf.'),
+        h('p', {}, pairs.length ? pairs.join(', ') : h('span', { class: 'muted' }, 'noch nichts')),
+        h('div', { class: 'row-btns' },
+          h('button', { class: 'btn small primary', disabled: !plan.moves.length || plan.moves.length % 2 === 1, onclick: () => { const l = plan.moves; plan = null; saveLines([...lines, l]); } }, icon('check', 16), 'Zeile speichern'),
+          h('button', { class: 'btn small', disabled: !plan.moves.length, onclick: () => { plan.moves.pop(); redraw(); } }, icon('undo', 16), 'Zurück'),
+          h('button', { class: 'btn small ghost', onclick: () => { plan = null; redraw(); } }, 'Abbrechen')));
+      return;
+    }
+    condEl.replaceChildren(h('h3', {}, icon('target', 18), 'Bedingte Züge'),
+      h('p', { class: 'muted small' }, 'Lege fest, wie du auf einen Zug des Gegners antwortest – zieht er so, wird deine Antwort sofort gespielt. Weicht er ab, verfällt der Plan. Dein Gegner sieht das nicht.'),
+      lines.length ? h('div', { class: 'list' }, lines.map((l, i) => { const s = condSan(l); const pairs = []; for (let k = 0; k < s.length; k += 2) pairs.push(`${s[k]} → ${s[k + 1]}`);
+        return h('div', { class: 'list-item' }, h('span', { class: 'grow small' }, `wenn ${pairs.join(', dann wenn ')}`), h('button', { class: 'icon-btn', 'aria-label': 'Zeile löschen', onclick: () => saveLines(lines.filter((_, k) => k !== i)) }, icon('x', 16))); })) : null,
+      h('button', { class: 'btn small', onclick: () => { plan = { moves: [] }; redraw(); } }, icon('plus', 16), lines.length ? 'Weitere Zeile' : 'Bedingten Zug planen'));
+  }
+  const sideCol = h('div', { class: 'side-col' }, h('div', { class: 'card' }, statusEl, infoEl), condEl, movesCard);
   boardCol.append(reactEl);
   const head = header('Online-Partie', { back: '#/online' });
   head.querySelector('h1').replaceWith(titleEl);
@@ -290,7 +319,13 @@ export function renderOnlineGame(root, id) {
     const sc = viewPly === null ? c : positionOf({ moves: shown });
     const last = shown.length ? [shown.at(-1).slice(0, 2), shown.at(-1).slice(2, 4)] : null;
     const canMove = g.status === 'active' && g.turn === g.you && !sending && viewPly === null;
-    board.set(sc, { lastMove: last, interactive: canMove ? g.you : null });
+    if (plan && (g.status !== 'active' || g.turn === g.you)) plan = null; // Gegner hat inzwischen gezogen
+    if (plan) { // Planen: beide Seiten ziehen ab der aktuellen Stellung
+      const pc = positionOf({ moves: [...g.moves, ...plan.moves] });
+      const pm = plan.moves.at(-1) || g.moves.at(-1);
+      board.set(pc, { lastMove: pm ? [pm.slice(0, 2), pm.slice(2, 4)] : null, interactive: pc.turn() });
+    } else board.set(sc, { lastMove: last, interactive: canMove ? g.you : null });
+    drawCond();
     browseEl.hidden = viewPly === null;
     if (viewPly !== null) {
       browseEl.replaceChildren(h('span', {}, viewPly < 0 ? 'Startstellung' : `Du siehst Zug ${Math.floor(viewPly / 2) + 1}${viewPly % 2 ? '…' : '.'} ${g.sans[viewPly]}`),
@@ -417,6 +452,12 @@ export function renderOnlineGame(root, id) {
   }
 
   async function onMove({ from, to, promotion }) {
+    if (plan) { // Zug für den Plan merken (beide Seiten im Wechsel)
+      const pc = positionOf({ moves: [...g.moves, ...plan.moves] });
+      let m; try { m = pc.move({ from, to, promotion }); } catch { m = null; }
+      if (m && plan.moves.length < 12) plan.moves.push(m.from + m.to + (m.promotion || ''));
+      redraw(); return;
+    }
     if (sending) return;
     // sofort anzeigen, der Server bestätigt
     const r = optimisticMove(g, { from, to, promotion }, recvAt);

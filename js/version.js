@@ -1,8 +1,18 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.52.0';
+export const APP_VERSION = '2.53.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.53.0',
+    date: '2026-12-31',
+    items: [
+      'Studien (Training → Studien): eigene Sammlungen mit Kapiteln, Kommentaren zu jedem Zug und Pfeilen/Kreisen – mit Engine und Coach, PGN-Import, teilbar mit der Gruppe',
+      'Bedingte Züge im Fernschach und „Ohne Uhr“: Antworten auf mögliche Gegnerzüge vorab festlegen – passt der Zug, wird deine Antwort sofort gespielt',
+      'Blindschach gegen den Computer: Figuren unsichtbar, „Zeigen“ zum Spicken, jeder Zug wird angesagt',
+      'Einstellung „Züge ansagen“ (Sprachausgabe des Geräts)',
+    ],
+  },
   {
     version: '2.52.0',
     date: '2026-12-31',

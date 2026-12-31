@@ -1563,3 +1563,13 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
 .live-score .live-row.me { box-shadow: inset 0 0 0 1px var(--accent); }
 .arena-clock { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 1.25em; }
 .arena-table .arena-sheet { letter-spacing: .5px; }
+/* Blindschach: Figuren unsichtbar (Felder, letzter Zug und Pfeile bleiben) */
+.board-wrap.blind cg-board piece, .board-wrap.blind piece.ghost, .board-wrap.blind piece.dragging { opacity: 0 !important; }
+/* Studien */
+.var-tree .mv-comment { display: block; margin: 2px 0 4px; padding-left: 8px; border-left: 2px solid var(--border2); color: var(--muted); font-size: .85em; cursor: pointer; }
+.study-card .ct-chip.active { border-color: var(--accent); color: var(--accent); }
+.study-comment .brushes { display: inline-flex; gap: 6px; align-items: center; }
+.brush-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.brush-dot.on { border-color: var(--text); }
+.brush-dot.b-green { background: #15781B; } .brush-dot.b-red { background: #882020; } .brush-dot.b-blue { background: #003088; } .brush-dot.b-yellow { background: #e68f00; }
+.study-row .grow { color: inherit; text-decoration: none; }

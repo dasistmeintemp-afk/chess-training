@@ -160,6 +160,9 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
 - **Gemeinsames Gerät:** Meldet sich ein anderer Spieler an, fragt die App, ob das Gerät geleert werden soll – so mischen sich Pläne und Fortschritte nicht.
 - **Benachrichtigungen in der Android-App:** ohne Google-Dienste – während einer Online-Partie hält ein Vordergrunddienst eine Dauerverbindung zum eigenen Server (Long-Polling, Züge in Sekunden, Anzeige „Wartet auf Züge“, abschaltbar); sonst fragt die App den Posteingang höchstens alle 15 Minuten ab (WorkManager). Im Browser wie bisher per Web Push.
 - **Gegen Fehlgriffe:** Einstellungen → Figurenbewegung (Tippen und Ziehen / nur Ziehen / nur Tippen) und Zugbestätigung mit ✓/✗ (nie / nur Fernschach / online außer Bullet / immer, auch Puzzles) – wie bei Lichess.
+- **Studien:** Kapitel mit Variantenbaum, Kommentaren und Pfeilen/Kreisen, bearbeitet im Analysebrett; PGN-Import (mit Kommentaren) und -Export; mit dem Konto synchronisiert und mit der Gruppe teilbar (ansehen, als Kopie übernehmen).
+- **Bedingte Züge:** im Fernschach und „Ohne Uhr“ Antworten auf mögliche Gegnerzüge vorab festlegen; der Server spielt sie sofort, nur der Planende sieht sie.
+- **Blindschach & Sprachansage:** unsichtbare Figuren mit „Zeigen“ zum Spicken; Züge werden auf Deutsch angesagt.
 - **Arena-Turnier:** live in der Gruppe für eine feste Zeit (15–60 Min., 3|2 bis 10 Min.), freie Spieler werden laufend neu gepaart; Sieg 2, Remis 1, ab zwei Siegen in Folge doppelt 🔥; Pause möglich.
 - **Live-Puzzle-Battle:** Puzzle-Duell im Warteraum, Start für alle gleichzeitig, Punktestand der anderen live.
 - **Chess960:** gegen den Computer oder dich selbst (ohne Rochade – die Zugregeln der App kennen die 960-Rochade nicht).

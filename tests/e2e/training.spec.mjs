@@ -419,3 +419,46 @@ test('Mit dir selbst spielen: beide Seiten ziehen, Drohung erkennen, Coach erkl�
   await card.locator('.switch-row', { hasText: 'Drohung zeigen' }).locator('input').check();
   await expect(page.locator('cg-board ~ svg .cg-shapes, .cg-shapes').first()).toBeAttached();
 });
+
+test('Studie: anlegen, Zug kommentieren, Pfeil zeichnen, Kapitel hinzufügen – bleibt nach Neuladen erhalten', async ({ page }) => {
+  await page.goto('/#/studien');
+  await page.getByRole('button', { name: 'Neue Studie' }).click();
+  await page.locator('.modal input').fill('Meine Fallen');
+  await page.locator('.modal').getByRole('button', { name: 'OK' }).click();
+  await expect(page).toHaveURL(/#\/studie\/[0-9a-z]+\/0$/);
+  await expect(page.locator('.study-card')).toContainText('Meine Fallen');
+  await playMove(page, 'e2e4');
+  await expect(page.locator('.study-comment h3')).toContainText('e4'); // Kommentar gehört zum Zug, nicht zur Startstellung
+  await page.locator('.study-comment textarea').fill('Das Zentrum besetzen!');
+  await page.getByRole('button', { name: 'Pfeil / Kreis zeichnen' }).click();
+  await playMove(page, 'd2d4'); // im Zeichenmodus: zwei Felder = Pfeil statt Zug
+  await page.getByRole('button', { name: 'Zeichnen beenden' }).click();
+  await expect(page.locator('.var-tree .mv-comment')).toContainText('Das Zentrum besetzen!');
+  await page.waitForTimeout(600); // Speichern
+  await page.reload();
+  await expect(page.locator('.var-tree .mv-comment')).toContainText('Das Zentrum besetzen!');
+  const st = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('sct.studies'))).find((s) => s.name === 'Meine Fallen'));
+  expect(st.chapters[0].tree.c[0].s).toEqual([{ orig: 'd2', dest: 'd4', brush: 'green' }]);
+  // Kapitel hinzufügen
+  await page.locator('.study-card').getByRole('button', { name: 'Kapitel' }).click();
+  await page.locator('.modal input').fill('Zweites Kapitel');
+  await page.locator('.modal').getByRole('button', { name: 'OK' }).click(); // nach dem Neuladen steht man auf der Startstellung: keine Rückfrage
+  await expect(page).toHaveURL(/#\/studie\/[0-9a-z]+\/1$/);
+  await expect(page.locator('.study-card')).toContainText('2. Zweites Kapitel');
+  await page.goto('/#/studien');
+  await expect(page.locator('.study-row')).toContainText('2 Kapitel');
+});
+
+test('Blindschach: Figuren unsichtbar, „Zeigen“ blendet sie kurz ein', async ({ page }) => {
+  await page.goto('/#/play');
+  await page.locator('.switch-row', { hasText: 'Blindschach' }).locator('input').check();
+  await page.locator('.bot-card', { hasText: 'Bruno' }).click();
+  await page.getByRole('button', { name: 'Partie starten' }).click();
+  const wrap = page.locator('.board-wrap').first();
+  await expect(wrap).toHaveClass(/blind/);
+  await page.getByRole('button', { name: 'Zeigen', exact: true }).click();
+  await expect(wrap).not.toHaveClass(/blind/);
+  await expect(wrap).toHaveClass(/blind/, { timeout: 5000 });
+  await playMove(page, 'e2e4'); // Ziehen geht trotzdem
+  await expect(page.locator('main')).toContainText('e4');
+});

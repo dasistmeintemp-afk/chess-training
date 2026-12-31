@@ -6,6 +6,7 @@ import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, clsBadge, COLOR_
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
 import { BOTS, getBot, botMove, adaptiveBot, STYLES, SELF_BOT } from '../bots.js';
 import { fen960, random960 } from '../chess960.js';
+import { sanToSpeech, speak, canSpeak } from '../speak.js';
 import { LINES, getLine, detectOpening } from '../openings.js';
 import { onlinePending } from '../online.js';
 import { loadRep, loadDeviations, repertoireMove, repertoireReady } from '../repertoire.js';
@@ -54,7 +55,7 @@ export async function playFromPosition(fen) {
 
 export function renderSetup(root) {
   const s = store.settings();
-  let variant = s.lastVariant === '960' ? '960' : 'std'; let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening; let rated = s.lastRated; let style = s.lastStyle || 'balanced';
+  let blind = !!s.lastBlind; let variant = s.lastVariant === '960' ? '960' : 'std'; let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening; let rated = s.lastRated; let style = s.lastStyle || 'balanced';
   const myRating = store.playerRating();
   const adaptive = adaptiveBot(myRating.r);
   // #/play?bot=b1 (z. B. aus dem Regelkurs): Gegner vorwählen, mit Coach, ohne Uhr
@@ -131,13 +132,17 @@ export function renderSetup(root) {
           h('div', {}, h('b', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, icon('cap', 18), 'Mit Coach spielen'), h('div', { class: 'muted small' }, 'Zeigt dir den besten Zug mit Erklärung, bewertet jeden deiner Züge sofort und erlaubt Zurücknehmen.')),
           coachBox = h('input', { type: 'checkbox', checked: help && !rated, disabled: rated, onchange: (e) => { help = e.target.checked; } })),
         beginner ? null : h('label', { class: 'switch-row' },
+          h('div', {}, h('b', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, icon('eye', 18), 'Blindschach'),
+            h('div', { class: 'muted small' }, `Die Figuren sind unsichtbar – nur die Zugliste${canSpeak() ? ' und die Ansage der Züge' : ''} hilft. Mit „Zeigen“ kurz spicken. Bestes Training fürs Visualisieren.`)),
+          h('input', { type: 'checkbox', checked: blind, onchange: (e) => { blind = e.target.checked; } })),
+        beginner ? null : h('label', { class: 'switch-row' },
           h('div', {}, h('b', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, icon('trophy', 18), 'Gewertete Partie'),
             h('div', { class: 'muted small' }, `Ohne Tipps und Zurücknehmen – zählt für deine Elo (aktuell ${myRating.r}${myRating.games < 10 ? ', vorläufig' : ''}).`)),
           h('input', { type: 'checkbox', checked: rated, onchange: (e) => { rated = e.target.checked; coachBox.disabled = rated; coachBox.checked = help && !rated; coachRow.classList.toggle('disabled', rated); } }))),
       h('button', {
         class: 'btn primary big',
         onclick: () => {
-          store.saveSettings({ ...store.settings(), lastVariant: variant, lastBot: bot === 'adaptive' || String(bot).startsWith('adaptive') ? 'adaptive' : bot, lastColor: color, lastTime: time, lastHelp: help, lastOpening: opening, lastRated: rated, lastStyle: style });
+          store.saveSettings({ ...store.settings(), lastBlind: blind, lastVariant: variant, lastBot: bot === 'adaptive' || String(bot).startsWith('adaptive') ? 'adaptive' : bot, lastColor: color, lastTime: time, lastHelp: help, lastOpening: opening, lastRated: rated, lastStyle: style });
           const userColor = color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
           const t = TIMES[time];
           const self = bot === 'self'; // gegen dich selbst: ungewertet, zählt nicht in Statistik und Leitplan (wie Zu-zweit-Partien)
@@ -147,6 +152,7 @@ export function renderSetup(root) {
             time: t.base ? { base: t.base * 1000, inc: t.inc * 1000 } : null,
             clocks: t.base ? { w: t.base * 1000, b: t.base * 1000 } : null,
             help: help && !(rated && !self), openingId: self || variant === '960' ? null : opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
+            ...(blind ? { blind: true, peeks: 0 } : {}),
             ...(self ? { self: true, local: true, rated: false, players: { w: 'Du (Weiß)', b: 'Du (Schwarz)' } } : {}),
             // Lernpartie: Coach leitet die Eröffnung aktiv an (Regelkurs, Anfänger-Modus, erste Partien)
             guided: help && !rated && (!!preset || (beginner && store.games().filter((g) => !g.imported).length < 3)),
@@ -185,7 +191,7 @@ export function renderGame(root) {
   let destroyed = false;
   let thinking = false;
   let clockTimer = null;
-  let autoHint = true;
+  let autoHint = !game.blind; // Blindschach: keine Tipp-Pfeile von selbst (sie würden die Figuren verraten)
   let showThreat = store.settings().coachThreats !== false;
   let threatInfo = null; // { fen, uci, html }
   // Kandidatenzüge: erst 1–3 Kandidaten nennen, dann mit der Engine vergleichen
@@ -221,6 +227,7 @@ export function renderGame(root) {
     game.rated ? null : btn('bulb', 'Tipp', () => showHint(true), '', 'h', 'Tipp vom Coach'),
     game.rated ? null : btn('undo', 'Zurück', takeback, '', 'u', 'Zug zurücknehmen'),
     btn('flip', 'Drehen', () => { board.flip(); evalBar.setOrientation(board.orientation); }, '', 'f', 'Brett drehen'),
+    game.blind ? btn('eye', 'Zeigen', peek, '', 'z', 'Figuren kurz zeigen (3 Sekunden)') : null,
     btn('handshake', 'Remis', offerDraw, '', null, 'Remis anbieten'),
     btn('flag', 'Aufgeben', resign, 'danger', null, 'Partie aufgeben'));
   const topBar = game.self ? playerBar(userAvatar(true), 'Du', COLOR_NAME[topColor], game.time ? clockTop : null) : playerBar(avatar(bot, true), bot.name, `(${bot.elo})`, game.time ? clockTop : null);
@@ -333,7 +340,8 @@ export function renderGame(root) {
     board.set(c, { lastMove: last, interactive: game.result ? null : userColor, shapes: shapes || [...(candCollecting(c) ? cand.list.map((u) => arrow(u, 'blue')) : []), ...(hintState && hintState.fen === c.fen() && hintLevel > 0 && !candCollecting(c) ? (hintState.arrows || []).map((a) => arrow(a.uci, a.brush)) : []), ...(showThreat && threatInfo?.uci && threatInfo.fen === c.fen() ? [arrow(threatInfo.uci, 'red')] : [])] });
     moveList.render(game.sans.map((s, i) => ({ san: s, cls: game.cls?.[i] })));
     // hängende eigene Figuren markieren (nur mit Coach)
-    board.setMarks(new Map(game.help && showHanging && !game.result ? hangingSquares(c, userColor).map((sq) => [sq, 'hanging']) : []));
+    board.setMarks(new Map(game.help && showHanging && !game.result && !game.blind ? hangingSquares(c, userColor).map((sq) => [sq, 'hanging']) : []));
+    if (game.blind && game.result) board.wrap.classList.remove('blind'); // nach der Partie: Stellung zeigen
     renderCaptured(topBar.captured, c, topColor);
     renderCaptured(bottomBar.captured, c, bottomColor);
     topBar.classList.toggle('thinking', thinking);
@@ -512,6 +520,7 @@ export function renderGame(root) {
   function applyMove(uci) {
     const { c, m } = model.play(uci);
     playMoveSound(m);
+    if (game.blind || store.settings().speakMoves) speak(sanToSpeech(m.san)); // Blindschach: jeden Zug ansagen
     store.saveCurrentGame(game);
     return { c, m };
   }
@@ -698,6 +707,20 @@ export function renderGame(root) {
       h('div', { class: 'ask-chips' }, QUESTIONS.map(([id, label]) => h('button', { class: 'chip ct-chip', type: 'button', onclick: () => ask(id) }, label))),
       h('div', { class: 'ask-row' }, input, h('button', { class: 'btn small primary', type: 'button', 'aria-label': 'Fragen', onclick: () => ask(null, input.value) }, icon('next', 16))),
       out);
+  }
+
+  // Blindschach: Figuren unsichtbar, keine Zielfelder; „Zeigen“ blendet sie kurz ein
+  let peekTimer = null;
+  function peek() {
+    if (!game.blind) return;
+    game.peeks = (game.peeks || 0) + 1; store.saveCurrentGame(game);
+    board.wrap.classList.remove('blind'); clearTimeout(peekTimer);
+    peekTimer = setTimeout(() => { if (!destroyed && !game.result) board.wrap.classList.add('blind'); }, 3000);
+  }
+  if (game.blind) {
+    board.wrap.classList.add('blind');
+    board.cg.set({ movable: { showDests: false } });
+    if (game.sans.length) speak(`Letzter Zug: ${sanToSpeech(game.sans.at(-1))}`);
   }
 
   // Start

@@ -160,3 +160,31 @@ test('Vorzug, Zurücknehmen (ungewertet) und Revanche', async ({ request, browse
   expect(e.errors).toEqual([]);
   expect(f.errors).toEqual([]);
 });
+
+test('Bedingte Züge im Fernschach: Antwort vorab planen, Gegner zieht – Antwort kommt sofort', async ({ request, browser, baseURL }) => {
+  const reg = async (name) => (await (await request.post('/api/register', { data: { name, password: 'geheim1234', invite: INVITE } })).json()).token;
+  const annaName = `Cora-${suffix}`; const benName = `Dirk-${suffix}`;
+  const anna = await account(request, browser, baseURL, annaName);
+  const benTok = await reg(benName);
+  const api = (path, data, tok) => request.post(path, { data, headers: { Authorization: `Bearer ${tok}` } });
+  await anna.goto('/#/online');
+  const tokA = await anna.evaluate(() => JSON.parse(localStorage.getItem('sct.sync')).token);
+  const players = await (await request.get('/api/online/players', { headers: { Authorization: `Bearer ${tokA}` } })).json();
+  const benId = players.find((p) => (p.displayName || p.name) === benName).id;
+  const g = await (await api('/api/online/challenge', { opponent: benId, color: 'w', tc: { mode: 'corr', days: 3 } }, tokA)).json();
+  await api(`/api/online/game/${g.id}/accept`, {}, benTok);
+  await api(`/api/online/game/${g.id}/move`, { uci: 'e2e4', ply: 0 }, tokA);
+  await anna.goto(`/#/online/${g.id}`);
+  const card = anna.locator('.cond-card');
+  await expect(card).toContainText('Bedingte Züge');
+  await card.getByRole('button', { name: 'Bedingten Zug planen' }).click();
+  await playMove(anna, 'e7e5'); // möglicher Gegnerzug
+  await playMove(anna, 'g1f3'); // meine Antwort
+  await expect(card).toContainText('wenn e5 → ♘f3');
+  await card.getByRole('button', { name: 'Zeile speichern' }).click();
+  await expect(card.locator('.list-item')).toContainText('e5 → ♘f3');
+  // Dirk spielt e5 -> Sf3 kommt sofort
+  const r = await (await api(`/api/online/game/${g.id}/move`, { uci: 'e7e5', ply: 1 }, benTok)).json();
+  expect(r.sans).toEqual(['e4', 'e5', 'Nf3']);
+  expect(anna.errors).toEqual([]);
+});

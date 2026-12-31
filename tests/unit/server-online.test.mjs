@@ -187,3 +187,30 @@ test('Ohne Uhr: Partie ohne Uhr und ohne Frist, Wertung wie Fernschach', async (
   assert.equal((await post('/api/online/challenge', { opponent: benId, color: 'w', tc: { mode: 'frei' } }, anna)).status, 400);
   await post(`/api/online/game/${g.id}/abort`, {}, anna);
 });
+
+test('Bedingte Züge: Antwort kommt sofort, mehrere Paare, Abweichung löscht, unsichtbar für den Gegner', async () => {
+  const g = await startGame({ mode: 'corr', days: 3 }); // Anna Weiß, Ben Schwarz
+  assert.equal((await move(g.id, 'e2e4', anna, 0)).status, 200);
+  // Anna (nicht am Zug) plant: …e5 Sf3, …Sc6 Lb5 – und …c5 Sf3
+  assert.equal((await post(`/api/online/game/${g.id}/conditional`, { lines: [['e7e5', 'g1f3', 'b8c6', 'f1b5'], ['c7c5', 'g1f3']] }, anna)).status, 200);
+  assert.equal((await post(`/api/online/game/${g.id}/conditional`, { lines: [['e7e5', 'e1e3']] }, anna)).status, 400, 'unmöglicher Zug');
+  assert.equal((await post(`/api/online/game/${g.id}/conditional`, { lines: [['e2e4']] }, ben)).status, 409, 'am Zug: einfach ziehen');
+  const benView = await json(get(`/api/online/game/${g.id}`, ben));
+  assert.deepEqual(benView.conditional, [], 'Ben sieht Annas Plan nicht');
+  // Ben spielt e5 -> Sf3 kommt sofort
+  const r = await json(move(g.id, 'e7e5', ben, 1));
+  assert.deepEqual(r.sans, ['e4', 'e5', 'Nf3']);
+  let a = await json(get(`/api/online/game/${g.id}`, anna));
+  assert.deepEqual(a.conditional, [['b8c6', 'f1b5']], 'Rest der passenden Zeile bleibt');
+  // Ben weicht ab (d6): Zeile verfällt, Anna ist am Zug
+  const r2 = await json(move(g.id, 'd7d6', ben, 3));
+  assert.deepEqual(r2.sans.slice(-1), ['d6']);
+  a = await json(get(`/api/online/game/${g.id}`, anna));
+  assert.deepEqual(a.conditional, []); assert.equal(a.turn, 'w');
+  assert.equal((await post(`/api/online/game/${g.id}/resign`, {}, anna)).status, 200);
+  // Live-Partien: keine bedingten Züge
+  const live = await startGame({ mode: 'live', base: 300000, inc: 0 });
+  await move(live.id, 'e2e4', anna, 0);
+  assert.equal((await post(`/api/online/game/${live.id}/conditional`, { lines: [['e7e5', 'g1f3']] }, anna)).status, 409);
+  await post(`/api/online/game/${live.id}/abort`, {}, anna);
+});

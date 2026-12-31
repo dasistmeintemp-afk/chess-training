@@ -211,6 +211,7 @@ export function renderTraining(root) {
         tile('#/coach', 'sparkles', 'g-teal', 'Erklär-Coach', 'Fragen zu deinem Spiel – Antworten aus deinen Partien'),
         tile('#/prinzipien', 'book', 'g-gold', 'Schachprinzipien', 'Dein Grundlagenplan: alle Prinzipien mit dem Warum'),
         tile('#/wochenberichte', 'chart', 'g-blue', 'Wochenberichte', 'Deine abgeschlossenen Wochen zum Nachlesen'),
+        tile('#/studien', 'book', 'g-teal', 'Studien', 'Eigene Kapitel mit Kommentaren und Pfeilen – teilbar'),
         tile('#/path', 'flag', 'g-green', 'Stufen-Pfad', 'Vom Einsteiger zum Fortgeschrittenen'),
         tile('#/program', 'target', 'g-blue', 'Trainingsprogramm', loadProgram()?.goal ? `Ziel ${loadProgram().goal.target}` : 'Einstufung & Wochenplan'),
         tile('#/lessons', 'cap', 'g-teal', 'Lektionen', `${lessonsDone}/${LESSONS.length} abgeschlossen`),

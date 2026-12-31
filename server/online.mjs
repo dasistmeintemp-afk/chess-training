@@ -13,6 +13,8 @@
 //   POST /api/online/game/<id>/takeback { action: 'offer'|'accept'|'decline' }   (nur ungewertete Partien)
 //   POST /api/online/game/<id>/rematch          -> neue Herausforderung (Farben getauscht) oder Annahme der Gegen-Revanche
 //   POST /api/online/game/<id>/react { e }      -> kurze Reaktion (Emoji aus fester Liste)
+//   POST /api/online/game/<id>/conditional { lines: [[uci…]] } -> bedingte Züge (Fernschach/ohne Uhr):
+//        jede Zeile beginnt mit einem Gegnerzug, danach abwechselnd die eigene Antwort; nur für den Spieler sichtbar
 //   GET  /api/online/live                        -> laufende Partien anderer aus meinen Gruppen (zum Zuschauen)
 //   GET  /api/online/stats?user=<id>             -> Wertungen je Bedenkzeit, Verlauf (nur eigener) und beendete Partien
 //        (eigene: alle; bei anderen nur die gemeinsamen Partien – fürs Duell)
@@ -160,6 +162,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
       clock: clocks(g, now), serverNow: now, lastMoveAt: g.lastMoveAt, deadline: g.deadline || null, expires: g.expires || null,
       drawOffer: g.drawOffer || null, takebackOffer: g.takebackOffer || null, rematch: g.rematch || null, rematchOf: g.rematchOf || null, result: g.result || null, reason: g.reason || null,
       ratings: g.catRatings || g.ratings || null, ratingChange: g.catChange || g.ratingChange || null, tournament: g.tournament || null,
+      conditional: (colorOf(g, uid) && g.cond?.[/** @type {string} */ (colorOf(g, uid))]) || [], // eigene bedingte Züge (der Gegner sieht sie nicht)
       category: g.category || categoryOf(g.tc), reactions: (g.reactions || []).slice(-8),
       created: g.created, started: g.started || null, ended: g.ended || null,
     };
@@ -292,7 +295,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
       }), true;
     }
 
-    const m = /^\/api\/online\/game\/([0-9a-f]{16})(?:\/(accept|decline|cancel|move|resign|draw|abort|takeback|rematch|react))?$/.exec(path);
+    const m = /^\/api\/online\/game\/([0-9a-f]{16})(?:\/(accept|decline|cancel|move|resign|draw|abort|takeback|rematch|react|conditional))?$/.exec(path);
     if (!m) { send(res, 404, { error: 'Unbekannt' }); return true; }
     const g = games.get(m[1]);
     let me = g && colorOf(g, user.id);
@@ -397,12 +400,52 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
       g.takebackOffer = null;
       if (g.tc.mode === 'corr') g.deadline = now + g.tc.days * 86400000;
       const oppId = me === 'w' ? g.black : g.white;
-      const end = gameEnd(chess);
+      if (g.cond) g.cond[me] = []; // eigene bedingte Züge verfallen, sobald man selbst zieht
+      let end = gameEnd(chess);
+      // Bedingte Züge des Gegners: passt mein Zug zu einer seiner Zeilen, spielt der Server seine Antwort sofort
+      const opp = other(me);
+      const lines = !end && g.cond?.[opp]?.length ? g.cond[opp] : null;
+      if (lines) {
+        const played = g.moves.at(-1);
+        const hit = lines.find((l) => l[0] === played && l.length >= 2);
+        let auto = null;
+        if (hit) { try { auto = chess.move(toMove(hit[1])); } catch { auto = null; } }
+        if (auto) {
+          g.moves.push(auto.from + auto.to + (auto.promotion || '')); g.sans.push(auto.san); g.times.push(0); g.lastMoveAt = now;
+          if (g.tc.mode === 'corr') g.deadline = now + g.tc.days * 86400000;
+          g.cond[opp] = lines.filter((l) => l[0] === played && l[1] === hit[1] && l.length >= 4).map((l) => l.slice(2));
+          end = gameEnd(chess);
+          push(oppId, { title: 'Bedingter Zug gespielt', body: `${nameOf(user.id)}: ${mv.san} – deine Antwort ${auto.san} wurde gespielt`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
+          if (end) { finish(g, end.result, reasonCode(end.reason), now); return ok(); }
+          save(g);
+          return ok(); // ich bin gleich wieder am Zug (bin ja gerade in der App)
+        }
+        g.cond[opp] = []; // abgewichen: Zeilen verfallen
+      }
       // Partieende meldet finish() selbst
       if (!end && (g.tc.mode !== 'live' || away(oppId))) {
         push(oppId, { title: 'Du bist am Zug', body: `${nameOf(user.id)}: ${mv.san}`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
       }
       if (end) { finish(g, end.result, reasonCode(end.reason), now); return ok(); }
+      save(g);
+      return ok();
+    }
+    if (action === 'conditional') {
+      if (g.tc.mode === 'live') return fail(409, 'Bedingte Züge gibt es nur ohne Uhr und im Fernschach.');
+      if (turn(g) === me) return fail(409, 'Du bist selbst am Zug – zieh einfach.');
+      const raw = Array.isArray(b.lines) ? b.lines.slice(0, 20) : [];
+      const valid = [];
+      for (const l of raw) {
+        if (!Array.isArray(l) || l.length < 2 || l.length > 12 || l.length % 2) return fail(400, 'Jede Zeile: Gegnerzug und deine Antwort, abwechselnd (höchstens 6 Paare).');
+        const c = replay(g);
+        for (const u of l) {
+          if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(String(u))) return fail(400, 'Ungültiger Zug.');
+          let m; try { m = c.move(toMove(String(u))); } catch { m = null; }
+          if (!m) return fail(400, 'Eine Zeile enthält einen Zug, der so nicht möglich ist.');
+        }
+        valid.push(l.map(String));
+      }
+      g.cond = g.cond || {}; g.cond[me] = valid;
       save(g);
       return ok();
     }
@@ -435,7 +478,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
         if (g.moves.length < n) return fail(409, 'Nichts zum Zurücknehmen.');
         if (clockRuns(g)) g.clock = clocks(g, now); // verbrauchte Zeit des Spielers am Zug bleiben abgezogen
         g.moves.splice(-n); g.sans.splice(-n); g.times.splice(-n);
-        g.takebackOffer = null; g.drawOffer = null; g.lastMoveAt = now;
+        g.takebackOffer = null; g.drawOffer = null; g.lastMoveAt = now; g.cond = {}; // zurückgenommen: bedingte Züge verfallen
         if (g.tc.mode === 'corr') g.deadline = now + g.tc.days * 86400000;
         save(g); return ok();
       }

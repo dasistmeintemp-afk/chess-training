@@ -62,6 +62,7 @@ import { createAnalysisService } from './analysis.mjs';
 import { createTournaments } from './tournaments.mjs';
 import { createTasks } from './tasks.mjs';
 import { createAiCoach } from './aicoach.mjs';
+import { createStudies } from './studies.mjs';
 import { createPush } from './push.mjs';
 import { createBackups } from './backup.mjs';
 import { createPuzzleService } from './puzzles.mjs';
@@ -148,7 +149,7 @@ const puzzles = sqlite ? createPuzzleService({
 }) : null;
 
 /** Alles, was andere Module über ein Konto wissen, vergessen (Konto löschen) */
-const forgetUser = (uid) => { online.forget(uid); analysis.forget(uid); tasks.forget(uid); push.forget(uid); puzzles?.forget(uid); competitions.forget(uid); };
+const forgetUser = (uid) => { online.forget(uid); analysis.forget(uid); tasks.forget(uid); push.forget(uid); puzzles?.forget(uid); competitions.forget(uid); studies.forget(uid); };
 
 const STARTED = Date.now();
 let APP_VERSION = '?';
@@ -181,11 +182,13 @@ const limiter = createRateLimiter();
 setInterval(() => limiter.sweep(), 600000).unref();
 // KI-Coach (Sprach-KI über den eigenen Server, z. B. Ollama): Einstellungen → KI-Coach oder AI_BASE_URL/AI_MODEL
 const aiCoach = createAiCoach({ storage, send, readBody, isAdmin: accounts.isAdmin, limiter, env });
+const studies = createStudies({ storage, send, readBody, getAccounts, groupsOf, groupById });
 const router = createRouter({ authenticate: accounts.authenticate });
 router
   .mount('/api/online/', online.handle)
   .mount('/api/engine', engineService.handle)
   .mount('/api/admin/tablebase', tablebase.handle)
+  .mount('/api/studies', studies.handle)
   .mount('/api/coach/', aiCoach.handle)
   .mount('/api/admin/coach', aiCoach.handle)
   .mount('/api/analysis', analysis.handle)
@@ -197,7 +200,7 @@ router
 if (puzzles) router.mount('/api/puzzles', puzzles.handle).mount('/api/admin/puzzles', puzzles.handle);
 accountRoutes(router, {
   accounts, limiter, limits: LIMITS, forgetUser,
-  exportExtras: (uid) => ({ onlineGames: online.exportFor(uid), tasks: tasks.exportFor(uid), ...competitions.exportFor(uid), ...(puzzles ? puzzles.exportFor(uid) : {}) }),
+  exportExtras: (uid) => ({ onlineGames: online.exportFor(uid), tasks: tasks.exportFor(uid), ...competitions.exportFor(uid), ...(puzzles ? puzzles.exportFor(uid) : {}), sharedStudies: studies.exportFor(uid) }),
 });
 adminRoutes(router, { accounts, backups, limits: LIMITS, forgetUser, revokePush: push.forget, stats, restart: () => setTimeout(() => process.exit(0), 500) });
 groupRoutes(router, { accounts, limiter, limits: LIMITS, taskStats: tasks.statsFor });

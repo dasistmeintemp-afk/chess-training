@@ -84,6 +84,7 @@ export function renderSettings(root) {
             h('button', { class: 'btn small ghost', onclick: () => { if (!store.settings().sound) toast('Töne sind ausgeschaltet'); if (k === 'win' || k === 'loss') sound.end(k); else sound[k](); } }, l))),
         row('Vibration', check('haptics'), 'Kurzes Feedback bei Zügen und Fehlern (Android)'),
         row('Automatisch zur Dame umwandeln', check('autoQueen', false)),
+        row('Züge ansagen', check('speakMoves', false), 'Jeder Zug wird gesprochen („Springer f3, Schach“) – in Partien gegen den Computer und gegen dich selbst. Im Blindschach immer an.'),
         row('Figurenbewegung', select('moveInput', [['both', 'Tippen und Ziehen'], ['drag', 'Nur Ziehen'], ['click', 'Nur Tippen']]), '„Nur Ziehen“: Antippen zeigt nur die Laufwege – gezogen wird, indem du die Figur aufs Zielfeld schiebst. So passiert kein Zug aus Versehen.'),
         row('Zugbestätigung', select('confirmMoves', [['never', 'Nie'], ['corr', 'Nur Fernschach'], ['online', 'Online (außer Bullet)'], ['always', 'Immer (auch Puzzles)']]), 'Nach deinem Zug erscheinen ✓ und ✗ – erst mit ✓ wird er gespielt. Die Uhr läuft dabei weiter, deshalb bei „Online“ nicht in Bullet-Partien.'),
         row('Vorzüge (Premove)', check('premove'), 'Während der Gegner überlegt, schon den nächsten Zug vormerken – er wird sofort ausgeführt, wenn du dran bist (falls dann noch erlaubt)'),
