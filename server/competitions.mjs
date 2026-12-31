@@ -8,6 +8,10 @@
 //   POST /api/duels { group, seconds }        -> neues Duell (Puzzles wählt der Server, steigend schwerer)
 //   GET  /api/duels/<id>                      -> Duell mit Puzzles und Ergebnissen
 //   POST /api/duels/<id>/result { solved, errors, ms } -> eigenes Ergebnis (nur einmal)
+//   Live-Duell (POST /api/duels { …, live: true }): alle spielen gleichzeitig, Punktestand live
+//   POST /api/duels/<id>/join                 -> dem Warteraum beitreten
+//   POST /api/duels/<id>/start                -> (Ersteller, ab 2 Spielern) Start in 5 Sekunden
+//   POST /api/duels/<id>/progress { solved, errors } -> Zwischenstand während des Spiels
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,6 +22,9 @@ const DUEL_HOURS = 48;
 const DUEL_KEEP_DAYS = 7;
 const DUEL_COUNT = 40;
 const SECONDS = [120, 180, 300];
+const LOBBY_MS = 30 * 60000;   // Live-Duell: so lange wartet der Warteraum auf den Start
+const COUNTDOWN_MS = 5000;     // Start für alle gleichzeitig nach 5 s
+const LIVE_MAX = 8;
 
 /**
  * @param {{ storage: import('./storage.mjs').Storage, publicDir: string, send: Function, readBody: Function, getAccounts: Function,
@@ -68,10 +75,16 @@ export function createCompetitions({ storage, publicDir, send, readBody, getAcco
   const duelView = (d, user, full = false) => {
     const results = Object.entries(d.results).map(([uid, r]) => ({ name: nameOf(uid), me: uid === user.id, ...r }))
       .sort((a, b) => b.solved - a.solved || a.errors - b.errors || a.ms - b.ms);
+    const live = d.live ? {
+      live: true, startAt: d.startAt || null, serverNow: Date.now(), joined: d.players.includes(user.id),
+      players: d.players.map((uid) => ({ name: nameOf(uid), me: uid === user.id })),
+      progress: d.players.map((uid) => ({ name: nameOf(uid), me: uid === user.id, ...(d.results[uid] ? { solved: d.results[uid].solved, errors: d.results[uid].errors, done: true } : d.progress[uid] || { solved: 0, errors: 0 }) }))
+        .sort((a, b) => b.solved - a.solved || a.errors - b.errors),
+    } : {};
     return {
       id: d.id, group: d.group, groupName: groupById(d.group)?.name || '', createdBy: nameOf(d.createdBy), mine: d.createdBy === user.id,
       created: d.created, expires: d.expires, open: Date.now() < d.expires, seconds: d.seconds, count: d.puzzles.length,
-      played: !!d.results[user.id], results, ...(full ? { puzzles: d.puzzles } : {}),
+      played: !!d.results[user.id], results, ...live, ...(full ? { puzzles: d.puzzles } : {}),
     };
   };
 
@@ -117,24 +130,53 @@ export function createCompetitions({ storage, publicDir, send, readBody, getAcco
       const puzzles = pickDuelPuzzles();
       if (puzzles.length < 10) return send(res, 500, { error: 'Keine Puzzles auf dem Server gefunden.' }), true;
       const now = Date.now();
-      const d = { id: randomBytes(8).toString('hex'), group, createdBy: user.id, created: now, expires: now + DUEL_HOURS * 3600000, seconds, puzzles, results: {} };
+      const live = !!b.live;
+      const d = { id: randomBytes(8).toString('hex'), group, createdBy: user.id, created: now, expires: now + (live ? LOBBY_MS : DUEL_HOURS * 3600000), seconds, puzzles, results: {},
+        ...(live ? { live: true, players: [user.id], startAt: null, progress: {} } : {}) };
       duels.duels.push(d);
       prune(now); saveDuels();
       const groupName = groupById(group)?.name || '';
       for (const u of getAccounts().users) {
         if (u.id !== user.id && !u.blocked && groupsOf(u).includes(group)) {
-          try { notify(u.id, { title: 'Puzzle-Duell', body: `${nameOf(user.id)} fordert „${groupName}“ heraus: ${seconds / 60} Minuten, wer löst mehr?`, url: `#/puzzleduell/${d.id}`, tag: `duel-${d.id}` }); } catch { /* egal */ }
+          try { notify(u.id, { title: live ? 'Live-Puzzle-Battle' : 'Puzzle-Duell', body: live ? `${nameOf(user.id)} wartet im Warteraum – jetzt mitmachen: ${seconds / 60} Minuten, alle gleichzeitig!` : `${nameOf(user.id)} fordert „${groupName}“ heraus: ${seconds / 60} Minuten, wer löst mehr?`, url: `#/puzzleduell/${d.id}`, tag: `duel-${d.id}` }); } catch { /* egal */ }
         }
       }
       return send(res, 200, duelView(d, user, true)), true;
     }
-    const m = /^\/api\/duels\/([0-9a-f]{16})(\/result)?$/.exec(path);
+    const m = /^\/api\/duels\/([0-9a-f]{16})(\/(?:result|join|start|progress))?$/.exec(path);
     if (!m) return send(res, 404, { error: 'Unbekannt' }), true;
     const d = duels.duels.find((x) => x.id === m[1]);
     if (!d || !canSee(user, d)) return send(res, 404, { error: 'Duell nicht gefunden.' }), true;
     if (!m[2] && req.method === 'GET') return send(res, 200, duelView(d, user, true)), true;
+    if (m[2] && m[2] !== '/result' && req.method === 'POST') {
+      if (!d.live) return send(res, 409, { error: 'Das ist kein Live-Duell.' }), true;
+      const now = Date.now();
+      if (now > d.expires) return send(res, 409, { error: 'Das Duell ist schon vorbei.' }), true;
+      if (m[2] === '/join') {
+        if (d.startAt) return send(res, 409, { error: 'Das Battle läuft schon.' }), true;
+        if (!d.players.includes(user.id)) { if (d.players.length >= LIVE_MAX) return send(res, 409, { error: 'Der Warteraum ist voll.' }), true; d.players.push(user.id); saveDuels(); }
+        return send(res, 200, duelView(d, user, true)), true;
+      }
+      if (m[2] === '/start') {
+        if (d.createdBy !== user.id) return send(res, 403, { error: 'Starten kann nur, wer das Battle angelegt hat.' }), true;
+        if (d.startAt) return send(res, 200, duelView(d, user, true)), true;
+        if (d.players.length < 2) return send(res, 409, { error: 'Es braucht mindestens zwei Spieler.' }), true;
+        d.startAt = now + COUNTDOWN_MS;
+        d.expires = d.startAt + d.seconds * 1000 + 120000;
+        saveDuels();
+        return send(res, 200, duelView(d, user, true)), true;
+      }
+      // Zwischenstand: nur Mitspieler, nur während des Spiels, nur steigend
+      const b = await readBody(req, 512);
+      if (!d.players.includes(user.id) || !d.startAt || now < d.startAt || now > d.startAt + d.seconds * 1000 + 5000) return send(res, 409, { error: 'Gerade kein Spiel.' }), true;
+      const cur = d.progress[user.id] || { solved: 0, errors: 0 };
+      const n = (v, max) => Math.max(0, Math.min(max, Math.round(+v || 0)));
+      d.progress[user.id] = { solved: Math.max(cur.solved, n(b.solved, d.puzzles.length)), errors: Math.max(cur.errors, n(b.errors, 3)) };
+      return send(res, 200, duelView(d, user)), true;
+    }
     if (m[2] && req.method === 'POST') {
       if (Date.now() > d.expires) return send(res, 409, { error: 'Das Duell ist schon vorbei.' }), true;
+      if (d.live && !d.players.includes(user.id)) return send(res, 403, { error: 'Du bist bei diesem Battle nicht dabei.' }), true;
       const b = await readBody(req, 2048);
       if (!d.results[user.id]) {
         const n = (v, max) => Math.max(0, Math.min(max, Math.round(+v || 0)));

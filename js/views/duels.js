@@ -23,7 +23,7 @@ export function renderDuels(root) {
   const main = h('main', { class: 'page narrow duels-page' }, loading(3));
   root.append(header('Puzzle-Duelle', { back: '#/freunde' }), main);
   if (!syncState().token) { needLogin(main); return; }
-  let seconds = 180; let group = '';
+  let seconds = 180; let group = ''; let live = true;
   (async () => {
     await flushCompetitions();
     let groups = []; let duels = [];
@@ -32,17 +32,19 @@ export function renderDuels(root) {
     const segBtns = (list, get, set) => h('div', { class: 'seg' }, list.map(([v, label]) => h('button', { class: get() === v ? 'active' : '', onclick: (e) => { set(v); for (const b of e.currentTarget.parentElement.children) b.classList.toggle('active', b === e.currentTarget); } }, label)));
     const startBtn = h('button', { class: 'btn primary', onclick: async () => {
       startBtn.disabled = true;
-      try { const d = await competitionApi.createDuel(group, seconds); cacheDuel(d); location.hash = `#/puzzleduell/${d.id}`; } catch (e) { toast(e.message, 4000); startBtn.disabled = false; }
+      try { const d = await competitionApi.createDuel(group, seconds, live); cacheDuel(d); location.hash = `#/puzzleduell/${d.id}`; } catch (e) { toast(e.message, 4000); startBtn.disabled = false; }
     } }, icon('zap', 18), 'Duell starten');
     const create = groups.length ? h('section', { class: 'card duel-create' },
       h('h3', {}, 'Neues Duell'),
-      h('p', { class: 'muted small' }, 'Alle in der Gruppe bekommen dieselben 40 Puzzles, steigend schwerer. Nach 3 Fehlern ist Schluss. Jeder spielt, wann er will – 48 Stunden lang.'),
+      h('p', { class: 'muted small' }, 'Alle bekommen dieselben 40 Puzzles, steigend schwerer. Nach 3 Fehlern ist Schluss.'),
+      segBtns([[true, 'Live – alle gleichzeitig'], [false, 'Jederzeit (48 Std.)']], () => live, (v) => { live = v; }),
+      h('p', { class: 'muted small' }, 'Live: Die anderen treten deinem Warteraum bei, du startest für alle gleichzeitig – den Punktestand der anderen siehst du während des Spiels.'),
       groups.length > 1 ? segBtns(groups.map((g) => [g.id, g.name]), () => group, (v) => { group = v; }) : null,
       segBtns(SECONDS, () => seconds, (v) => { seconds = v; }), startBtn)
       : h('p', { class: 'muted' }, 'Tritt erst einer Gruppe bei, dann kannst du sie herausfordern.');
     const row = (d) => h('a', { class: 'list-item' + (d.open && !d.played ? ' attention' : ''), href: `#/puzzleduell/${d.id}` },
       h('div', { class: 'lead ' + (d.played ? 'g-green' : d.open ? 'g-gold' : 'g-grey') }, icon(d.played ? 'check' : 'zap', 18)),
-      h('div', { class: 'grow' }, h('b', {}, `${d.createdBy} · ${d.seconds / 60} Min.`),
+      h('div', { class: 'grow' }, h('b', {}, `${d.live ? '⚡ Live · ' : ''}${d.createdBy} · ${d.seconds / 60} Min.`),
         h('div', { class: 'muted small' }, `${d.groupName} · ${fmtDate(d.created)} · ${left(d)} · ${d.results.length} gespielt`)),
       d.results[0] ? h('span', { class: 'chip' }, `🏆 ${d.results[0].name} ${d.results[0].solved}`) : null, icon('next', 18, 'chev'));
     main.replaceChildren(create,
@@ -84,6 +86,45 @@ export function renderPuzzleDuel(root, id) {
       h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: '#/puzzleduelle' }, 'Alle Duelle')));
   };
 
+  // ---------- Live-Battle: Warteraum, gemeinsamer Start, Punktestand der anderen ----------
+  let poll = null; let lastLive = null; let offset = 0; let sentAt = 0;
+  const liveBoard = h('div', { class: 'live-score' });
+  const drawLiveScore = (d) => liveBoard.replaceChildren(...(d.progress || []).map((p, i) => h('div', { class: 'live-row' + (p.me ? ' me' : '') },
+    h('span', { class: 'rank-pos' }, `${i + 1}.`), h('b', { class: 'grow' }, p.name), h('span', {}, `${p.solved}`), h('span', { class: 'lives small' }, [0, 1, 2].map((k) => h('span', { class: k < p.errors ? 'lost' : '' }))), p.done ? h('span', { class: 'muted small' }, '✓') : null)));
+  function lobby(d) {
+    const can = d.mine && d.players.length >= 2;
+    info.replaceChildren(
+      h('h3', {}, '⚡ Live-Puzzle-Battle'),
+      h('p', { class: 'muted small' }, `${d.count} Puzzles · ${d.seconds / 60} Minuten · alle gleichzeitig · nach 3 Fehlern ist Schluss`),
+      h('div', { class: 'section-title' }, `Im Warteraum (${d.players.length})`),
+      h('div', { class: 'list compact-rank' }, d.players.map((p) => h('div', { class: 'list-item rank-row' + (p.me ? ' me' : '') }, icon('user', 16), h('b', { class: 'grow' }, p.name)))),
+      d.joined ? null : h('button', { class: 'btn primary big', onclick: async () => { try { const x = await competitionApi.joinDuel(id); cacheDuel(x); liveTick(x); } catch (e) { toast(e.message); } } }, icon('users', 18), 'Mitmachen'),
+      d.mine ? h('button', { class: 'btn primary big', disabled: !can, onclick: async () => { try { liveTick(await competitionApi.startDuel(id)); } catch (e) { toast(e.message); } } }, icon('zap', 18), can ? 'Für alle starten' : 'Warte auf Mitspieler …')
+        : d.joined ? h('p', {}, h('span', { class: 'spinner-inline' }), ` Warte, bis ${d.createdBy} startet …`) : null,
+      h('div', { class: 'row-btns' }, h('a', { class: 'btn', href: '#/puzzleduelle' }, 'Alle Duelle')));
+  }
+  function liveTick(d) {
+    if (destroyed) return;
+    lastLive = d;
+    offset = (d.serverNow || Date.now()) - Date.now();
+    drawLiveScore(d);
+    const now = Date.now() + offset;
+    if (!d.startAt) { lobby(d); return; }
+    if (now < d.startAt) {
+      info.replaceChildren(h('h3', {}, '⚡ Gleich geht es los!'), h('p', { class: 'big-num center' }, String(Math.ceil((d.startAt - now) / 1000))), liveBoard);
+      if (d.joined && !run) setTimeout(() => { if (!destroyed && !run) start(d); }, d.startAt - now);
+      return;
+    }
+    if (d.joined && !run && !d.played && !pendingDuelResult(id)) { start(d); return; }
+    if (run && !run.over) return; // während des Spiels: Punktestand steht neben dem Brett
+    if (!d.joined) info.replaceChildren(h('h3', {}, '⚡ Live-Puzzle-Battle läuft'), h('p', { class: 'muted small' }, 'Du schaust zu.'), liveBoard);
+  }
+  function startPolling() {
+    clearInterval(poll);
+    poll = setInterval(async () => { try { const d = await competitionApi.duel(id); if (!destroyed) { if (!run || run.over) liveTick(d); else { lastLive = d; drawLiveScore(d); } } } catch { /* offline */ } }, 1500);
+  }
+  const sendProgress = () => { if (!lastLive?.live || !run || Date.now() - sentAt < 400) return; sentAt = Date.now(); competitionApi.duelProgress(id, { solved: run.solved, errors: run.errors }).then((d) => { if (!destroyed) { lastLive = d; drawLiveScore(d); } }).catch(() => {}); };
+
   async function end(d) {
     if (!run || run.over) return;
     run.over = true; clearInterval(timer); solver?.stop();
@@ -100,14 +141,14 @@ export function renderPuzzleDuel(root, id) {
     if (!p) { end(d); return; }
     solver = solveSequence({
       board, fen: p.fen, moves: p.moves,
-      onSolved: () => { run.solved++; drawBar(); setTimeout(() => next(d), 350); },
-      onFail: () => { run.errors++; drawBar(); if (run.errors >= 3) end(d); else setTimeout(() => next(d), 700); },
+      onSolved: () => { run.solved++; drawBar(); sentAt = 0; sendProgress(); setTimeout(() => next(d), 350); },
+      onFail: () => { run.errors++; drawBar(); sentAt = 0; sendProgress(); if (run.errors >= 3) end(d); else setTimeout(() => next(d), 700); },
     });
   }
   function start(d) {
     boardCol.hidden = false;
     run = { idx: 0, solved: 0, errors: 0, left: d.seconds * 1000, start: Date.now(), over: false };
-    info.replaceChildren(h('h3', {}, 'Los!'), h('p', { class: 'muted small' }, 'Finde jeweils den besten Zug. Die Puzzles werden immer schwerer.'));
+    info.replaceChildren(h('h3', {}, 'Los!'), h('p', { class: 'muted small' }, 'Finde jeweils den besten Zug. Die Puzzles werden immer schwerer.'), d.live ? liveBoard : null);
     let last = Date.now();
     timer = setInterval(() => {
       const now = Date.now(); run.left -= now - last; last = now;
@@ -124,9 +165,16 @@ export function renderPuzzleDuel(root, id) {
     if (!d?.puzzles) { main.replaceChildren(h('div', { class: 'page' }, h('p', { class: 'muted' }, navigator.onLine === false ? 'Offline – dieses Duell wurde auf dem Gerät noch nicht geöffnet.' : 'Dieses Duell gibt es nicht (mehr).'))); return; }
     main.replaceChildren(boardCol, h('div', { class: 'side-col' }, info));
     boardCol.hidden = !pendingDuelResult(id) && !d.played && d.open;
+    if (d.live && d.open && !d.played && !pendingDuelResult(id)) {
+      let fresh = d; try { fresh = await competitionApi.duel(id); } catch { /* offline: gespeicherter Stand */ }
+      if (destroyed) return;
+      liveTick(fresh); startPolling();
+      main.cleanupDuel = () => { if (run && !run.over) end(fresh); };
+      return;
+    }
     if (!boardCol.hidden && d.puzzles[0]) board.set(new Chess(d.puzzles[0].fen), {});
     showInfo(d);
     main.cleanupDuel = () => { if (run && !run.over) end(d); }; // Seite verlassen zählt als beendet
   })();
-  return () => { main.cleanupDuel?.(); destroyed = true; clearInterval(timer); solver?.stop(); board.destroy(); };
+  return () => { main.cleanupDuel?.(); destroyed = true; clearInterval(timer); clearInterval(poll); solver?.stop(); board.destroy(); };
 }

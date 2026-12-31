@@ -5,6 +5,7 @@ import { hangingSquares } from '../boardhelp.js';
 import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, clsBadge, COLOR_NAME, icon, avatar, userAvatar, haptic } from '../ui.js';
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
 import { BOTS, getBot, botMove, adaptiveBot, STYLES, SELF_BOT } from '../bots.js';
+import { fen960, random960 } from '../chess960.js';
 import { LINES, getLine, detectOpening } from '../openings.js';
 import { onlinePending } from '../online.js';
 import { loadRep, loadDeviations, repertoireMove, repertoireReady } from '../repertoire.js';
@@ -53,7 +54,7 @@ export async function playFromPosition(fen) {
 
 export function renderSetup(root) {
   const s = store.settings();
-  let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening; let rated = s.lastRated; let style = s.lastStyle || 'balanced';
+  let variant = s.lastVariant === '960' ? '960' : 'std'; let bot = s.lastBot; let color = s.lastColor; let time = s.lastTime; let help = s.lastHelp; let opening = s.lastOpening; let rated = s.lastRated; let style = s.lastStyle || 'balanced';
   const myRating = store.playerRating();
   const adaptive = adaptiveBot(myRating.r);
   // #/play?bot=b1 (z. B. aus dem Regelkurs): Gegner vorwählen, mit Coach, ohne Uhr
@@ -95,6 +96,7 @@ export function renderSetup(root) {
 
   const cur = store.currentGame();
   let coachRow; let coachBox;
+  const v960Info = h('p', { class: 'muted small', hidden: variant !== '960' }, 'Chess960 (Fischer-Zufallsschach): Die Figuren der Grundreihe stehen zufällig – Eröffnungswissen hilft nicht, nur Verständnis. In CoaChess ohne Rochade.');
   const styleDesc = h('p', { class: 'muted small' }, STYLES[style]?.desc || '');
   root.append(
     header('Neue Partie', { back: null }),
@@ -118,6 +120,9 @@ export function renderSetup(root) {
       h('div', { class: 'setup-right' },
       h('section', { class: 'card' }, h('h3', {}, 'Deine Farbe'),
         seg([['w', 'Weiß', h('span', { class: 'turn-dot w' })], ['r', 'Zufall', icon('dice', 16)], ['b', 'Schwarz', h('span', { class: 'turn-dot b' })]], () => color, (v) => { color = v; })),
+      beginner ? null : h('section', { class: 'card' }, h('h3', {}, icon('dice', 18), 'Startstellung'),
+        seg([['std', 'Normal'], ['960', 'Chess960']], () => variant, (v) => { variant = v; v960Info.hidden = v !== '960'; }),
+        v960Info),
       h('section', { class: 'card' }, h('h3', {}, icon('clock', 18), 'Bedenkzeit'),
         seg(Object.entries(TIMES).map(([k, v]) => [k, v.label]), () => time, (v) => { time = v; })),
       beginner ? null : h('section', { class: 'card' }, h('h3', {}, icon('book', 18), 'Eröffnung üben (optional)'), openingSel, openingInfo),
@@ -132,15 +137,16 @@ export function renderSetup(root) {
       h('button', {
         class: 'btn primary big',
         onclick: () => {
-          store.saveSettings({ ...store.settings(), lastBot: bot === 'adaptive' || String(bot).startsWith('adaptive') ? 'adaptive' : bot, lastColor: color, lastTime: time, lastHelp: help, lastOpening: opening, lastRated: rated, lastStyle: style });
+          store.saveSettings({ ...store.settings(), lastVariant: variant, lastBot: bot === 'adaptive' || String(bot).startsWith('adaptive') ? 'adaptive' : bot, lastColor: color, lastTime: time, lastHelp: help, lastOpening: opening, lastRated: rated, lastStyle: style });
           const userColor = color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
           const t = TIMES[time];
           const self = bot === 'self'; // gegen dich selbst: ungewertet, zählt nicht in Statistik und Leitplan (wie Zu-zweit-Partien)
           const game = {
-            id: uid(), startFen: START_FEN, moves: [], sans: [], userColor, botId: bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive.id : bot, rated, style,
+            ...(() => { const n = variant === '960' ? random960() : null; return n === null ? { startFen: START_FEN } : { startFen: fen960(n), variant: '960', variantNo: n }; })(),
+            id: uid(), moves: [], sans: [], userColor, botId: bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive.id : bot, rated, style,
             time: t.base ? { base: t.base * 1000, inc: t.inc * 1000 } : null,
             clocks: t.base ? { w: t.base * 1000, b: t.base * 1000 } : null,
-            help: help && !(rated && !self), openingId: self ? null : opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
+            help: help && !(rated && !self), openingId: self || variant === '960' ? null : opening || null, takebacks: 0, hintsUsed: 0, startedAt: Date.now(), result: null,
             ...(self ? { self: true, local: true, rated: false, players: { w: 'Du (Weiß)', b: 'Du (Schwarz)' } } : {}),
             // Lernpartie: Coach leitet die Eröffnung aktiv an (Regelkurs, Anfänger-Modus, erste Partien)
             guided: help && !rated && (!!preset || (beginner && store.games().filter((g) => !g.imported).length < 3)),
@@ -232,7 +238,7 @@ export function renderGame(root) {
     controls);
   const sideCol = h('div', { class: 'side-col' }, game.help ? coachEl : h('div', { class: 'card' }, openingEl, statusEl), game.self ? selfAskCard() : null, movesCard);
   root.append(
-    header(game.self ? 'Gegen dich selbst' : `${game.rated ? 'Gewertet · ' : ''}Partie gegen ${bot.name}`, { back: '#/' }),
+    header(`${game.self ? 'Gegen dich selbst' : `${game.rated ? 'Gewertet · ' : ''}Partie gegen ${bot.name}`}${game.variant === '960' ? ' · Chess960' : ''}`, { back: '#/' }),
     h('main', { class: 'game-layout fit fit-game' }, boardCol, sideCol));
   // Großer Bildschirm: Zugliste (als Tabelle) und Steuerung im rechten Panel wie bei chess.com;
   // Handy: Zugliste als Leiste über dem Brett, Steuerung darunter.
@@ -611,7 +617,7 @@ export function renderGame(root) {
       game.ratingChange = rc.delta; game.ratingAfter = rc.rating;
       ratingHtml = `<p class="center rating-change ${rc.delta >= 0 ? 'up' : 'down'}"><b>${rc.delta >= 0 ? '+' : ''}${rc.delta}</b> Elo · jetzt <b>${rc.rating}</b></p>`;
     }
-    store.saveGame({ ...game, opening: game.startFen === START_FEN ? detectOpening(game.sans) : 'Eigene Stellung' });
+    store.saveGame({ ...game, opening: game.variant === '960' ? `Chess960 Nr. ${game.variantNo}` : game.startFen === START_FEN ? detectOpening(game.sans) : 'Eigene Stellung' });
     submitGame({ ...game, endedAt: Date.now() }).catch(() => {}); // Server analysiert im Hintergrund (falls verfügbar)
     store.clearCurrentGame();
     store.logActivity('game');

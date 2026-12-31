@@ -224,3 +224,27 @@ test('Gemeinsames Gerät: anderer Spieler meldet sich an – Gerät leeren, dami
   await expect(page.locator('.sync-card')).toContainText(`Angemeldet als ${b}`);
   expect(await page.evaluate(() => [localStorage.getItem('sct.program'), localStorage.getItem('sct.lessons')])).toEqual([null, null]);
 });
+
+test('Ohne Uhr online, Live-Puzzle-Battle-Warteraum und Arena anlegen', async ({ page }, info) => {
+  test.skip(info.project.name === 'handy', 'einmal reicht');
+  await signUp(page, `arena-${Date.now() % 100000}`);
+  await page.goto('/#/online');
+  await page.getByRole('button', { name: /Offene Herausforderung/ }).click();
+  await expect(page.locator('.modal .tc-btn', { hasText: 'Ohne Uhr' })).toBeVisible();
+  await page.locator('.modal').getByRole('button', { name: 'Abbrechen' }).click();
+  // Live-Battle anlegen: Warteraum, Start erst ab zwei Spielern
+  await page.goto('/#/puzzleduelle');
+  await expect(page.locator('.duel-create')).toContainText('Live – alle gleichzeitig');
+  await page.getByRole('button', { name: 'Duell starten' }).click();
+  await expect(page.locator('.duel-card')).toContainText('Live-Puzzle-Battle');
+  await expect(page.locator('.duel-card').getByRole('button', { name: 'Warte auf Mitspieler …' })).toBeDisabled();
+  // Arena anlegen
+  await page.goto('/#/freunde');
+  await page.getByRole('button', { name: 'Neues Turnier' }).click();
+  await page.locator('.modal').getByRole('button', { name: '⚡ Arena (live)' }).click();
+  await page.locator('.modal').getByRole('button', { name: '15 Min.' }).click();
+  await page.locator('.modal').getByRole('button', { name: 'Anlegen' }).click();
+  await expect(page).toHaveURL(/#\/turnier\/[0-9a-f]{16}$/);
+  await expect(page.locator('.tournament-page')).toContainText('Arena');
+  await expect(page.locator('.tournament-page')).toContainText('15 Min.');
+});

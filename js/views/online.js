@@ -394,7 +394,8 @@ export function renderOnlineGame(root, id) {
     const d = g.rated && g.ratingChange ? g.ratingChange[g.you] : null;
     const v = await modal(r === 'draw' ? 'Remis' : r === 'won' ? 'Gewonnen!' : 'Verloren',
       `<p class="center muted">${reasonText(g)}</p>${d != null ? `<p class="center rating-change ${d >= 0 ? 'up' : 'down'}"><b>${d >= 0 ? '+' : ''}${d}</b> ${{ blitz: 'Blitz', rapid: 'Schnellschach', corr: 'Fernschach' }[g.category] || 'Online'}-Wertung</p>` : ''}<p class="center">Die Partie ist in „Meine Partien“ gespeichert. Besprich die wichtigsten Momente oder sieh dir die ganze Analyse an.</p>`,
-      [{ label: 'Partie besprechen', value: 'guide', class: 'primary' }, { label: 'Analysieren', value: 'review' }, { label: 'Revanche', value: 'rematch' }, { label: 'Zur Lobby', value: 'lobby' }, { label: 'Schließen', value: null }],
+      g.tournament?.arena ? [{ label: 'Zurück zur Arena', value: 'arena', class: 'primary' }, { label: 'Analysieren', value: 'review' }, { label: 'Schließen', value: null }] // Arena: gleich die nächste Partie
+        : [{ label: 'Partie besprechen', value: 'guide', class: 'primary' }, { label: 'Analysieren', value: 'review' }, { label: 'Revanche', value: 'rematch' }, { label: 'Zur Lobby', value: 'lobby' }, { label: 'Schließen', value: null }],
       { icon: r === 'draw' ? 'handshake' : r === 'won' ? 'trophy' : 'flag', iconClass: r === 'draw' ? 'g-grey' : r === 'won' ? 'g-gold' : 'g-red' });
     if (destroyed) return;
     const saved = store.games().some((x) => x.id === localGameId(g.id));
@@ -402,6 +403,7 @@ export function renderOnlineGame(root, id) {
     else if (v === 'guide' && saved) location.hash = `#/review/${localGameId(g.id)}?besprechen`;
     else if (v === 'rematch') rematch();
     else if (v === 'lobby') location.hash = '#/online';
+    else if (v === 'arena') location.hash = `#/turnier/${g.tournament.id}`;
   }
 
   const rematchGame = () => (g?.rematch ? onlineState().games.find((x) => x.id === g.rematch) || { id: g.rematch, status: 'unknown' } : null);

@@ -1,8 +1,20 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.51.1';
+export const APP_VERSION = '2.52.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.52.0',
+    date: '2026-12-31',
+    items: [
+      'Arena-Turnier: live für alle gleichzeitig, freie Spieler bekommen sofort den nächsten Gegner – Sieg 2, Remis 1, ab zwei Siegen in Folge zählt jeder Sieg doppelt 🔥',
+      'Live-Puzzle-Battle: Warteraum, Start für alle gleichzeitig, Punktestand der anderen während des Spiels',
+      'Chess960 gegen den Computer und gegen dich selbst (zufällige Grundreihe, ohne Rochade)',
+      'Online „Ohne Uhr“: in Ruhe spielen, ohne Uhr und ohne Frist',
+      'Nach der Partie kurze Sätze senden: „Gut gespielt!“, „Danke für die Partie!“, „Revanche?“ …',
+      'Partie gegen dich selbst: Nachbesprechung für Weiß und Schwarz; Puzzle-Themenfilter auf schmalen Handys vollständig',
+    ],
+  },
   {
     version: '2.51.1',
     date: '2026-12-31',

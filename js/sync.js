@@ -454,7 +454,10 @@ export const competitionApi = {
   daily: (day) => apiJson(`/daily?day=${day}`, { timeout: 8000 }),
   dailyResult: (r) => apiJson('/daily', { method: 'POST', body: r, timeout: 8000 }),
   duels: () => apiJson('/duels', { timeout: 8000 }),
-  createDuel: (group, seconds) => apiJson('/duels', { method: 'POST', body: { group, seconds } }),
+  createDuel: (group, seconds, live = false) => apiJson('/duels', { method: 'POST', body: { group, seconds, live } }),
+  joinDuel: (id) => apiJson(`/duels/${id}/join`, { method: 'POST', body: {} }),
+  startDuel: (id) => apiJson(`/duels/${id}/start`, { method: 'POST', body: {} }),
+  duelProgress: (id, p) => apiJson(`/duels/${id}/progress`, { method: 'POST', body: p, timeout: 5000 }),
   duel: (id) => apiJson(`/duels/${id}`, { timeout: 8000 }),
   duelResult: (id, r) => apiJson(`/duels/${id}/result`, { method: 'POST', body: r, timeout: 8000 }),
 };

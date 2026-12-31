@@ -160,6 +160,10 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
 - **Gemeinsames Gerät:** Meldet sich ein anderer Spieler an, fragt die App, ob das Gerät geleert werden soll – so mischen sich Pläne und Fortschritte nicht.
 - **Benachrichtigungen in der Android-App:** ohne Google-Dienste – während einer Online-Partie hält ein Vordergrunddienst eine Dauerverbindung zum eigenen Server (Long-Polling, Züge in Sekunden, Anzeige „Wartet auf Züge“, abschaltbar); sonst fragt die App den Posteingang höchstens alle 15 Minuten ab (WorkManager). Im Browser wie bisher per Web Push.
 - **Gegen Fehlgriffe:** Einstellungen → Figurenbewegung (Tippen und Ziehen / nur Ziehen / nur Tippen) und Zugbestätigung mit ✓/✗ (nie / nur Fernschach / online außer Bullet / immer, auch Puzzles) – wie bei Lichess.
+- **Arena-Turnier:** live in der Gruppe für eine feste Zeit (15–60 Min., 3|2 bis 10 Min.), freie Spieler werden laufend neu gepaart; Sieg 2, Remis 1, ab zwei Siegen in Folge doppelt 🔥; Pause möglich.
+- **Live-Puzzle-Battle:** Puzzle-Duell im Warteraum, Start für alle gleichzeitig, Punktestand der anderen live.
+- **Chess960:** gegen den Computer oder dich selbst (ohne Rochade – die Zugregeln der App kennen die 960-Rochade nicht).
+- **Online ohne Uhr** sowie feste Sätze als Reaktion („Gut gespielt!“, „Revanche?“ …) – kein freier Chat.
 - **Partie gegen „Du selbst“:** in „Neue Partie“ – beide Seiten selbst ziehen, Coach (Zugbewertung, Drohungen, Tipps) für die Seite am Zug, „Frag den Coach“, danach Analyse; zählt nicht für Elo und Statistik.
 - **Mit dir selbst spielen:** Analysebrett mit beiden Seiten, Stockfish, „Was droht?“ (Text und roter Pfeil) und „Frag den Coach“ zur Stellung – offline aus der Engine, mit KI-Coach ausführlich.
 - **Kandidatenzüge:** Denken wie ein Großmeister – erst 2–3 Kandidaten ziehen (das Brett springt zurück), dann entscheiden; Stockfish bewertet jeden Kandidaten und zeigt, ob der beste Zug dabei war. Taktische Puzzles abwechselnd mit ruhigen Stellungen aus Meisterpartien.

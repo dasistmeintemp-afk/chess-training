@@ -185,3 +185,16 @@ test('Neue Partie gegen dich selbst: beide Seiten ziehen, Coach für die Seite a
   const saved = await page.evaluate(async () => { const { store } = await import('/js/storage.js'); const g = store.games()[0]; return { self: g.self, local: g.local, rated: g.rated, moves: g.moves.length }; });
   expect(saved).toEqual({ self: true, local: true, rated: false, moves: 2 });
 });
+
+test('Chess960: zufällige Startstellung ohne Rochade, Partie gegen den Computer', async ({ page }) => {
+  await page.goto('/#/play');
+  await page.locator('.card', { hasText: 'Startstellung' }).getByRole('button', { name: 'Chess960' }).click();
+  await expect(page.locator('.card', { hasText: 'Startstellung' })).toContainText('ohne Rochade');
+  await page.locator('.bot-card', { hasText: 'Bruno' }).click();
+  await page.getByRole('button', { name: 'Partie starten' }).click();
+  await expect(page.locator('.topbar')).toContainText('Chess960');
+  const fen = await page.locator('.board-wrap').first().getAttribute('data-fen');
+  expect(fen).toMatch(/^[rnbqk]{8}\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/[RNBQK]{8} [wb] - /);
+  const g = await page.evaluate(async () => { const { store } = await import('/js/storage.js'); const c = store.currentGame(); return { variant: c.variant, no: c.variantNo }; });
+  expect(g.variant).toBe('960'); expect(g.no).toBeGreaterThanOrEqual(0);
+});

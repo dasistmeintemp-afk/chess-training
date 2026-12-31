@@ -113,3 +113,40 @@ test('Verwaltung: Übersicht und Backups nur für den Administrator; Backup wied
   assert.equal((await req(S, 'POST', '/api/login', { name: 'nach-backup', password: 'geheim123' })).status, 401);
   assert.equal((await req(S, 'POST', '/api/login', { name: 'chefin', password: 'geheim123' })).status, 200);
 });
+
+test('Arena: Wertung mit Siegesserie, automatische Paarung anwesender Spieler, Pause, Live-Bedenkzeit', async () => {
+  const { arenaScore } = await import('../../server/tournaments.mjs');
+  assert.deepEqual(arenaScore([1, 1, 1, 0.5, 1]), { points: 2 + 2 + 4 + 2 + 2, sheet: [2, 2, 4, 2, 2], fire: false });
+  assert.equal(arenaScore([0, 1, 1, 1, 1]).points, 0 + 2 + 2 + 4 + 4);
+  const a1 = await register(S, 'arena-a'); const a2 = await register(S, 'arena-b');
+  const group = (await json(await req(S, 'GET', '/api/groups', null, a1)))[0].id;
+  let t = await json(await req(S, 'POST', '/api/tournaments', { group, name: 'Blitz-Arena', kind: 'arena', tc: '3+2', minutes: 15 }, a1));
+  assert.equal(t.kind, 'arena'); assert.equal(t.minutes, 15); assert.equal(t.tcLabel, '3+2');
+  await json(await req(S, 'POST', `/api/tournaments/${t.id}/join`, {}, a2));
+  await json(await req(S, 'GET', `/api/tournaments/${t.id}`, null, a1)); await json(await req(S, 'GET', `/api/tournaments/${t.id}`, null, a2)); // beide anwesend
+  t = await json(await req(S, 'POST', `/api/tournaments/${t.id}/start`, {}, a1));
+  assert.equal(t.status, 'running'); assert.ok(t.endsAt - t.serverNow > 14 * 60000);
+  assert.ok(t.myGame, 'sofort gepaart');
+  const g = await json(await req(S, 'GET', `/api/online/game/${t.myGame}`, null, a1));
+  assert.equal(g.tc.mode, 'live'); assert.equal(g.tc.base, 180000); assert.equal(g.tournament.arena, true);
+  // Partie: Weiß gibt nach dem ersten Zugpaar auf
+  const white = g.white.name === 'arena-a' ? a1 : a2; const black = white === a1 ? a2 : a1;
+  await json(await req(S, 'POST', `/api/online/game/${g.id}/move`, { uci: 'e2e4', ply: 0 }, white));
+  await json(await req(S, 'POST', `/api/online/game/${g.id}/move`, { uci: 'e7e5', ply: 1 }, black));
+  await json(await req(S, 'POST', `/api/online/game/${g.id}/resign`, {}, white));
+  t = await json(await req(S, 'GET', `/api/tournaments/${t.id}`, null, a1));
+  assert.equal(t.table[0].points, 2); assert.equal(t.table[1].points, 0); assert.equal(t.myGame, null);
+  // Pause: wer pausiert, wird nicht gepaart
+  t = await json(await req(S, 'POST', `/api/tournaments/${t.id}/pause`, {}, a1));
+  assert.equal(t.paused, true);
+  await json(await req(S, 'GET', `/api/tournaments/${t.id}`, null, a2));
+  await sleep(3500);
+  t = await json(await req(S, 'GET', `/api/tournaments/${t.id}`, null, a1));
+  assert.equal(t.myGame, null, 'pausiert: keine neue Partie');
+  t = await json(await req(S, 'POST', `/api/tournaments/${t.id}/pause`, {}, a1));
+  await json(await req(S, 'GET', `/api/tournaments/${t.id}`, null, a2));
+  await sleep(3500);
+  t = await json(await req(S, 'GET', `/api/tournaments/${t.id}`, null, a1));
+  assert.ok(t.myGame, 'weiter: neue Partie');
+  await json(await req(S, 'POST', `/api/tournaments/${t.id}/cancel`, {}, a1));
+});

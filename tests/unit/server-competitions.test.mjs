@@ -76,3 +76,26 @@ test('Puzzle-Duell: Puzzles vom Server, gleiche für alle, Ergebnis einmal, nur 
   assert.equal(exp.puzzleDuels[0].result.solved, 7);
   assert.equal(exp.dailyPuzzles.length, 1);
 });
+
+test('Live-Puzzle-Battle: Warteraum, Start für alle, Zwischenstände steigend, Ergebnis nur für Mitspieler', async () => {
+  const papa = await login('Papa'); const lena = await login('Lena');
+  const d = await json(post('/api/duels', { group: '111111111111', seconds: 120, live: true }, papa));
+  assert.equal(d.live, true); assert.equal(d.startAt, null); assert.deepEqual(d.players.map((p) => p.me), [true]);
+  assert.equal((await post(`/api/duels/${d.id}/start`, {}, papa)).status, 409, 'allein nicht starten');
+  assert.equal((await post(`/api/duels/${d.id}/progress`, { solved: 3 }, papa)).status, 409, 'vor dem Start kein Zwischenstand');
+  const j = await json(post(`/api/duels/${d.id}/join`, {}, lena));
+  assert.equal(j.players.length, 2); assert.equal(j.joined, true);
+  assert.equal((await post(`/api/duels/${d.id}/start`, {}, lena)).status, 403, 'nur der Ersteller startet');
+  const s = await json(post(`/api/duels/${d.id}/start`, {}, papa));
+  assert.ok(s.startAt > s.serverNow && s.startAt - s.serverNow <= 5000, 'Countdown 5 s');
+  assert.equal((await post(`/api/duels/${d.id}/join`, {}, lena)).status, 409, 'nach dem Start kein Beitritt');
+  await new Promise((r) => setTimeout(r, s.startAt - s.serverNow + 100));
+  await post(`/api/duels/${d.id}/progress`, { solved: 4, errors: 1 }, lena);
+  await post(`/api/duels/${d.id}/progress`, { solved: 2, errors: 0 }, lena); // nur steigend
+  await post(`/api/duels/${d.id}/progress`, { solved: 3, errors: 0 }, papa);
+  const v = await json(get(`/api/duels/${d.id}`, papa));
+  assert.deepEqual(v.progress.map((p) => [p.solved, p.errors]), [[4, 1], [3, 0]]);
+  assert.equal((await post(`/api/duels/${d.id}/result`, { solved: 5, errors: 1, ms: 120000 }, lena)).status, 200);
+  const after = await json(get(`/api/duels/${d.id}`, papa));
+  assert.ok(after.progress.find((p) => !p.me).done);
+});
