@@ -210,7 +210,7 @@ test('Maia-Bot: Jonas antwortet menschenähnlich (Netz wird geladen, Partie läu
   await playMove(page, 'e2e4');
   await expect.poll(async () => (await page.locator('main').innerText()).match(/1\.\s*e4\s+\S+/) !== null, { timeout: 20000 }).toBe(true);
   // Netz und Zugtabelle sind erreichbar und rechnen (die Anfragen des Workers sieht die Seite nicht immer)
-  const top = await page.evaluate(async () => { const { maiaPolicy } = await import('/js/maia.js'); const r = await maiaPolicy(1100, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ['e2e4']); return [r.length, r[0].uci]; });
+  const top = await page.evaluate(async () => { const { maia3Policy } = await import('/js/maia3.js'); const r = await maia3Policy(1200, 1200, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ['e2e4']); return [r.length, r[0].uci]; });
   expect(top[0]).toBe(20);
   expect(['e7e5', 'c7c5', 'e7e6', 'd7d5']).toContain(top[1]);
   expect(errors).toEqual([]);

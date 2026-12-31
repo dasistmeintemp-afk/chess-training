@@ -1,7 +1,7 @@
 // Abstimmen der Maia-Bots: Testpartien Maia-Bot (Stärke E) gegen das bisherige Fehlermodell (Stärke E) im Browser.
 // Ziel ~50 %, damit die angegebenen Spielstärken (und damit die Wertungen) vergleichbar bleiben.
 // Aufruf (App muss auf http://localhost:8080 laufen): node tools/maia-calibrate.mjs <spec,spec,…> <partien>
-// spec: „elo“ (aktuelle Einstellung aus maiaConfig) oder „elo/netz/temperatur/untergrenze“ zum Ausprobieren
+// spec: „elo“ (aktuelle Einstellung aus maiaConfig) oder „elo/maia-wertung/temperatur/untergrenze“ zum Ausprobieren
 import { chromium } from 'playwright';
 
 const specs = (process.argv[2] || '800,1200,1600').split(',');
@@ -10,8 +10,8 @@ const PAR = 3;
 
 const br = await chromium.launch();
 async function runPairing(spec) {
-  const [elo, level, temp, floor] = spec.split('/').map(Number);
-  const override = level ? { level, temp, floor } : null;
+  const [elo, self, temp, floor] = spec.split('/').map(Number);
+  const override = self ? { self, temp, floor } : null;
   const p = await br.newPage();
   p.on('pageerror', (e) => console.error('Seitenfehler', e.message));
   await p.addInitScript(() => localStorage.setItem('sct.seenVersion', '99.0.0'));
@@ -52,6 +52,6 @@ async function runPairing(spec) {
 }
 const queue = [...specs]; const results = [];
 await Promise.all(Array.from({ length: Math.min(PAR, queue.length) }, async () => {
-  while (queue.length) { const e = queue.shift(); const r = await runPairing(e); results.push(r); console.log(`${r.elo}: Maia ${r.score}/${r.games} (${(100 * r.score / r.games).toFixed(0)} %) Netz ${r.cfg.level}, T=${r.cfg.temp}, Untergrenze ${r.cfg.floor}  ${r.out}`); }
+  while (queue.length) { const e = queue.shift(); const r = await runPairing(e); results.push(r); console.log(`${r.elo}: Maia ${r.score}/${r.games} (${(100 * r.score / r.games).toFixed(0)} %) Maia-Wertung ${r.cfg.self}, T=${r.cfg.temp}, Untergrenze ${r.cfg.floor}  ${r.out}`); }
 }));
 await br.close();

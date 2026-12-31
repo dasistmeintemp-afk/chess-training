@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.54.0';
+export const APP_VERSION = '2.55.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.55.0',
+    date: '2026-12-31',
+    items: [
+      'Computergegner jetzt mit Maia-3: ein Netz für jede Spielstärke – auch unter 1100 spielen Bruno, Lena, Tom und Mia wie echte Anfänger statt künstlich verschlechtert',
+      'Menschenähnlich von Bruno bis Max (250–2000); gemessen an echten Lichess-Partien unter 1100 fast doppelt so menschlich wie bisher',
+      'Spielstärken wieder mit Testpartien auf die bisherigen Stufen abgestimmt; läuft weiterhin komplett im Gerät und offline',
+    ],
+  },
   {
     version: '2.54.0',
     date: '2026-12-31',

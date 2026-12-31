@@ -2,7 +2,7 @@
 import { Chess } from './vendor/chess.js';
 import { getEngine, winPctWhite } from './engine.js';
 import { loadExplorer, explorerMoves } from './explorer.js';
-import { maiaPolicy } from './maia.js';
+import { maia3Policy } from './maia3.js';
 
 export const BOTS = [
   { id: 'b1', name: 'Bruno', elo: 250, emoji: '🐣', desc: 'Kennt gerade die Regeln – schlägt gern und übersieht fast alles.' },
@@ -150,25 +150,25 @@ function naturalMove(ch, legal, style) {
 }
 
 
-// ---------- Maia: menschenähnliche Züge (bis MAIA_MAX) ----------
-// Maia sagt vorher, welchen Zug ein Mensch einer Stärke spielt (trainiert auf Lichess-Partien). Der Bot würfelt
-// nach diesen Wahrscheinlichkeiten – so macht er die Fehler, die Menschen dieser Stärke wirklich machen.
-// Unter 1100 gibt es kein eigenes Netz: dort das 1100er-Netz „lockerer“ (höhere Temperatur = öfter unwahrscheinliche
-// Züge, auch echte Patzer). Oben „schärfer“ (Temperatur < 1 = öfter der typischste Zug); selbst das 1900er-Netz kommt so
-// nur auf etwa 1700 unserer Skala – darüber bleibt Stockfish mit Spielstärkebegrenzung.
-// Abgestimmt mit Testpartien gegen das bisherige Fehlermodell gleicher Stärke (tools/maia-calibrate.mjs), Ziel ~50 %.
-export const MAIA_MAX = 1700;
+// ---------- Maia-3: menschenähnliche Züge (bis MAIA_MAX) ----------
+// Maia-3 (Universität Toronto) sagt vorher, welchen Zug ein Mensch einer bestimmten Wertung spielt – ein Netz für alle
+// Stärken, trainiert auf Lichess-Partien. Der Bot würfelt nach diesen Wahrscheinlichkeiten und macht so die Fehler, die
+// Menschen dieser Stärke wirklich machen. Welche Lichess-Wertung (selfElo) und Temperatur zu welcher Stufe unserer Skala
+// passt, ist mit Testpartien gegen das bisherige Fehlermodell gleicher Stärke abgestimmt (tools/maia-calibrate.mjs).
+export const MAIA_MAX = 2050;
 /** Spielt dieser Gegner mit Maia? (bot.noMaia: bisheriges Fehlermodell, z. B. als Vergleich beim Abstimmen) */
-export const usesMaia = (bot) => !!bot?.elo && bot.elo < MAIA_MAX && !bot.noMaia && !bot.online && !bot.self;
+export const usesMaia = (bot) => !!bot?.elo && (bot.elo < MAIA_MAX || !!bot.maia) && !bot.noMaia && !bot.online && !bot.self;
+// Unsere Skala ist unten strenger als die von Lichess (ein 800er hier spielt wie ein ~420er dort); ab etwa 2000 Lichess
+// wird Maia kaum stärker – darüber hilft eine niedrigere Temperatur (öfter der typischste Zug).
 export function maiaConfig(elo) {
-  const level = elo < 1300 ? 1100 : elo < 1450 ? 1300 : elo < 1550 ? 1700 : 1900;
-  const temp = curve(elo, [[250, 3.5], [500, 2.7], [800, 2], [1000, 1.45], [1200, 1], [1400, 0.8], [1500, 0.6], [1600, 0.4], [1700, 0.3]]);
-  return { level, temp, floor: elo < 1100 ? 0 : 0.005 };
+  const self = Math.round(curve(elo, [[250, 250], [500, 295], [800, 440], [1000, 630], [1200, 920], [1400, 1600], [1600, 2400], [1800, 2800]]));
+  const temp = curve(elo, [[1400, 1], [1600, 0.85], [1800, 0.6], [2000, 0.28]]);
+  return { self, temp, floor: 0 };
 }
 let maiaWorker = null; let maiaSeq = 0; const maiaWait = new Map();
 /** Maia im Worker (Brett bleibt flüssig); geht das nicht, direkt rechnen */
-function maiaMoves(level, startFen, ucis) {
-  if (typeof Worker === 'undefined') return maiaPolicy(level, startFen, ucis);
+function maiaMoves(selfElo, oppoElo, startFen, ucis) {
+  if (typeof Worker === 'undefined') return maia3Policy(selfElo, oppoElo, startFen, ucis);
   try {
     if (!maiaWorker) {
       maiaWorker = new Worker(new URL('./maia-worker.js', import.meta.url), { type: 'module' });
@@ -176,14 +176,14 @@ function maiaMoves(level, startFen, ucis) {
       maiaWorker.onerror = () => { for (const w of maiaWait.values()) w.reject(new Error('Maia-Worker')); maiaWait.clear(); maiaWorker = null; };
     }
     const id = ++maiaSeq;
-    return new Promise((resolve, reject) => { maiaWait.set(id, { resolve, reject }); maiaWorker.postMessage({ id, level, startFen, ucis }); });
-  } catch { return maiaPolicy(level, startFen, ucis); }
+    return new Promise((resolve, reject) => { maiaWait.set(id, { resolve, reject }); maiaWorker.postMessage({ id, selfElo, oppoElo, startFen, ucis }); });
+  } catch { return maia3Policy(selfElo, oppoElo, startFen, ucis); }
 }
 
 /** Zug aus Maias Verteilung würfeln (Temperatur, sehr unwahrscheinliche Züge weglassen, Stil leicht gewichten) */
 async function maiaMove(bot, ch, startFen, ucis, legal, style) {
   const cfg = bot.maia || maiaConfig(bot.elo);
-  const moves = await maiaMoves(cfg.level, startFen, ucis);
+  const moves = await maiaMoves(cfg.self, cfg.self, startFen, ucis);
   if (!moves.length) return null;
   // Matt in 1 sieht nicht jeder – aber je stärker, desto sicherer
   const mates = legal.filter((m) => m.san.includes('#'));
