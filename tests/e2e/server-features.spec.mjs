@@ -234,7 +234,7 @@ test('Ohne Uhr online, Live-Puzzle-Battle-Warteraum und Arena anlegen', async ({
   await page.locator('.modal').getByRole('button', { name: 'Abbrechen' }).click();
   // Live-Battle anlegen: Warteraum, Start erst ab zwei Spielern
   await page.goto('/#/puzzleduelle');
-  await expect(page.locator('.duel-create')).toContainText('Live – alle gleichzeitig');
+  await page.locator('.duel-create').getByRole('button', { name: 'Live – alle gleichzeitig' }).click();
   await page.getByRole('button', { name: 'Duell starten' }).click();
   await expect(page.locator('.duel-card')).toContainText('Live-Puzzle-Battle');
   await expect(page.locator('.duel-card').getByRole('button', { name: 'Warte auf Mitspieler …' })).toBeDisabled();

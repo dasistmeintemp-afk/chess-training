@@ -23,7 +23,7 @@ export function renderDuels(root) {
   const main = h('main', { class: 'page narrow duels-page' }, loading(3));
   root.append(header('Puzzle-Duelle', { back: '#/freunde' }), main);
   if (!syncState().token) { needLogin(main); return; }
-  let seconds = 180; let group = ''; let live = true;
+  let seconds = 180; let group = ''; let live = false;
   (async () => {
     await flushCompetitions();
     let groups = []; let duels = [];
