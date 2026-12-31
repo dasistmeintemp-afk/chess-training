@@ -213,3 +213,12 @@ test('Maia-Bot: Jonas antwortet menschenähnlich (Netz wird geladen, Partie läu
   expect(nets).toEqual(expect.arrayContaining(['maia-1100.bin', 'policy.json']));
   expect(errors).toEqual([]);
 });
+
+test('Alte Android-App ohne Benachrichtigungs-Brücke: Hinweis mit direktem Download der neuen App', async ({ page }) => {
+  await page.addInitScript(() => { window.AndroidApp = { versionName: () => '1.0.80' }; });
+  await page.goto('/#/settings');
+  const card = page.locator('section.card', { hasText: 'Benachrichtigungen' }).first();
+  await expect(card).toContainText('neue App-Version');
+  await expect(card.locator('input[type=checkbox]').first()).toBeDisabled();
+  await expect(card.getByRole('link', { name: 'Neue App herunterladen' })).toHaveAttribute('href', /releases\/latest\/download\/schachtrainer\.apk$/);
+});

@@ -10,6 +10,7 @@ export const CHANGELOG = [
       'Menschenähnliche Computergegner: Bruno bis Felix (und der mitwachsende Gegner bis 1700) spielen jetzt mit Maia – Züge, wie echte Spieler dieser Stärke sie machen, mit ihren typischen Fehlern',
       'Gemessen an 2400 echten Lichess-Stellungen: Maia trifft den menschlichen Zug etwa doppelt so oft wie die bisherigen Bots',
       'Läuft komplett im Gerät und offline; Spielstärken mit Testpartien auf die bisherigen Stufen abgestimmt (deine Wertung bleibt vergleichbar)',
+      'Android: Ältere App-Versionen bekommen bei den Benachrichtigungen einen direkten Download der neuen App; „Nach Updates suchen“ bietet eine neue App jetzt auch an, wenn die Inhalte schon aktuell sind',
     ],
   },
   {

@@ -245,8 +245,9 @@ class MainActivity : Activity() {
                             WebUpdater.isNewer(manifest.version, updater.activeVersion) && manifest.version != updater.badVersion -> {
                             if (manual || prefs.getString("skip", null) != manifest.version) showContentDialog(manifest, zipUrl!!, notes, prefs)
                         }
-                        // Neue Inhalte brauchen eine neuere APK (oder altes Release ohne Inhaltspaket)
-                        apkNewer && (manifest == null || manifest.minNative > WebUpdater.NATIVE_API) -> {
+                        // Neuere APK: wenn die Inhalte sie brauchen – oder die Inhalte schon aktuell sind (sonst
+                        // bliebe eine alte APK für immer ohne neue Android-Funktionen wie Benachrichtigungen)
+                        apkNewer -> {
                             if (manual || prefs.getString("skip", null) != latestApk) showUpdateDialog(latestApk, notes, apkUrl, prefs)
                         }
                         manual -> Toast.makeText(this, "Du hast die neueste Version (${updater.activeVersion}).", Toast.LENGTH_LONG).show()

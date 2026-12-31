@@ -12,9 +12,13 @@ const standalone = () => matchMedia('(display-mode: standalone)').matches || nav
 /** Android-App mit eigener Benachrichtigungs-Brücke (ab APK 1.0.84; ältere APKs haben sie nicht) */
 const android = () => { const a = /** @type {any} */ (window).AndroidApp; return a && typeof a.enableNotifications === 'function' ? a : null; };
 export const isAndroidApp = () => !!(/** @type {any} */ (window).AndroidApp);
+/** Ältere APK ohne Benachrichtigungs-Brücke: Inhalte sind aktuell, die App selbst muss neu installiert werden */
+export const needsNewApk = () => isAndroidApp() && !android();
+/** Neueste APK direkt (öffnet sich aus der App im Browser; Installation über die alte App behält alle Daten) */
+export const APK_URL = 'https://github.com/dasistmeintemp-afk/chess-training/releases/latest/download/schachtrainer.apk';
 
 export function pushSupport() {
-  if (isAndroidApp() && !android()) return { ok: false, why: 'Benachrichtigungen gibt es ab der neuen App-Version – bitte die App aktualisieren (Einstellungen → Nach Updates suchen).' };
+  if (isAndroidApp() && !android()) return { ok: false, why: 'Benachrichtigungen brauchen die neue App-Version: unten „Neue App herunterladen“ antippen und die Datei installieren (über die bisherige App – alle Daten bleiben erhalten).' };
   if (android()) return syncState().token ? { ok: true } : { ok: false, why: 'Melde dich zuerst unter „Synchronisierung“ an – die Benachrichtigungen kommen von deinem CoaChess-Server.' };
   if (isIos() && !standalone()) return { ok: false, why: 'Auf iPhone und iPad gehen Benachrichtigungen nur, wenn CoaChess über Safari → Teilen → „Zum Home-Bildschirm“ installiert ist (ab iOS 16.4).' };
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { ok: false, why: 'Dieser Browser unterstützt keine Benachrichtigungen.' };
