@@ -6,7 +6,7 @@
 //   GET  /api/online/list?v=N                    -> { v, games: [...] }   (wartet bis zu 25 s auf Änderungen)
 //   POST /api/online/challenge { opponent, color: 'w'|'b'|'random', tc, rated } -> Partie (Herausforderung)
 //   POST /api/online/challenge { open: <Gruppe>, … } -> offene Herausforderung: wer aus der Gruppe zuerst annimmt, spielt
-//        tc = { mode: 'live', base: ms, inc: ms } | { mode: 'corr', days }
+//        tc = { mode: 'live', base: ms, inc: ms } | { mode: 'corr', days } | { mode: 'free' } (ohne Uhr, ohne Frist)
 //   GET  /api/online/game/<id>?rev=N             -> Partie (wartet bis zu 25 s auf eine neue Version)
 //   POST /api/online/game/<id>/accept|decline|cancel|resign|abort
 //   POST /api/online/game/<id>/move { uci, ply } · POST /api/online/game/<id>/draw { action: 'offer'|'accept'|'decline' }
@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import {
-  START_RATING, REACTIONS, categoryOf, validTc, tcText, turnOf as turn, colorOf, other, clockRuns, clocksAt, eloChange, kFactor, scoreOf,
+  START_RATING, REACTIONS, PHRASES, categoryOf, validTc, tcText, turnOf as turn, colorOf, other, clockRuns, clocksAt, eloChange, kFactor, scoreOf,
   record as recordOf, takebackCount, reasonCode,
 } from './online-rules.mjs';
 
@@ -131,6 +131,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
   function checkTime(g, now = Date.now()) {
     if (g.status === 'challenge' && now > g.expires) { g.status = 'expired'; g.ended = now; save(g); return true; }
     if (g.status !== 'active') return false;
+    if (g.tc.mode === 'free') return false; // ohne Uhr: keine Zeitüberschreitung
     const t = turn(g);
     if (g.tc.mode === 'live') {
       if (g.moves.length < 2) { if (now - g.lastMoveAt > FIRST_MOVE_MS) { abort(g, 'kein erster Zug'); return true; } return false; }
@@ -211,7 +212,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
     g.catRatings = { w: catRating(userById(g.white), g.category), b: catRating(userById(g.black), g.category) };
     g.names = { w: nameOf(g.white), b: nameOf(g.black) };
     if (g.tc.mode === 'live') g.clock = { w: g.tc.base, b: g.tc.base };
-    else g.deadline = now + g.tc.days * 86400000;
+    else if (g.tc.mode === 'corr') g.deadline = now + g.tc.days * 86400000;
     delete g.expires;
   }
 
@@ -362,7 +363,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
 
     if (action === 'react') {
       const e = String(b.e || '');
-      if (!REACTIONS.includes(e)) return fail(400, 'Unbekannte Reaktion.');
+      if (!REACTIONS.includes(e) && !PHRASES.includes(e)) return fail(400, 'Unbekannte Reaktion.');
       if (g.status !== 'active' && g.status !== 'finished') return fail(409, 'Die Partie läuft nicht.');
       const mineRecent = (g.reactions || []).filter((r) => r.by === me && now - r.t < 2500);
       if (mineRecent.length) return fail(429, 'Kurz warten …');
@@ -398,7 +399,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
       const oppId = me === 'w' ? g.black : g.white;
       const end = gameEnd(chess);
       // Partieende meldet finish() selbst
-      if (!end && (g.tc.mode === 'corr' || away(oppId))) {
+      if (!end && (g.tc.mode !== 'live' || away(oppId))) {
         push(oppId, { title: 'Du bist am Zug', body: `${nameOf(user.id)}: ${mv.san}`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
       }
       if (end) { finish(g, end.result, reasonCode(end.reason), now); return ok(); }
@@ -423,7 +424,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
         if (!mine) return fail(409, 'Du hast noch keinen Zug gemacht.');
         g.takebackOffer = me; save(g);
         const oppId = me === 'w' ? g.black : g.white;
-        if (g.tc.mode === 'corr' || away(oppId)) push(oppId, { title: 'Bitte um Zurücknahme', body: `${nameOf(user.id)} möchte einen Zug zurücknehmen`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
+        if (g.tc.mode !== 'live' || away(oppId)) push(oppId, { title: 'Bitte um Zurücknahme', body: `${nameOf(user.id)} möchte einen Zug zurücknehmen`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
         return ok();
       }
       if (a === 'accept') {
@@ -451,7 +452,7 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
         if (g.moves.length < 2) return fail(409, 'Remis erst nach dem ersten Zugpaar.');
         g.drawOffer = me; save(g);
         const oppId = me === 'w' ? g.black : g.white;
-        if (g.tc.mode === 'corr' || away(oppId)) push(oppId, { title: 'Remisangebot', body: `${nameOf(user.id)} bietet Remis an`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
+        if (g.tc.mode !== 'live' || away(oppId)) push(oppId, { title: 'Remisangebot', body: `${nameOf(user.id)} bietet Remis an`, url: `#/online/${g.id}`, tag: `g-${g.id}` });
         return ok();
       }
       if (a === 'accept') {

@@ -3,10 +3,12 @@
 
 export const START_RATING = 1200;
 export const REACTIONS = ['👍', '🤝', '😮', '😅', '🔥', '💪', '🙈', '👏'];
+/** Kurze Sätze (feste Liste, kein freier Chat – auch für Kinder) */
+export const PHRASES = ['Gut gespielt!', 'Danke für die Partie!', 'Glückwunsch!', 'Revanche?', 'Viel Glück!', 'Uff, knapp!'];
 
 /** Bedenkzeit-Klasse: Blitz (inkl. Bullet, geschätzte Dauer unter 8 Min), Schnell (länger), Fernschach. */
 export function categoryOf(tc) {
-  if (!tc || tc.mode === 'corr') return 'corr';
+  if (!tc || tc.mode === 'corr' || tc.mode === 'free') return 'corr'; // ohne Uhr: Wertung wie Fernschach
   return tc.base / 1000 + (40 * tc.inc) / 1000 < 480 ? 'blitz' : 'rapid';
 }
 
@@ -18,6 +20,7 @@ export function validTc(tc) {
     if (!(base >= 30000 && base <= 3 * 3600000) || !(inc >= 0 && inc <= 180000)) return null;
     return { mode: 'live', base, inc };
   }
+  if (tc.mode === 'free') return { mode: 'free' }; // ohne Uhr und ohne Frist
   if (tc.mode === 'corr') {
     const days = Math.round(+tc.days);
     if (!(days >= 1 && days <= 14)) return null;
@@ -25,7 +28,7 @@ export function validTc(tc) {
   }
   return null;
 }
-export const tcText = (tc) => (tc.mode === 'corr' ? `Fernschach, ${tc.days} ${tc.days === 1 ? 'Tag' : 'Tage'} pro Zug` : `${tc.base / 60000} Min${tc.inc ? ` + ${tc.inc / 1000} s` : ''}`);
+export const tcText = (tc) => (tc.mode === 'free' ? 'ohne Uhr' : tc.mode === 'corr' ? `Fernschach, ${tc.days} ${tc.days === 1 ? 'Tag' : 'Tage'} pro Zug` : `${tc.base / 60000} Min${tc.inc ? ` + ${tc.inc / 1000} s` : ''}`);
 
 export const turnOf = (g) => (g.moves.length % 2 === 0 ? 'w' : 'b');
 export const colorOf = (g, uid) => (g.white === uid ? 'w' : g.black === uid ? 'b' : null);

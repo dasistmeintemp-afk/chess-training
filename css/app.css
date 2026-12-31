@@ -705,7 +705,10 @@ body.no-tabs .update-banner { bottom: calc(12px + env(safe-area-inset-bottom)); 
 }
 .puzzle-bar .puzzle-rating { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .puzzle-bar .big-num { font-size: 1.25em; }
-.puzzle-filters { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.puzzle-filters { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+/* Themenfilter nicht abschneiden: lieber umbrechen (Lernmodus rutscht dann in die nächste Zeile) */
+.puzzle-filters .xsel { min-width: max-content; max-width: 100%; }
+.puzzle-filters .learn-toggle { margin-left: auto; }
 .puzzle-filters .select { flex: 1; min-width: 0; padding: 8px 10px; }
 .learn-toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; flex: none; }
 .learn-toggle input[type=checkbox].toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .25s var(--ease); }
@@ -1552,3 +1555,5 @@ body.focus-mode .focus-exit:hover { color: var(--text); }
   background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); animation: bubbleIn .25s var(--spring) both; }
 .confirm-bar.top { top: 10px; } .confirm-bar.bottom { bottom: 10px; }
 .confirm-bar .btn { min-height: 48px; padding: 0 18px; gap: 6px; font-size: 1.02em; }
+.react-phrases { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.react-bubble.text { font-size: .95em; font-weight: 650; white-space: nowrap; }

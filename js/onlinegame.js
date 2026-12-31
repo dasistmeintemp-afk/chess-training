@@ -5,6 +5,7 @@ import { replay, START_FEN, uciOf, other } from './game.js';
 /** „Blitz · 5 | 3“, „Fernschach · 3 Tage pro Zug“ */
 export function tcLabel(tc) {
   if (!tc) return '';
+  if (tc.mode === 'free') return 'Ohne Uhr';
   if (tc.mode === 'corr') return `Fernschach · ${tc.days} ${tc.days === 1 ? 'Tag' : 'Tage'} pro Zug`;
   const min = tc.base / 60000; const inc = tc.inc / 1000;
   const kind = min < 3 ? 'Bullet' : min < 10 ? 'Blitz' : min < 30 ? 'Schnellschach' : 'Klassisch';

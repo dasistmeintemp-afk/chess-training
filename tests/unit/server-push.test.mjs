@@ -93,6 +93,9 @@ test('Statistik, Zuschauen und Reaktionen', async () => {
   await post(`/api/online/game/${g.id}/accept`, {}, lena);
   assert.equal((await post(`/api/online/game/${g.id}/react`, { e: '👍' }, lena)).status, 200);
   assert.equal((await post(`/api/online/game/${g.id}/react`, { e: '💩' }, lena)).status, 400, 'nur feste Liste');
+  assert.equal((await post(`/api/online/game/${g.id}/react`, { e: 'Du bist doof' }, lena)).status, 400, 'kein freier Text');
+  await new Promise((r) => setTimeout(r, 2600)); // Reaktionen sind gebremst
+  assert.equal((await post(`/api/online/game/${g.id}/react`, { e: 'Gut gespielt!' }, lena)).status, 200, 'feste Sätze');
   for (const [u, t, ply] of [['f2f3', papa, 0], ['e7e5', lena, 1], ['g2g4', papa, 2], ['d8h4', lena, 3]]) await post(`/api/online/game/${g.id}/move`, { uci: u, ply }, t);
   const view = await (await fetch(`${base}/api/online/game/${g.id}`, { headers: { Authorization: `Bearer ${lena}` } })).json();
   assert.equal(view.result, '0-1'); assert.equal(view.category, 'blitz'); assert.equal(view.reactions[0].e, '👍');

@@ -21,6 +21,7 @@ export const TIME_CONTROLS = [
   { id: '15+10', label: '15 | 10', group: 'Schnellschach', tc: { mode: 'live', base: 900000, inc: 10000 } },
   { id: '30+0', label: '30 Min', group: 'Klassisch', tc: { mode: 'live', base: 1800000, inc: 0 } },
   { id: '60+30', label: '60 | 30', group: 'Klassisch', tc: { mode: 'live', base: 3600000, inc: 30000 } },
+  { id: 'free', label: 'Ohne Uhr', group: 'Ohne Uhr (in Ruhe, keine Frist)', tc: { mode: 'free' } },
   { id: 'd1', label: '1 Tag', group: 'Fernschach (pro Zug)', tc: { mode: 'corr', days: 1 } },
   { id: 'd3', label: '3 Tage', group: 'Fernschach (pro Zug)', tc: { mode: 'corr', days: 3 } },
   { id: 'd7', label: '7 Tage', group: 'Fernschach (pro Zug)', tc: { mode: 'corr', days: 7 } },
@@ -197,8 +198,12 @@ export function renderOnlineGame(root, id) {
   const btn = (ic, label, fn, cls = '') => h('button', { class: 'btn ' + cls, onclick: fn }, icon(ic, 20), h('span', {}, label));
   const controls = h('div', { class: 'controls' });
   const REACTIONS = ['👍', '🤝', '😮', '😅', '🔥', '💪', '🙈', '👏'];
+  // kurze Sätze (feste Liste wie auf dem Server – kein freier Chat); „Viel Glück!“ zu Beginn, der Rest vor allem am Ende
+  const PHRASES = ['Gut gespielt!', 'Danke für die Partie!', 'Glückwunsch!', 'Revanche?', 'Viel Glück!', 'Uff, knapp!'];
+  const sendReact = (e) => onlineApi.react(id, e).catch((err) => toast(err.message));
+  const phraseEl = h('div', { class: 'react-phrases' }, PHRASES.map((p) => h('button', { class: 'chip ct-chip', type: 'button', title: 'An den Gegner senden', onclick: () => sendReact(p) }, p)));
   const reactEl = h('div', { class: 'react-bar', hidden: true, 'aria-label': 'Reaktion senden' },
-    REACTIONS.map((e) => h('button', { class: 'react-btn', type: 'button', title: 'An den Gegner senden', onclick: () => onlineApi.react(id, e).catch((err) => toast(err.message)) }, e)));
+    REACTIONS.map((e) => h('button', { class: 'react-btn', type: 'button', title: 'An den Gegner senden', onclick: () => sendReact(e) }, e)), phraseEl);
   let seenReact = Date.now() - 4000;
   /** Neue Reaktionen als Sprechblase an der Spielerleiste zeigen */
   function showReactions() {
@@ -208,7 +213,7 @@ export function renderOnlineGame(root, id) {
     for (const r of fresh) {
       const bar = (watching() ? r.by === 'w' : r.by === myColor()) ? bottomBar : topBar;
       if (!bar) continue;
-      const bubble = h('span', { class: 'react-bubble' }, r.e);
+      const bubble = h('span', { class: 'react-bubble' + (r.e.length > 3 ? ' text' : '') }, r.e);
       bar.append(bubble);
       setTimeout(() => bubble.remove(), 3200);
     }
@@ -341,6 +346,8 @@ export function renderOnlineGame(root, id) {
     // Steuerung
     const flip = keyed(btn('flip', 'Drehen', () => board.flip()), 'f');
     reactEl.hidden = !g.you || !(g.status === 'active' || g.status === 'finished');
+    // Sätze: zu Beginn nur „Viel Glück!“, nach der Partie alle
+    for (const b of phraseEl.children) /** @type {HTMLElement} */ (b).hidden = g.status === 'finished' ? b.textContent === 'Viel Glück!' : !(b.textContent === 'Viel Glück!' && g.moves.length < 4);
     if (watching()) {
       controls.replaceChildren(flip, h('a', { class: 'btn', href: '#/online' }, icon('globe', 20), h('span', {}, 'Lobby')));
     } else if (g.status === 'active') {

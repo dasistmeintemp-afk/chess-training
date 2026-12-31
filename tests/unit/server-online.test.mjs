@@ -176,3 +176,14 @@ test('Partien überstehen einen Neustart des Servers', async () => {
   const after = await json(get('/api/online/list', anna));
   assert.deepEqual(after.games.map((g) => g.id).sort(), before.games.map((g) => g.id).sort());
 });
+
+test('Ohne Uhr: Partie ohne Uhr und ohne Frist, Wertung wie Fernschach', async () => {
+  const g = await startGame({ mode: 'free' });
+  assert.deepEqual(g.tc, { mode: 'free' });
+  assert.equal(g.clock, null); assert.equal(g.deadline, null); assert.equal(g.category, 'corr');
+  assert.equal((await move(g.id, 'e2e4', anna, 0)).status, 200);
+  const s = await json(get(`/api/online/game/${g.id}`, ben));
+  assert.equal(s.status, 'active'); assert.equal(s.deadline, null);
+  assert.equal((await post('/api/online/challenge', { opponent: benId, color: 'w', tc: { mode: 'frei' } }, anna)).status, 400);
+  await post(`/api/online/game/${g.id}/abort`, {}, anna);
+});
