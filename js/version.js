@@ -1,8 +1,16 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.51.0';
+export const APP_VERSION = '2.51.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.51.1',
+    date: '2026-12-31',
+    items: [
+      'iPhone/iPad (Web-App vom Home-Bildschirm): Benachrichtigungen bleiben zuverlässig erlaubt – iOS entzog sie bisher, wenn eine Meldung bei offener App unterdrückt wurde',
+      '„Du bist am Zug“ kommt sofort, sobald du die App verlässt – auch in Live-Partien (vorher erst nach 45 Sekunden)',
+    ],
+  },
   {
     version: '2.51.0',
     date: '2026-12-30',

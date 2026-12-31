@@ -16,7 +16,7 @@ import { initCelebrations } from './celebrate.js';
 import { refreshPush } from './notify.js';
 import { initStorage, store } from './storage.js';
 import { setupUpdates, showWhatsNew } from './update.js';
-import { setupSync, onSyncChange, syncState } from './sync.js';
+import { setupSync, onSyncChange, syncState, signalAway } from './sync.js';
 import { checkServerEngine } from './serverengine.js';
 import { setupServerAnalyses } from './serveranalysis.js';
 import { dueReviews } from './puzzlereview.js';
@@ -321,7 +321,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type =
 const syncTasks = () => refreshTasks().then(() => drawTabs(lastTab)).catch(() => {});
 syncTasks();
 setInterval(() => { if (!document.hidden) syncTasks(); }, 5 * 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) syncTasks(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncTasks(); else signalAway(); });
 // Online-Partien: Herausforderungen und „Du bist am Zug“ im Hintergrund beobachten
 let lastPending = 0;
 onOnlineChange(() => {

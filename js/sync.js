@@ -471,3 +471,10 @@ export async function adminBackupDownload(name) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+
+/** App verschwindet in den Hintergrund: dem Server sagen, dass Meldungen ab jetzt per Push kommen sollen */
+export function signalAway() {
+  const s = syncState();
+  if (!s.token || !s.server) return;
+  try { fetch(apiUrl(s, '/online/away'), { method: 'POST', keepalive: true, headers: { Authorization: `Bearer ${s.token}` } }).catch(() => {}); } catch { /* egal */ }
+}

@@ -1,5 +1,5 @@
 // Service Worker: speichert die komplette App inkl. Engine für die Offline-Nutzung.
-const VERSION = 'v2.51.0'; // gleich wie APP_VERSION in js/version.js
+const VERSION = 'v2.51.1'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
 const FULL_CACHE = 'engine-full-19'; // gleich wie in js/fullengine.js
 // Erst bei Bedarf geladen und dann für offline gemerkt (nicht bei der Installation): die Puzzle-Teile nach Wertung
@@ -243,13 +243,16 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data?.text() }; }
   e.waitUntil((async () => {
-    // Ist die App gerade sichtbar offen, zeigt sie es selbst – keine doppelte Meldung
+    // Ist die App gerade sichtbar offen, zeigt sie es selbst. Trotzdem eine Meldung anzeigen (und gleich
+    // wieder schließen): Safari auf iPhone/iPad entzieht sonst nach wenigen „stillen“ Pushs die Erlaubnis.
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (wins.some((w) => w.visibilityState === 'visible' && w.focused)) return;
+    const open = wins.some((w) => w.visibilityState === 'visible' && w.focused);
+    const tag = d.tag || (open ? 'coachess-open' : undefined);
     await self.registration.showNotification(d.title || 'CoaChess', {
-      body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url || '#/' },
+      body: d.body || '', tag, renotify: !!d.tag && !open, silent: open, data: { url: d.url || '#/' },
       icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'de',
     });
+    if (open) for (const n of await self.registration.getNotifications({ tag })) n.close();
   })());
 });
 self.addEventListener('notificationclick', (e) => {

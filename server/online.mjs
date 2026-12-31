@@ -218,6 +218,9 @@ export async function createOnline({ storage, publicDir, getAccounts, saveAccoun
   /** Bearbeitet /api/online/…; gibt false zurück, wenn der Pfad nicht dazugehört. */
   async function handle(req, res, path, user) {
     if (!path.startsWith('/api/online/')) return false;
+    // App geht in den Hintergrund (iPhone friert Web-Apps sofort ein): ab jetzt als abwesend melden,
+    // damit „Du bist am Zug“ sofort per Push kommt statt erst nach 45 Sekunden
+    if (path === '/api/online/away' && req.method === 'POST') { lastSeen.delete(user.id); return send(res, 200, { ok: true }), true; }
     lastSeen.set(user.id, Date.now());
     const q = new URL(req.url, 'http://x').searchParams;
 

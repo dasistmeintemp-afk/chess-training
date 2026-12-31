@@ -164,3 +164,14 @@ test('Dauerverbindung: wartender Abruf kommt sofort zurück, wenn der Gegner zie
   await post(`/api/online/game/${g.id}/resign`, {}, papa);
   assert.equal((await get(lena, 'since=0')).active, active - 1);
 });
+
+test('App im Hintergrund (iPhone): nach „away“ kommt „Du bist am Zug“ sofort per Push, auch in Live-Partien', async () => {
+  const papa = await login('Papa'); const lena = await login('Lena');
+  const g = await (await post('/api/online/challenge', { opponent: 'bbbbbbbbbbbbbbbb', color: 'w', tc: { mode: 'live', base: 300000, inc: 0 } }, papa)).json();
+  await post(`/api/online/game/${g.id}/accept`, {}, lena); // Lena ist gerade in der App
+  const before = received.length;
+  await post('/api/online/away', {}, lena); // Lena wechselt zum Startbildschirm
+  await post(`/api/online/game/${g.id}/move`, { uci: 'd2d4', ply: 0 }, papa);
+  for (let i = 0; i < 40 && received.length <= before; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(received.slice(before).some((r) => r.url === '/push/lena'), 'Push an Lena trotz eben noch aktiv');
+});
