@@ -198,3 +198,16 @@ test('Chess960: zufällige Startstellung ohne Rochade, Partie gegen den Computer
   const g = await page.evaluate(async () => { const { store } = await import('/js/storage.js'); const c = store.currentGame(); return { variant: c.variant, no: c.variantNo }; });
   expect(g.variant).toBe('960'); expect(g.no).toBeGreaterThanOrEqual(0);
 });
+
+test('Maia-Bot: Jonas antwortet menschenähnlich (Netz wird geladen, Partie läuft)', async ({ page }) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  const nets = []; page.on('request', (r) => { if (r.url().includes('/engine/maia/')) nets.push(r.url().split('/').pop()); });
+  await page.goto('/#/play');
+  await page.locator('.bot-card', { hasText: 'Jonas' }).click();
+  await expect(page.locator('.maia-note')).toContainText('menschenähnlich');
+  await page.getByRole('button', { name: 'Partie starten' }).click();
+  await playMove(page, 'e2e4');
+  await expect.poll(async () => (await page.locator('main').innerText()).match(/1\.\s*e4\s+\S+/) !== null, { timeout: 20000 }).toBe(true);
+  expect(nets).toEqual(expect.arrayContaining(['maia-1100.bin', 'policy.json']));
+  expect(errors).toEqual([]);
+});

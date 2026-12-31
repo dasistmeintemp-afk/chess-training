@@ -160,6 +160,7 @@ wird mitgenommen (am Handy anfangen, am PC weiterspielen). Gerätebezogen bleibe
 - **Gemeinsames Gerät:** Meldet sich ein anderer Spieler an, fragt die App, ob das Gerät geleert werden soll – so mischen sich Pläne und Fortschritte nicht.
 - **Benachrichtigungen in der Android-App:** ohne Google-Dienste – während einer Online-Partie hält ein Vordergrunddienst eine Dauerverbindung zum eigenen Server (Long-Polling, Züge in Sekunden, Anzeige „Wartet auf Züge“, abschaltbar); sonst fragt die App den Posteingang höchstens alle 15 Minuten ab (WorkManager). Im Browser wie bisher per Web Push.
 - **Gegen Fehlgriffe:** Einstellungen → Figurenbewegung (Tippen und Ziehen / nur Ziehen / nur Tippen) und Zugbestätigung mit ✓/✗ (nie / nur Fernschach / online außer Bullet / immer, auch Puzzles) – wie bei Lichess.
+- **Menschenähnliche Bots (Maia):** bis 1700 wählen die Computergegner ihre Züge mit den Maia-Netzen (Lichess-Klassen 1100–1900, reines JavaScript in einem Worker, offline); unter 1100 das 1100er-Netz mit höherer Temperatur, oben schärfer. Abgestimmt gegen das bisherige Fehlermodell (`tools/maia-calibrate.mjs`), darüber Stockfish mit `UCI_Elo`.
 - **Studien:** Kapitel mit Variantenbaum, Kommentaren und Pfeilen/Kreisen, bearbeitet im Analysebrett; PGN-Import (mit Kommentaren) und -Export; mit dem Konto synchronisiert und mit der Gruppe teilbar (ansehen, als Kopie übernehmen).
 - **Bedingte Züge:** im Fernschach und „Ohne Uhr“ Antworten auf mögliche Gegnerzüge vorab festlegen; der Server spielt sie sofort, nur der Planende sieht sie.
 - **Blindschach & Sprachansage:** unsichtbare Figuren mit „Zeigen“ zum Spicken; Züge werden auf Deutsch angesagt.
@@ -347,6 +348,7 @@ tools/            Puzzle-Generator und Datenprüfung (Node.js)
 ## Lizenzen
 
 - [Stockfish](https://stockfishchess.org/) / [stockfish.js](https://github.com/nmrugg/stockfish.js) – GPLv3
+- [Maia](https://github.com/CSSLab/maia-chess) (CSSLab, Universität Toronto) – GPLv3: menschenähnliche Bot-Züge, Netze `engine/maia/` (umgewandelt mit [Lc0](https://github.com/LeelaChessZero/lc0) `leela2onnx` und `tools/maia-export.py`)
 - [chessground](https://github.com/lichess-org/chessground) – GPLv3 (Figuren „cburnett“: CC BY-SA 3.0 / GPLv2+)
 - Figurensätze aus [lila](https://github.com/lichess-org/lila) (`css/pieces/`): „Merida“ von Armando Hernandez Marroquin – GPLv2+; „Chessnut“ von [Alexis Luengas](https://github.com/LexLuengas/chessnut-pieces) – Apache 2.0; „Spatial“ von [Maurizio Monge](https://github.com/maurimo/chess-art) – MIT
 - Schriften (`css/fonts/`): [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) und [Inter](https://github.com/rsms/inter) – SIL Open Font License 1.1

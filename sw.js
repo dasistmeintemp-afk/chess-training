@@ -1,5 +1,5 @@
 // Service Worker: speichert die komplette App inkl. Engine für die Offline-Nutzung.
-const VERSION = 'v2.53.0'; // gleich wie APP_VERSION in js/version.js
+const VERSION = 'v2.54.0'; // gleich wie APP_VERSION in js/version.js
 const CACHE = 'schachtrainer-' + VERSION;
 const FULL_CACHE = 'engine-full-19'; // gleich wie in js/fullengine.js
 // Erst bei Bedarf geladen und dann für offline gemerkt (nicht bei der Installation): die Puzzle-Teile nach Wertung
@@ -73,6 +73,12 @@ const ASSETS = [
   'engine/stockfish.wasm',
   'engine/stockfish-mt.js',
   'engine/stockfish-mt.wasm',
+  'engine/maia/policy.json',
+  'engine/maia/maia-1100.bin',
+  'engine/maia/maia-1300.bin',
+  'engine/maia/maia-1500.bin',
+  'engine/maia/maia-1700.bin',
+  'engine/maia/maia-1900.bin',
   'data/puzzles-index.json',
   'data/threats.json',
   'data/lesson-practice.json',
@@ -109,6 +115,8 @@ const ASSETS = [
   'js/positioncoach.js',
   'js/chess960.js',
   'js/studies.js',
+  'js/maia.js',
+  'js/maia-worker.js',
   'js/speak.js',
   'js/mistakes.js',
   'js/reviewlogic.js',

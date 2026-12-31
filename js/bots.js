@@ -2,6 +2,7 @@
 import { Chess } from './vendor/chess.js';
 import { getEngine, winPctWhite } from './engine.js';
 import { loadExplorer, explorerMoves } from './explorer.js';
+import { maiaPolicy } from './maia.js';
 
 export const BOTS = [
   { id: 'b1', name: 'Bruno', elo: 250, emoji: '🐣', desc: 'Kennt gerade die Regeln – schlägt gern und übersieht fast alles.' },
@@ -149,6 +150,52 @@ function naturalMove(ch, legal, style) {
 }
 
 
+// ---------- Maia: menschenähnliche Züge (bis MAIA_MAX) ----------
+// Maia sagt vorher, welchen Zug ein Mensch einer Stärke spielt (trainiert auf Lichess-Partien). Der Bot würfelt
+// nach diesen Wahrscheinlichkeiten – so macht er die Fehler, die Menschen dieser Stärke wirklich machen.
+// Unter 1100 gibt es kein eigenes Netz: dort das 1100er-Netz „lockerer“ (höhere Temperatur = öfter unwahrscheinliche
+// Züge, auch echte Patzer). Oben „schärfer“ (Temperatur < 1 = öfter der typischste Zug); selbst das 1900er-Netz kommt so
+// nur auf etwa 1700 unserer Skala – darüber bleibt Stockfish mit Spielstärkebegrenzung.
+// Abgestimmt mit Testpartien gegen das bisherige Fehlermodell gleicher Stärke (tools/maia-calibrate.mjs), Ziel ~50 %.
+export const MAIA_MAX = 1700;
+/** Spielt dieser Gegner mit Maia? (bot.noMaia: bisheriges Fehlermodell, z. B. als Vergleich beim Abstimmen) */
+export const usesMaia = (bot) => !!bot?.elo && bot.elo < MAIA_MAX && !bot.noMaia && !bot.online && !bot.self;
+export function maiaConfig(elo) {
+  const level = elo < 1300 ? 1100 : elo < 1450 ? 1300 : elo < 1550 ? 1700 : 1900;
+  const temp = curve(elo, [[250, 3.5], [500, 2.7], [800, 2], [1000, 1.45], [1200, 1], [1400, 0.8], [1500, 0.6], [1600, 0.4], [1700, 0.3]]);
+  return { level, temp, floor: elo < 1100 ? 0 : 0.005 };
+}
+let maiaWorker = null; let maiaSeq = 0; const maiaWait = new Map();
+/** Maia im Worker (Brett bleibt flüssig); geht das nicht, direkt rechnen */
+function maiaMoves(level, startFen, ucis) {
+  if (typeof Worker === 'undefined') return maiaPolicy(level, startFen, ucis);
+  try {
+    if (!maiaWorker) {
+      maiaWorker = new Worker(new URL('./maia-worker.js', import.meta.url), { type: 'module' });
+      maiaWorker.onmessage = (e) => { const w = maiaWait.get(e.data.id); if (!w) return; maiaWait.delete(e.data.id); if (e.data.error) w.reject(new Error(e.data.error)); else w.resolve(e.data.moves); };
+      maiaWorker.onerror = () => { for (const w of maiaWait.values()) w.reject(new Error('Maia-Worker')); maiaWait.clear(); maiaWorker = null; };
+    }
+    const id = ++maiaSeq;
+    return new Promise((resolve, reject) => { maiaWait.set(id, { resolve, reject }); maiaWorker.postMessage({ id, level, startFen, ucis }); });
+  } catch { return maiaPolicy(level, startFen, ucis); }
+}
+
+/** Zug aus Maias Verteilung würfeln (Temperatur, sehr unwahrscheinliche Züge weglassen, Stil leicht gewichten) */
+async function maiaMove(bot, ch, startFen, ucis, legal, style) {
+  const cfg = bot.maia || maiaConfig(bot.elo);
+  const moves = await maiaMoves(cfg.level, startFen, ucis);
+  if (!moves.length) return null;
+  // Matt in 1 sieht nicht jeder – aber je stärker, desto sicherer
+  const mates = legal.filter((m) => m.san.includes('#'));
+  if (mates.length && Math.random() < human(bot.elo).seeMate) return mates[0].from + mates[0].to + (mates[0].promotion || '');
+  const styled = style && style !== 'balanced';
+  const pool = moves.filter((m, i) => i === 0 || m.p >= (cfg.floor ?? 0.005));
+  const w = pool.map((m) => m.p ** (1 / cfg.temp) * (styled ? Math.exp(0.35 * styleScore(ch, m.uci, style)) : 1));
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i].uci; }
+  return pool[0].uci;
+}
+
 /** Liefert den Zug des Bots (UCI). style: 'balanced' | 'aggressive' | 'solid' */
 export async function botMove(bot, startFen, ucis, style = 'balanced') {
   const ch = new Chess(startFen);
@@ -159,6 +206,11 @@ export async function botMove(bot, startFen, ucis, style = 'balanced') {
   if (legal.length === 1) return toUci(legal[0]);
   const styled = style && style !== 'balanced';
   const eng = getEngine();
+
+  // 0) Maia: bis MAIA_MAX menschenähnlich (auch die Eröffnung – so wie Menschen dieser Stärke sie spielen)
+  if (usesMaia(bot)) {
+    try { const mv = await maiaMove(bot, ch, startFen, ucis, legal, style); if (mv) return mv; } catch { /* Netz nicht ladbar: bisheriges Modell */ }
+  }
 
   // 1) Eröffnung aus der Meisterdatenbank (alle Bots außer voller Stockfish-Stärke)
   if (!bot.id?.startsWith('b12') && startFen.split(' ')[0] === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR') {

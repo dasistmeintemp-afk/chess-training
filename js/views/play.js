@@ -4,7 +4,7 @@ import { Board, arrow } from '../board.js';
 import { hangingSquares } from '../boardhelp.js';
 import { h, modal, toast, sanDe, playMoveSound, sound, fmtTime, clsBadge, COLOR_NAME, icon, avatar, userAvatar, haptic } from '../ui.js';
 import { header, MoveList, playerBar, EvalBar, renderCaptured } from '../components.js';
-import { BOTS, getBot, botMove, adaptiveBot, STYLES, SELF_BOT } from '../bots.js';
+import { BOTS, getBot, botMove, adaptiveBot, STYLES, SELF_BOT, usesMaia } from '../bots.js';
 import { fen960, random960 } from '../chess960.js';
 import { sanToSpeech, speak, canSpeak } from '../speak.js';
 import { LINES, getLine, detectOpening } from '../openings.js';
@@ -71,7 +71,7 @@ export function renderSetup(root) {
     botGrid.replaceChildren(...[adaptive, SELF_BOT, ...BOTS].map((b) => h('button', { class: 'bot-card' + (isSel(b) ? ' active' : '') + (b.adaptive ? ' adaptive' : ''), onclick: () => { bot = b.adaptive ? 'adaptive' : b.id; haptic(6); drawBots(); } },
       avatar(b, true), h('div', { class: 'bot-name' }, b.name), h('div', { class: 'bot-elo' }, b.eloLabel || b.elo))));
     const b = bot === 'adaptive' || String(bot).startsWith('adaptive') ? adaptive : getBot(bot);
-    botDesc.replaceChildren(h('div', { class: 'bot-detail' }, avatar(b), h('div', {}, h('b', {}, b.self ? `${b.name} · ${b.eloLabel}` : `${b.name} · ${b.elo} Elo`), h('div', { class: 'muted small' }, b.desc))));
+    botDesc.replaceChildren(h('div', { class: 'bot-detail' }, avatar(b), h('div', {}, h('b', {}, b.self ? `${b.name} · ${b.eloLabel}` : `${b.name} · ${b.elo} Elo`), h('div', { class: 'muted small' }, b.desc), usesMaia(b) ? h('div', { class: 'muted small maia-note' }, '🧑 Spielt menschenähnlich (Maia): Züge wie echte Spieler dieser Stärke – inklusive ihrer typischen Fehler.') : null)));
   };
   const botDesc = h('div');
 

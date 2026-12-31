@@ -123,7 +123,7 @@ export function renderSettings(root) {
           window.AndroidApp ? null : h('button', { class: 'btn small ghost', title: 'Lädt die App frisch vom Server – Fortschritt und Einstellungen bleiben erhalten', onclick: () => hardReload() }, 'Frisch laden'))),
       h('section', { class: 'card small muted licenses' },
         h('h3', {}, 'Lizenzen & Dank'),
-        h('p', {}, 'Engine: Stockfish 19 (WebAssembly-Version von stockfish.js; auf dem Server das native Stockfish aus dem offiziellen Quellcode) – GPLv3. Brett: chessground von Lichess (GPLv3), Figuren „cburnett“ (CC BY-SA 3.0 / GPLv2+). Regeln: chess.js (BSD-2). QR-Codes: qrcode-generator (MIT). Klänge: PyChess (GPLv3) und Lichess-Sets „piano“ und „sfx“ von Enigmahack (AGPLv3+).'),
+        h('p', {}, 'Engine: Stockfish 19 (WebAssembly-Version von stockfish.js; auf dem Server das native Stockfish aus dem offiziellen Quellcode) – GPLv3. Menschenähnliche Computergegner: Maia (CSSLab, Universität Toronto) – GPLv3. Brett: chessground von Lichess (GPLv3), Figuren „cburnett“ (CC BY-SA 3.0 / GPLv2+). Regeln: chess.js (BSD-2). QR-Codes: qrcode-generator (MIT). Klänge: PyChess (GPLv3) und Lichess-Sets „piano“ und „sfx“ von Enigmahack (AGPLv3+).'),
         h('p', {}, 'Puzzles, Eröffnungs-Explorer und Beispielpartien stammen aus Turnierpartien der Lichess-Broadcast-Datenbank (database.lichess.org, CC0). Vielen Dank an Lichess, das diese Daten frei zur Verfügung stellt.'),
         h('p', {}, h('a', { href: '#/datenschutz' }, 'Datenschutz'), ' · CoaChess selbst steht unter der GPL-3.0-or-later. Die App funktioniert vollständig offline; online geht nur, was du einschaltest (Synchronisierung, Online-Partien).'))));
 }

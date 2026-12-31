@@ -1,8 +1,17 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.53.0';
+export const APP_VERSION = '2.54.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.54.0',
+    date: '2026-12-31',
+    items: [
+      'Menschenähnliche Computergegner: Bruno bis Felix (und der mitwachsende Gegner bis 1700) spielen jetzt mit Maia – Züge, wie echte Spieler dieser Stärke sie machen, mit ihren typischen Fehlern',
+      'Gemessen an 2400 echten Lichess-Stellungen: Maia trifft den menschlichen Zug etwa doppelt so oft wie die bisherigen Bots',
+      'Läuft komplett im Gerät und offline; Spielstärken mit Testpartien auf die bisherigen Stufen abgestimmt (deine Wertung bleibt vergleichbar)',
+    ],
+  },
   {
     version: '2.53.0',
     date: '2026-12-31',
