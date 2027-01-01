@@ -1,8 +1,15 @@
 // App-Version und Änderungsprotokoll („Was ist neu“).
 // Bei jeder Veröffentlichung: APP_VERSION erhöhen, VERSION in sw.js gleich setzen und oben einen Eintrag ergänzen.
-export const APP_VERSION = '2.55.0';
+export const APP_VERSION = '2.55.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.55.1',
+    date: '2027-01-01',
+    items: [
+      'Android: „Test senden“ zeigt die Benachrichtigung jetzt sofort – bisher wurde der Test bei offener App still abgehakt und kam nie (neue App nötig: Einstellungen → Benachrichtigungen → „Neue App herunterladen“)',
+    ],
+  },
   {
     version: '2.55.0',
     date: '2026-12-31',

@@ -2,7 +2,7 @@
 import { h, modal, toast, fmtDate, icon, applyTheme, sound, preloadSounds, loading } from '../ui.js';
 import { header } from '../components.js';
 import { store } from '../storage.js';
-import { pushSupport, pushState, enablePush, disablePush, isAndroidApp, checkNowAndroid, liveSetting, setLiveSetting, needsNewApk, APK_URL } from '../notify.js';
+import { pushSupport, pushState, enablePush, disablePush, isAndroidApp, androidTest, liveSetting, setLiveSetting, needsNewApk, hasInstantTest, APK_URL } from '../notify.js';
 import { pushApi, aiCoachApi } from '../sync.js';
 import { APP_VERSION } from '../version.js';
 import { previousUser, syncState, login, logout, syncNow, checkServer, getProfile, saveProfile, exportMyData, deleteAccount, getGroups, joinGroup, leaveGroup, changePassword } from '../sync.js';
@@ -14,11 +14,11 @@ import { checkForUpdate, hardReload } from '../update.js';
 function notifyCard() {
   const status = h('div', { class: 'muted small' });
   const toggle = h('input', { type: 'checkbox' });
-  const testBtn = h('button', { class: 'btn small', hidden: true, onclick: async () => { try { const r = await pushApi.test(); if (isAndroidApp()) { checkNowAndroid(); toast('Test gesendet – wechsle kurz aus der App (z. B. zum Startbildschirm), die Meldung kommt in wenigen Sekunden.', 5000); } else toast(r.sent ? 'Test gesendet – gleich sollte eine Meldung kommen (bei geschlossener oder verdeckter App)' : 'Kein Gerät erreicht – bitte aus- und wieder einschalten.', 4500); } catch (e) { toast(e.message); } } }, 'Test senden');
+  const testBtn = h('button', { class: 'btn small', hidden: true, onclick: async () => { try { const r = await pushApi.test(); if (isAndroidApp()) { toast(androidTest() === 'now' ? 'Test gesendet – die Meldung erscheint in wenigen Sekunden.' : 'Test gesendet. Diese App-Version zeigt ihn erst, wenn CoaChess im Hintergrund ist (bis zu 15 Minuten) – mit der neuen App (unten „Neue App herunterladen“) sofort.', 6000); } else toast(r.sent ? 'Test gesendet – gleich sollte eine Meldung kommen (bei geschlossener oder verdeckter App)' : 'Kein Gerät erreicht – bitte aus- und wieder einschalten.', 4500); } catch (e) { toast(e.message); } } }, 'Test senden');
   const apkBtn = h('a', { class: 'btn small primary', href: APK_URL, target: '_blank', rel: 'noopener', hidden: true }, icon('download', 16), 'Neue App herunterladen');
   const draw = async () => {
     const sup = pushSupport();
-    apkBtn.hidden = !needsNewApk();
+    apkBtn.hidden = !needsNewApk() && !(isAndroidApp() && !hasInstantTest());
     const st = await pushState().catch(() => 'off');
     toggle.checked = st === 'on'; toggle.disabled = !sup.ok || st === 'denied';
     testBtn.hidden = st !== 'on';

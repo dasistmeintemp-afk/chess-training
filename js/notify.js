@@ -85,6 +85,15 @@ export async function refreshPush() {
 
 /** Android-App: sofort beim Server nachsehen (für „Test senden“) */
 export function checkNowAndroid() { try { android()?.checkNotificationsNow?.(); } catch { /* alte App */ } }
+/** Android-Test: neue App zeigt ihn sofort; ältere (bis APK 1.0.96) würden ihn bei offener App still abhaken –
+ * dort nicht sofort abfragen, dann holt ihn die Hintergrundabfrage (höchstens 15 Minuten, App im Hintergrund) */
+/** Neue APK mit sofortigem Test? */
+export const hasInstantTest = () => typeof android()?.testShowsInForeground === 'function';
+export function androidTest() {
+  const a = android();
+  if (a && typeof a.testShowsInForeground === 'function') { checkNowAndroid(); return 'now'; }
+  return 'later';
+}
 
 /** Android-App: Sofort-Meldungen per Dauerverbindung während Online-Partien (null = gibt es in dieser App nicht) */
 export function liveSetting() { const a = android(); return a && typeof a.liveNotifications === 'function' ? !!a.liveNotifications() : null; }

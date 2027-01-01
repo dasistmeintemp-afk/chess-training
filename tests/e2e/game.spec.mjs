@@ -224,3 +224,15 @@ test('Alte Android-App ohne Benachrichtigungs-Brücke: Hinweis mit direktem Down
   await expect(card.locator('input[type=checkbox]').first()).toBeDisabled();
   await expect(card.getByRole('link', { name: 'Neue App herunterladen' })).toHaveAttribute('href', /releases\/latest\/download\/schachtrainer\.apk$/);
 });
+
+test('Android-App bis 1.0.96: „Neue App herunterladen“ auch bei eingeschalteten Benachrichtigungen', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('sct.sync', JSON.stringify({ server: location.origin, token: 't', name: 'x' }));
+    localStorage.setItem('sct.settings', JSON.stringify({ figurines: false, notify: true }));
+    window.AndroidApp = { enableNotifications: () => 'on', notificationState: () => 'on', checkNotificationsNow: () => {}, liveNotifications: () => true, setLiveNotifications: () => {} };
+  });
+  await page.goto('/#/settings');
+  const card = page.locator('section.card', { hasText: 'Benachrichtigungen' }).first();
+  await expect(card.getByRole('button', { name: 'Test senden' })).toBeVisible();
+  await expect(card.getByRole('link', { name: 'Neue App herunterladen' })).toBeVisible();
+});

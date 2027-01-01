@@ -108,11 +108,14 @@ object Notifier {
             val items = j.optJSONArray("items")
             var last = since
             // beim ersten Abruf nichts Altes zeigen, nur den Stand merken
-            if (since > 0L && items != null && !foreground) {
+            // Bei offener App nichts anzeigen (die Web-App zeigt es selbst) – außer dem Test aus den Einstellungen:
+            // der soll sofort sichtbar sein (früher wurde er bei offener App still abgehakt und kam nie)
+            if (since > 0L && items != null) {
                 createChannel(ctx)
                 for (i in 0 until items.length()) {
                     val it = items.getJSONObject(i)
-                    show(ctx, it.optString("title", "CoaChess"), it.optString("body", ""), it.optString("url", "#/"), it.optString("tag", ""))
+                    val tag = it.optString("tag", "")
+                    if (!foreground || tag == "test") show(ctx, it.optString("title", "CoaChess"), it.optString("body", ""), it.optString("url", "#/"), tag)
                 }
             }
             if (items != null) for (i in 0 until items.length()) last = maxOf(last, items.getJSONObject(i).optLong("t", 0L))

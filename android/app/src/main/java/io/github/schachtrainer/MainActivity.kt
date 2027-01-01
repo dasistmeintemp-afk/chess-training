@@ -152,6 +152,8 @@ class MainActivity : Activity() {
             return if (nm.areNotificationsEnabled()) "on" else "denied"
         }
         @JavascriptInterface fun checkNotificationsNow() { Notifier.checkNow(applicationContext) }
+        /** Ab APK 1.0.97: der Test erscheint auch bei offener App sofort */
+        @JavascriptInterface fun testShowsInForeground(): Boolean = true
         /** Sofort-Meldungen per Dauerverbindung während Online-Partien */
         @JavascriptInterface fun liveNotifications(): Boolean = Notifier.liveOn(applicationContext)
         @JavascriptInterface fun setLiveNotifications(on: Boolean) { Notifier.setLive(applicationContext, on) }
